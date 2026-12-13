@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import Account from './Account'
 import Logo from './Logo'
+import TickStatus from './TickStatus'
 
 export const TABS = ['Cockpit', 'Board', 'Agents', 'Handover', 'Ledger', 'Credits'] as const
 export type Tab = (typeof TABS)[number]
@@ -25,6 +27,7 @@ export default function Shell({ tab, theme, setTheme, children }: {
             <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
               {theme === 'dark' ? '☀ Light' : '☾ Dark'}
             </button>
+            <Account />
             <span style={{ display: 'flex', gap: 6 }}><span className="av">AK</span><span className="av">TS</span><span className="av">RM</span></span>
           </div>
         </div>
@@ -35,6 +38,7 @@ export default function Shell({ tab, theme, setTheme, children }: {
           <span className="ok">No merge to main without a human</span>
           <span className="ok">Never spends over the credit cap</span>
           <span className="ok">Never touches secrets</span>
+          <TickStatus />
         </div>
       </div>
       <main className="wrap page">{children}</main>

@@ -16,3 +16,11 @@ export function renderUntrusted(u: UntrustedText): string {
     .replace(/\b(?:https?|ftp|javascript|data):[^\s<>"')]+/gi, '(link removed)')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
+
+/** Same cleaning as renderUntrusted but without HTML escaping, for UIs that already escape (React). */
+export function plainUntrusted(u: UntrustedText): string {
+  return u.text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1 (link removed)')
+    .replace(/\b(?:https?|ftp|javascript|data):[^\s<>"')]+/gi, '(link removed)')
+}

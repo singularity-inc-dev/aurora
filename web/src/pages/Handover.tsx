@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type Conflict, type TaskDto } from '../api'
+import { api, cap as cap1, type Conflict, type TaskDto } from '../api'
+import { useSession } from '../auth'
 import { Example, WillNot } from '../components/ui'
 
 const aways = [['Tonight', 'Tonight 18:00 to 09:00'], ['A day', 'Tomorrow 18:00 to 18:00'], ['This weekend', 'Fri 18:00 to Mon 09:00'], ['Custom', 'Pick dates']]
@@ -8,9 +9,10 @@ const OFFLINE: TaskDto[] = [
   { id: 'o2', owner: 'asha', title: 'Ledger migration', branch: 'feat/ledger-v2', estCents: 350, handedOffTo: 'Hardy', status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
   { id: 'o3', owner: 'asha', title: 'Invoice PDF', branch: 'feat/invoice-pdf', estCents: 200, handedOffTo: null, status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
 ]
-const OWNER = 'asha' // the signed-in person in the demo
 
 export default function Handover() {
+  const session = useSession()
+  const OWNER = session?.owner ?? 'asha'
   const [tasks, setTasks] = useState<TaskDto[]>(OFFLINE)
   const [offline, setOffline] = useState(false)
   const [centsPerCredit, setCpc] = useState(17)
@@ -28,7 +30,7 @@ export default function Handover() {
       if (r.ok) { setTasks(r.data.tasks); setOwnerCap(r.data.cap); setCpc(r.data.centsPerCredit); setSel(Object.fromEntries(r.data.tasks.slice(0, 2).map(t => [t.id, true]))) }
       else setOffline(true)
     })
-  }, [])
+  }, [OWNER])
 
   const chosen = tasks.filter(t => sel[t.id])
   const est = chosen.reduce((s, t) => s + t.estCents, 0)
@@ -36,15 +38,17 @@ export default function Handover() {
   const capCents = Number.isFinite(creditNum) && creditNum >= 0 ? Math.round(creditNum * centsPerCredit) : NaN
 
   const submit = async () => {
-    setMsg(null); setState('sending')
+    setMsg(null)
+    if (!session && !offline) { setMsg({ text: 'Sign in as an owner first (top right).', bad: true }); return }
+    setState('sending')
     if (offline) { setState('sent'); setMsg({ text: 'Offline demo: shown as handed over, but nothing was saved or checked.', bad: false }); return }
-    const r = await api<{ message: string }>('/handover', { method: 'POST', body: { owner: OWNER, taskIds: chosen.map(t => t.id), away: aways[away][0], capCents, allowedBranches: branches, reportBack: report } })
+    const r = await api<{ message: string }>('/handover', { method: 'POST', body: { taskIds: chosen.map(t => t.id), away: aways[away][0], capCents, allowedBranches: branches, reportBack: report } })
     if (r.ok) { setState('sent'); setMsg({ text: r.data.message, bad: false }) }
     else { setState('draft'); setMsg({ text: r.message, bad: true, conflicts: r.conflicts }); if (r.down) setOffline(true) }
   }
 
   return (<>
-    <div><h1 className="h1">Hand over your work</h1><p style={{ margin: '6px 0 0', color: 'var(--mute)' }}>Tell Hardy when you are away. Your team’s agents carry on from where you stopped.</p></div>
+    <div><h1 className="h1">Hand over {session ? cap1(session.owner) + '’s' : 'your'} work</h1><p style={{ margin: '6px 0 0', color: 'var(--mute)' }}>Tell Hardy when you are away. Your team’s agents carry on from where you stopped.</p></div>
     <div className="cols">
       <div className="stack" style={{ flex: '3 1 560px' }}>
         <section className="panel" aria-label="Away"><div className="ph"><strong>1 · Away for</strong></div>
