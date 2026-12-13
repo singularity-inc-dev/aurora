@@ -37,8 +37,8 @@ describe('handover rules', () => {
     const r = await post(handover, { owner: 'asha', taskIds: ['t-webhook-tests', 't-ledger-migration'], capCents: 700 })
     expect(r.status).toBe(201); expect(r.json.reservedCents).toBe(650)
     const store = getStore()
-    expect((await store.tasks()).every(t => t.merged_at === null)).toBe(true)
-    expect((await store.cap('asha'))!.spent_cents).toBe(650)
+    expect((await store.tasks('demo')).every(t => t.merged_at === null)).toBe(true)
+    expect((await store.cap('demo', 'asha'))!.spent_cents).toBe(650)
     // second handover would pass the cap now
     expect((await post(handover, { owner: 'asha', taskIds: ['t-invoice-pdf'], capCents: 200 })).json.code).toBe('over_owner_cap')
   })

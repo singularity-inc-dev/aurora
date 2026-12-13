@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type Session = { owner: string; token: string } | null
+export type Session = { token: string; name: string; owner: string; role: 'admin' | 'member'; projectId: string; project: string; demo: boolean } | null
 type Listener = () => void
 const KEY = 'aurora-session'
 let session: Session = null

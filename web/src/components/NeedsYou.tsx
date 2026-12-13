@@ -36,10 +36,11 @@ export default function NeedsYou() {
   }
 
   return (
-    <section className="hero" aria-label="Needs you" style={{ padding: 0 }}>
+    <section className="hero grow needs" aria-label="Needs you" style={{ padding: 0 }}>
       <div className="ph"><strong>Needs you</strong><span className="cap">{cards?.length ?? 0}</span>
         <span className="cap" style={{ marginLeft: 'auto' }}>{viewer ? `Signed in as ${cap(viewer)}` : 'Not signed in'}</span></div>
       {offline && <div className="cap" role="status" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)' }}>Backend offline. Example cards, nothing is saved.</div>}
+      <div className="scroll">
       {cards && cards.length === 0 && <div className="cap" style={{ padding: 18 }}>Nothing waiting. Nothing merges on its own.</div>}
       {cards?.map((t, i) => {
         const mine = t.owner === viewer, n = note[t.id]
@@ -72,6 +73,7 @@ export default function NeedsYou() {
             {n?.text && <div role={n.bad ? 'alert' : 'status'} style={{ color: n.bad ? 'var(--warn)' : 'var(--atext)', fontSize: 14 }}>{n.text}</div>}
           </div>)
       })}
+      </div>
     </section>
   )
 }

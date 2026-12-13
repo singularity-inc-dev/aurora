@@ -25,10 +25,10 @@ export default function Cockpit() {
   const user = (t: string, k?: number) => <div key={k} style={{ alignSelf: 'flex-end', maxWidth: '78%', background: 'var(--chip)', padding: '11px 15px', borderRadius: '14px 14px 2px 14px' }}>{t}</div>
   const hardy = (t: string, k?: number, offline?: boolean) => <div key={k} style={{ maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}><div className="cap">Hardy{offline ? ' · offline' : ''}</div><div style={{ whiteSpace: 'pre-wrap' }}>{t}</div></div>
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'stretch' }}>
-      <section className="panel" aria-label="Hardy" style={{ flex: '3 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 640 }}>
+    <div className="cols cock" style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'stretch' }}>
+      <section aria-label="Hardy" className="panel grow cockchat" style={{ flex: '3 1 560px', minWidth: 0 }}>
         <div className="ph"><strong style={{ fontSize: 16 }}>Hardy</strong><span className="pill">lives in the repo</span><span className="cap" style={{ marginLeft: 'auto' }}>3 agents running</span></div>
-        <div style={{ flex: 1, padding: 24, display: 'flex', flexDirection: 'column', gap: 22 }} aria-live="polite">
+        <div className="scroll chat" aria-live="polite">
           {user('Add partial refunds to payments, with tests. Open a PR when ready.')}
           <div style={{ maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="cap">Hardy</div>
@@ -43,15 +43,17 @@ export default function Cockpit() {
           {extra.map((m, i) => m.from === 'u' ? user(m.text, i) : hardy(m.text, i, m.offline))}
           {busy && <div className="cap" role="status">Hardy is thinking…</div>}
         </div>
-        <form onSubmit={send} style={{ padding: '14px 18px', borderTop: '1px solid var(--line)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <form onSubmit={send} style={{ padding: '10px 14px', borderTop: '1px solid var(--line)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <label htmlFor="msg" style={{ position: 'absolute', left: -9999 }}>Tell Hardy what you need</label>
           <input id="msg" className="in" placeholder="Tell Hardy what you need" maxLength={2000} value={text} onChange={e => setText(e.target.value)} style={{ flex: '1 1 260px', minWidth: 0 }} />
           <span className="pill">auto model</span><button className="btn p" type="submit" disabled={busy}>Send</button>
         </form>
       </section>
-      <aside aria-label="Context" style={{ flex: '1 1 320px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <aside aria-label="Decisions" className="col" style={{ flex: '1 1 320px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <NeedsYou />
         <ConflictCard />
+      </aside>
+      <aside aria-label="Context" className="col" style={{ flex: '1 1 280px', minWidth: 260, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div className="panel"><div className="ph"><strong>Running now</strong><span className="cap" style={{ marginLeft: 'auto' }}>3</span></div>
           {[['AK', 'Ledger migration', 'Cursor · 62%'], ['TS', 'Refund API', 'Claude Code · 18%'], ['TS', 'Refund tests', 'Codex · waiting']].map(([a, n, s], i) => (
             <div key={n} className="row" style={i === 0 ? { borderTop: 0 } : undefined}><span className="av">{a}</span><div style={{ flex: 1, minWidth: 0 }}>{n}<div className="mono cap">{s}</div></div></div>))}

@@ -3,7 +3,7 @@ import { HttpError } from './http.js'
 import { appendLedger } from './ledger.js'
 import { normalizeClaim, runGate, runReportGate, sha256, type CommitFile } from './core/index.js'
 import type { Store } from './store.js'
-import type { Run, Task } from './types.js'
+import { projectOf, type Run, type Task } from './types.js'
 
 /** Demo price of one worker step, in cents. Set WORKER_STEP_CENTS in Vercel to make the cap easy to hit in a demo. */
 export const workerStepCents = () => { const n = parseInt(process.env.WORKER_STEP_CENTS ?? '25', 10); return Number.isFinite(n) && n >= 0 ? n : 25 }
@@ -82,7 +82,7 @@ export async function settleCommit(store: Store, task: Task, c: WorkCommit): Pro
   }, { status: 'handed_over' })
   if (!moved) return { settled: false, ready: gate.readiness.state }
   const n = c.files.length
-  await appendLedger(store, { who: `${owner}'s agent`, what: `${c.external ? 'Reported branch' : 'Wrote a patch'} for "${task.title}" (${n} file${n === 1 ? '' : 's'}); gate: ${gate.readiness.state}`, allowed_by: owner, model: c.external ? 'own agent' : 'gemini', kind: 'agents' })
+  await appendLedger(store, { who: `${owner}'s agent`, what: `${c.external ? 'Reported branch' : 'Wrote a patch'} for "${task.title}" (${n} file${n === 1 ? '' : 's'}); gate: ${gate.readiness.state}`, allowed_by: owner, model: c.external ? 'own agent' : 'gemini', kind: 'agents', project_id: projectOf(task) })
   return { settled: true, ready: gate.readiness.state }
 }
 

@@ -1,6 +1,6 @@
 import type { OwnerCap, Task } from './types.js'
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
-const base = { agent: '', task_kind: 'feature', claims: [] as string[], est_cents: 0, proposed_at: null, approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null as null | 'ready', evidence: null, agent_note: null, acceptance: [] as Array<{ path: string; contains: string }> }
+const base = { project_id: 'demo', agent: '', task_kind: 'feature', claims: [] as string[], est_cents: 0, proposed_at: null, approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null as null | 'ready', evidence: null, agent_note: null, acceptance: [] as Array<{ path: string; contains: string }> }
 
 /** Who owns which area (the demo's CODEOWNERS). The area owner keeps a contested file. */
 export const AREAS = [
@@ -10,9 +10,9 @@ export const AREAS = [
 ]
 
 export const SEED_CAPS: OwnerCap[] = [
-  { owner: 'asha', cap_cents: 800, spent_cents: 0 },
-  { owner: 'tom', cap_cents: 1200, spent_cents: 0 },
-  { owner: 'rui', cap_cents: 600, spent_cents: 0 },
+  { project_id: 'demo', owner: 'asha', cap_cents: 800, spent_cents: 0 },
+  { project_id: 'demo', owner: 'tom', cap_cents: 1200, spent_cents: 0 },
+  { project_id: 'demo', owner: 'rui', cap_cents: 600, spent_cents: 0 },
 ]
 export const SEED_TASKS = (): Task[] => [
   // Asha's proposed tasks (the Handover screen)
@@ -32,3 +32,5 @@ export const SEED_TASKS = (): Task[] => [
   { ...base, task_id: 't-fee-b', owner: 'rui', agent: 'codex', title: 'Fee tax rules (version B)', branch: 'feat/fee-tax-b', claims: ['src/fees/rules'], est_cents: 180, status: 'handed_back', approved_at: ago(8), finished_at: ago(2), checks_result: 'passed', ready_state: 'ready', evidence: [{ check: 'tests', ok: true, detail: 'seeded demo handback' }], head_sha: '5d6e7f8', branch_head: '5d6e7f8', pr_ref: 'PR #217' },
   { ...base, task_id: 't-ratelimit', owner: 'tom', agent: 'codex', title: 'Rate limit on /charge', branch: 'feat/rate-limit', claims: ['src/charge'], est_cents: 220, status: 'handed_back', approved_at: ago(9), finished_at: ago(1), checks_result: 'passed', ready_state: 'ready', evidence: [{ check: 'tests', ok: true, detail: 'seeded demo handback' }], head_sha: 'a91f3c2', branch_head: 'a91f3c2', pr_ref: 'PR #214' },
 ]
+
+export const DEMO_MEMBERS = [{ name: 'asha', role: 'admin' as const }, { name: 'tom', role: 'member' as const }, { name: 'rui', role: 'member' as const }]

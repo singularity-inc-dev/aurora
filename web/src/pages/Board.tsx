@@ -10,7 +10,7 @@ export default function Board() {
       <h1 className="h1">Board</h1><span className="pill">8 tasks</span><span className="cap">Hardy moved Refund tests behind Refund API.</span>
       <span style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}><button className="btn">Everyone ▾</button><button className="btn p">Ask Hardy</button></span>
     </div>
-    <div className="cols">{cols.map(c => (
+    <div className="cols c3">{cols.map(c => (
       <section key={c.name} className="panel" aria-label={c.name} style={{ flex: '1 1 300px', minWidth: 0 }}>
         <div className="ph"><strong>{c.name}</strong><span className="cap" style={{ marginLeft: 'auto' }}>{c.items.length}</span></div>
         {c.items.map((i, k) => <div key={i.t} className="row" style={k === 0 ? { borderTop: 0 } : undefined}><div style={{ flex: 1, minWidth: 0 }}><strong style={{ fontWeight: 600 }}>{i.t}</strong><div className="mono cap">{i.s}</div>{i.p != null && <Bar pct={i.p} />}</div></div>)}

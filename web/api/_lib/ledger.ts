@@ -1,14 +1,15 @@
 import type { LedgerKind, LedgerRow } from './types.js'
 import type { Store } from './store.js'
 import { ConflictError } from './store.js'
+import { DEMO } from './types.js'
 import { GENESIS, hashRow, nextRow, proofOf, verifyChain } from './core/index.js'
 
 // Hash chain code lives in packages/hardy-core (pure). Re-exported so callers do not change.
 export { GENESIS, hashRow, proofOf, verifyChain }
 
-export async function appendLedger(store: Store, e: { who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; ts?: string }): Promise<LedgerRow> {
+export async function appendLedger(store: Store, e: { who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; ts?: string; project_id?: string }): Promise<LedgerRow> {
   for (let i = 0; i < 6; i++) {
-    const row = nextRow(await store.lastLedger(), { ts: e.ts ?? new Date().toISOString(), who: e.who, what: e.what, allowed_by: e.allowed_by, model: e.model, kind: e.kind })
+    const row: LedgerRow = { ...nextRow(await store.lastLedger(), { ts: e.ts ?? new Date().toISOString(), who: e.who, what: e.what, allowed_by: e.allowed_by, model: e.model, kind: e.kind }), project_id: e.project_id ?? DEMO }
     try { await store.insertLedger(row); return row } catch (err) { if (!(err instanceof ConflictError)) throw err }
   }
   throw new Error('ledger busy')
@@ -25,7 +26,11 @@ const SEED: Array<[number, string, string, string, string, LedgerKind]> = [
   [126, 'Hardy', 'Started the refund API agent', 'Tom', 'claude', 'agents'],
 ]
 /** Demo rows go through the same append path, so their chain is real. */
+const seeded = new WeakSet<Store>()
 export async function ensureSeed(store: Store) {
-  if (await store.lastLedger()) return
+  if (seeded.has(store)) return
+  // Seed when the demo project has no rows yet (a real team may have written the first row).
+  if ((await store.allLedger()).some(r => (r.project_id ?? DEMO) === DEMO)) { seeded.add(store); return }
+  seeded.add(store)
   for (const [m, who, what, by, model, kind] of SEED) await appendLedger(store, { ts: ago(m), who, what, allowed_by: by, model, kind })
 }

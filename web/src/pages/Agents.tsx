@@ -16,7 +16,7 @@ export default function Agents() {
       <span style={{ flex: '1 1 320px', color: 'var(--mute)' }}>Asha’s agent wants to run the ledger migration on staging. Cost: 2 credits. Rollback is ready.</span>
       {ap === 'open' ? <><button className="btn p" onClick={() => setAp('approved')}>Approve</button><button className="btn" onClick={() => setAp('denied')}>Deny</button></> : <button className="btn" onClick={() => setAp('open')}>Undo</button>}
     </section>
-    <div className="cols">
+    <div className="cols c23">
       <section className="panel" aria-label="Running agents" style={{ flex: '2 1 420px', minWidth: 0 }}>
         <div className="ph"><strong>Running</strong><span className="cap" style={{ marginLeft: 'auto' }}>3 agents</span></div>
         {agents.map((x, i) => (

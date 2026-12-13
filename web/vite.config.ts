@@ -12,9 +12,12 @@ function devApi(): Plugin {
         const name = url.pathname.replace(/^\/+/, '')
         if (!/^[a-z]+(\/[a-z]+)?$/.test(name)) return next()
         try {
-          const [fn, sub] = name.split('/')
-          const mod = await server.ssrLoadModule(sub ? `/api/${fn}/[action].ts` : `/api/${name}.ts`)
-          if (sub) url.searchParams.set('action', sub)
+          // Same mapping as vercel.json rewrites, plus the agent/[action] function.
+          const alias: Record<string, [string, string]> = { 'team/create': ['team', 'create'], 'team/member': ['team', 'member'], 'auth/signin': ['team', 'signin'], 'auth/demo': ['team', 'demo'] }
+          let file = `/api/${name}.ts`
+          if (alias[name]) { file = `/api/${alias[name][0]}.ts`; url.searchParams.set('action', alias[name][1]) }
+          else if (name.startsWith('agent/')) { file = '/api/agent/[action].ts'; url.searchParams.set('action', name.slice(6)) }
+          const mod = await server.ssrLoadModule(file)
           let raw = ''
           for await (const c of req) raw += c
           const out: any = { statusCode: 200, headers: {} as Record<string, string> }

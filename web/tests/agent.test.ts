@@ -21,7 +21,7 @@ const session = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
 const agent = (o: string) => ({ authorization: 'Bearer ' + issueAgentToken(o).token })
 const SHA_A = 'a'.repeat(40), SHA_B = 'b'.repeat(40)
 
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'OWNER_PIN_ASHA', 'DEMO_PIN', 'GITHUB_TOKEN', 'GITHUB_REPO', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
+beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); delete process.env.GEMINI_KEY_1 })
 
 const handOver = (o: string, taskIds: string[], extra: Record<string, unknown> = {}) => call(handover, 'POST', { taskIds, capCents: 600, worker: 'agent', ...extra }, session(o))

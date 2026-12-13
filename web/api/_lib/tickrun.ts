@@ -1,11 +1,11 @@
 import { decideTick, type EvidenceItem, type TickAction } from './core/index.js'
 import { appendLedger } from './ledger.js'
 import type { Store } from './store.js'
-import type { Run } from './types.js'
+import { projectOf, type Run } from './types.js'
 import { adapterFor, workStep, workerStepCents } from './worker.js'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
-export interface TickReport { checked: number; actions: Array<{ task: string; action: string; rule: number }>; workerCalls: number }
+export interface TickReport { checked: number; actions: Array<{ task: string; project: string; action: string; rule: number }>; workerCalls: number }
 
 /**
  * Runs Hardy's pure tick over every open run. Every state change is a compare-and-swap on the run's state
@@ -48,7 +48,7 @@ export async function runTick(store: Store, now = Date.now()): Promise<TickRepor
         }
       }
     }
-    if (d.action !== 'continue') { report.actions.push({ task: run.task_id, action: d.action, rule: d.rule }); await apply(store, run, d, all, now) }
+    if (d.action !== 'continue') { report.actions.push({ task: run.task_id, project: projectOf(run), action: d.action, rule: d.rule }); await apply(store, run, d, all, now) }
   }
   return report
 }
@@ -76,7 +76,7 @@ async function apply(store: Store, run: Run, d: Exclude<TickAction, { action: 'c
   switch (d.action) {
     case 'handback': {
       if (await store.patchRun(run.task_id, { state: 'handed_back' }, { state: 'running' }))
-        await appendLedger(store, { who: 'Hardy', what: `Handed back "${title}": ${task?.ready_state ?? 'ready'}`, allowed_by: cap(run.owner), model: 'none', kind: 'handovers' })
+        await appendLedger(store, { who: 'Hardy', what: `Handed back "${title}": ${task?.ready_state ?? 'ready'}`, allowed_by: cap(run.owner), model: 'none', kind: 'handovers', project_id: projectOf(run) })
       return
     }
     case 'stop_window': case 'stop_cap': {
@@ -85,30 +85,30 @@ async function apply(store: Store, run: Run, d: Exclude<TickAction, { action: 'c
       for (const r of all.filter(x => x.note_id === run.note_id)) {
         if (await store.patchRun(r.task_id, { state: 'stopped' }, { state: 'running' })) { stopped++; await closeTask(store, r, 'blocked', why, nowIso) }
       }
-      if (stopped) await appendLedger(store, { who: 'Hardy', what: d.action === 'stop_cap' ? `Stopped ${cap(run.owner)}'s handover and paused the agent: credit cap reached` : `Ended ${cap(run.owner)}'s handover: window over`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' })
+      if (stopped) await appendLedger(store, { who: 'Hardy', what: d.action === 'stop_cap' ? `Stopped ${cap(run.owner)}'s handover and paused the agent: credit cap reached` : `Ended ${cap(run.owner)}'s handover: window over`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: projectOf(run) })
       return
     }
     case 'block_task': {
       const why = d.reason === 'task_cents' ? 'Blocked: the task budget was used up' : `Blocked: ${d.detail ?? 'the agent reported it is blocked'}`
-      if (await store.patchRun(run.task_id, { state: 'blocked' }, { state: 'running' })) { await closeTask(store, run, 'blocked', why, nowIso); await appendLedger(store, { who: 'Hardy', what: `${why.replace('Blocked: ', 'Blocked "' + title + '": ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) }
+      if (await store.patchRun(run.task_id, { state: 'blocked' }, { state: 'running' })) { await closeTask(store, run, 'blocked', why, nowIso); await appendLedger(store, { who: 'Hardy', what: `${why.replace('Blocked: ', 'Blocked "' + title + '": ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: projectOf(run) }) }
       return
     }
     case 'fail_task': {
       const why = d.reason === 'task_minutes' ? 'Failed: the time limit passed' : 'Failed: a step got stuck and the retry did not help'
-      if (await store.patchRun(run.task_id, { state: 'failed' }, { state: 'running' })) { await closeTask(store, run, 'failed', why, nowIso); await appendLedger(store, { who: 'Hardy', what: `${why.replace('Failed: ', `Failed "${title}": `)}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) }
+      if (await store.patchRun(run.task_id, { state: 'failed' }, { state: 'running' })) { await closeTask(store, run, 'failed', why, nowIso); await appendLedger(store, { who: 'Hardy', what: `${why.replace('Failed: ', `Failed "${title}": `)}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: projectOf(run) }) }
       return
     }
     case 'stop_idle': {
       // The agent on the owner's machine went quiet: stop the task. The task comes back Blocked, labelled.
       if (await store.patchRun(run.task_id, { state: 'stopped' }, { state: 'running' })) {
         await closeTask(store, run, 'blocked', 'stopped: agent idle (no heartbeat within the step timeout)', nowIso)
-        await appendLedger(store, { who: 'Hardy', what: `Stopped "${title}": agent idle`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' })
+        await appendLedger(store, { who: 'Hardy', what: `Stopped "${title}": agent idle`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: projectOf(run) })
       }
       return
     }
     case 'retry_step': {
       if (await store.patchRun(run.task_id, { retries: run.retries + 1, last_step_at: nowIso, step_count: 0 }, { state: 'running' }))
-        await appendLedger(store, { who: 'Hardy', what: `Retried a stuck step on "${title}"`, allowed_by: 'Team rule', model: 'none', kind: 'agents' })
+        await appendLedger(store, { who: 'Hardy', what: `Retried a stuck step on "${title}"`, allowed_by: 'Team rule', model: 'none', kind: 'agents', project_id: projectOf(run) })
       void who
       return
     }

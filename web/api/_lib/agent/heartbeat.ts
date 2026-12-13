@@ -1,16 +1,17 @@
 import { HttpError, bodyOf, route, str } from '../http.js'
 import { requireAgentOwner } from '../auth.js'
 import { getStore } from '../store.js'
+import { projectOf } from '../types.js'
 
 /** "Still working." Resets the idle clock. May carry the cents the agent has spent so far; the tick enforces the task cap. */
 export default route(['POST'], async req => {
-  const owner = requireAgentOwner(req)
+  const me = requireAgentOwner(req), owner = me.owner
   const b = bodyOf(req)
   const id = str(b.taskId, 80)
   if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
   const store = getStore()
   const run = (await store.runs()).find(r => r.task_id === id)
-  if (!run || run.worker !== 'agent') throw new HttpError(404, 'no_run', 'No agent run for that task.')
+  if (!run || run.worker !== 'agent' || projectOf(run) !== me.projectId) throw new HttpError(404, 'no_run', 'No agent run for that task.')
   if (run.owner !== owner) throw new HttpError(403, 'not_owner', 'That task belongs to another owner.')
   if (run.state !== 'running') throw new HttpError(409, 'run_not_running', `This run is ${run.state}. Stop work.`)
   const spent = typeof b.spentCents === 'number' && Number.isFinite(b.spentCents) && b.spentCents >= 0 ? Math.round(b.spentCents) : null
