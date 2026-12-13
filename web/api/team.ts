@@ -4,10 +4,11 @@ import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
 import { DEMO, type Member } from './_lib/types.js'
 import { DEMO_MEMBERS } from './_lib/seed.js'
+import { DEMO_REPO, parseRepoUrl } from './_lib/repo.js'
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
- *   /api/team/create  /api/team/member  /api/auth/signin  /api/auth/demo   to this file with ?action=...
+ *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/auth/demo   to this file with ?action=...
  * GET /api/team: names and roles only. Nothing here ever returns a PIN, a hash or a salt.
  */
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
@@ -38,8 +39,10 @@ export default route(['GET', 'POST'], async req => {
   const store = getStore()
   if (req.method === 'GET') {
     const me = viewer(req)
-    if (!me || me.demo) return { body: { project: 'Demo', demo: true, members: DEMO_MEMBERS.map(view), me: me && { name: me.name, role: me.role } } }
-    return { body: { demo: false, members: (await store.members(me.projectId)).map(view), me: { name: me.name, role: me.role } } }
+    // repoUrl is display-only. The demo's is a fixed example (repoDemo: true), never stored and never settable.
+    if (!me || me.demo) return { body: { project: 'Demo', demo: true, members: DEMO_MEMBERS.map(view), me: me && { name: me.name, role: me.role }, repoUrl: DEMO_REPO.url, repoDemo: true, repoProject: DEMO_REPO.project } }
+    const proj = await store.project(me.projectId)
+    return { body: { demo: false, members: (await store.members(me.projectId)).map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, repoDemo: false } }
   }
   const b = bodyOf(req)
 
@@ -70,6 +73,17 @@ export default route(['GET', 'POST'], async req => {
     const m = await addMember(me.projectId, text(b.name, 24), b.pin as string, role)
     await appendLedger(store, { who: me.name, what: `Added ${m.name} to the team as ${role}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { status: 201, body: { member: view(m) } }
+  }
+
+  if (action === 'repo') {
+    const me = requireOwner(req)
+    if (me.demo) throw new HttpError(403, 'demo', 'The demo team\'s example repo is fixed. Create your own team to link a repo.')
+    if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can link the project repo.')
+    const url = parseRepoUrl(b.url)
+    if (!url) throw new HttpError(400, 'bad_repo_url', 'Use exactly https://github.com/<owner>/<repo> (letters, numbers, - _ .), with nothing before or after it.')
+    if (!(await store.setRepoUrl(me.projectId, url))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    await appendLedger(store, { who: me.name, what: `repo linked: ${url.slice('https://'.length)}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
+    return { body: { repoUrl: url } }
   }
 
   if (action === 'signin') {

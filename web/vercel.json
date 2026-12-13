@@ -3,6 +3,7 @@
   "rewrites": [
     { "source": "/api/team/create", "destination": "/api/team?action=create" },
     { "source": "/api/team/member", "destination": "/api/team?action=member" },
+    { "source": "/api/team/repo", "destination": "/api/team?action=repo" },
     { "source": "/api/auth/signin", "destination": "/api/team?action=signin" },
     { "source": "/api/auth/demo", "destination": "/api/team?action=demo" }
   ]
