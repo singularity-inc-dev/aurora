@@ -6,7 +6,7 @@ export default function Credits() {
     <Title pills={['Stripe test mode']}>Credits</Title>
     <div className="cols">
       <div className="stack" style={{ flex: '3 1 540px' }}>
-        <section className="panel" aria-label="Balance" style={{ padding: 22 }}><div className="cap">Team credits left</div>
+        <section className="panel bal" aria-label="Balance" style={{ padding: 22 }}><div className="cap">Team credits left</div>
           <div className="big" style={{ fontSize: 56, lineHeight: 1.1, marginTop: 6 }}>190 <span style={{ fontSize: 18, color: 'var(--mute)', fontWeight: 400 }}>of 500</span></div><Bar pct={38} big /></section>
         <section className="panel" aria-label="Pools"><div className="ph"><strong>Where credits come from</strong></div>
           <div className="row" style={{ borderTop: 0, justifyContent: 'space-between' }}><span>Team pool, shared by every agent</span><span className="mono">190</span></div>

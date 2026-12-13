@@ -14,7 +14,7 @@ export default function Shell({ tab, theme, setTheme, children }: {
       <header style={{ borderBottom: '1px solid var(--line)', background: 'var(--panel)' }}>
         <div className="wrap hdr">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Logo theme={theme} />
+            <Logo />
             <span style={{ fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</span>
           </div>
           <span className="pill">checkout-service ▾</span>

@@ -22,10 +22,10 @@ export default function ConflictCard() {
   return (<>{list.map(c => {
     const rec = c.recommendation, keeperTask = c.keeper?.keeper === c.a.id ? c.a : c.b
     return (
-      <section key={c.key} className="panel" aria-label="Conflict" style={{ padding: 0 }}>
+      <section key={c.key} className="panel conflict" aria-label="Conflict" style={{ padding: 0 }}>
         <div className="ph"><strong>Conflict</strong><span className="pill" style={{ color: 'var(--warn)' }}>two Ready heads</span><span className="mono cap" style={{ marginLeft: 'auto' }}>{c.on}</span></div>
-        <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>Both write <span className="mono">{c.on}</span>:<br />
+        <div className="cbody" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div><span className="bothw">Both write <span className="mono">{c.on}</span>:<br /></span>
             <strong>A</strong> {c.a.title} · {cap(c.a.owner)} · <span className="mono">{c.a.headSha}</span><br />
             <strong>B</strong> {c.b.title} · {cap(c.b.owner)} · <span className="mono">{c.b.headSha}</span></div>
           {c.keeper && <div className="cap">{cap(keeperTask.owner)} keeps the file ({c.keeper.reason === 'area_owner' ? 'owns the area' : 'claimed it first'}). Merge order, not a verdict.</div>}

@@ -29,21 +29,21 @@ export default function Ledger() {
     <div className={hero ? 'hero' : 'panel'} style={{ flex: '1 1 240px', padding: '18px 20px' }}><div className="cap">{label}</div><div className="big" style={{ fontSize: 30, color }}>{v}</div></div>)
   return (<>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 16px', alignItems: 'center' }}><h1 className="h1">Ledger</h1><span className="cap">Who did it, who allowed it, which model.</span>{!offline && <span className="pill">live · {data.storage}</span>}</div>
-    <section aria-label="Totals" style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+    <section aria-label="Totals" className="statrow" style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
       {stat('Events', String(data.total))}{stat('Chain', chainText, true, data.chain.ok || offline ? 'var(--atext)' : 'var(--warn)')}{stat('Blocked by rules', String(data.blocked))}</section>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       {filters.map(x => <button key={x} className={'chip' + (x === f ? ' s' : '')} aria-pressed={x === f} onClick={() => setF(x)}>{x}</button>)}
       <label htmlFor="s" style={{ position: 'absolute', left: -9999 }}>Search the ledger</label>
       <input id="s" className="in round" placeholder="Search the ledger" value={q} onChange={e => setQ(e.target.value)} style={{ marginLeft: 'auto', width: 260, maxWidth: '100%' }} />
     </div>
-    <section className="panel" aria-label="Events" style={{ overflowX: 'auto' }}>
-      <table className="t" style={{ minWidth: 820 }}>
+    <section className="panel grow" aria-label="Events">
+      <div className="scroll" style={{ overflowX: 'auto' }}><table className="t" style={{ minWidth: 820 }}>
         <thead><tr>{['Time', 'Who', 'What', 'Allowed by', 'Model', 'Proof'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
         <tbody>{rows.map(e => (
           <tr key={e.seq}><td className="mono">{clock(e.ts)}</td><td>{e.who}</td><td>{e.what}{e.kind === 'blocked' && <span className="pill" style={{ marginLeft: 8, color: 'var(--warn)' }}>blocked</span>}</td><td>{e.allowedBy}</td><td className="mono">{e.model}</td>
             <td className="mono" title={e.hash ? `#${e.seq}  ${e.hash}\nprev ${e.prevHash}` : undefined}><span style={{ color: 'var(--atext)' }}>{e.proof}</span></td></tr>))}
           {rows.length === 0 && <tr><td colSpan={6} className="cap">No events match.</td></tr>}</tbody>
-      </table></section>
+      </table></div></section>
     <Example>{offline ? 'Backend offline: example data. Each row is chained to the one before, so an edited row breaks the chain.' : 'Live demo data. Each row’s proof hashes the row before it, so an edited row breaks the chain. Hover a proof for the full hash.'}</Example>
   </>)
 }
