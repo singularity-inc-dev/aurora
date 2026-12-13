@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type Session = { token: string; name: string; owner: string; role: 'admin' | 'member'; projectId: string; project: string; demo: boolean } | null
+export type Session = { token: string; name: string; owner: string; role: 'admin' | 'member'; projectId: string; project: string; demo: boolean; offline?: boolean } | null
 type Listener = () => void
 const KEY = 'aurora-session'
 let session: Session = null
@@ -15,3 +15,7 @@ export function setSession(s: Session) {
   emit()
 }
 export function useSession(): Session { return useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, getSession) }
+
+export const DEMO_NAMES = ['Asha', 'Tom', 'Rui'] as const
+/** A demo session made in the browser alone: no token, no backend call. api() answers "down" for it, so screens show their example data. */
+export const offlineDemo = (name: string): NonNullable<Session> => ({ token: '', name, owner: name.toLowerCase(), role: 'member', projectId: 'demo', project: 'Demo', demo: true, offline: true })

@@ -14,6 +14,7 @@ export type ApiResult<T> =
  * and must be shown to the person, never hidden behind placeholders.
  */
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }, timeoutMs = 15000): Promise<ApiResult<T>> {
+  if (getSession()?.offline) return { ok: false, down: true, code: 'down', message: 'Offline demo: example data, nothing is saved.' }
   try {
     const r = await fetch(API_BASE + path, {
       method: init?.method ?? 'GET',
