@@ -10,7 +10,7 @@ function devApi(): Plugin {
       server.middlewares.use('/api', async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://localhost')
         const name = url.pathname.replace(/^\/+/, '')
-        if (!/^[a-z]+$/.test(name)) return next()
+        if (!/^[a-z]+(\/[a-z]+)?$/.test(name)) return next()
         try {
           const mod = await server.ssrLoadModule(`/api/${name}.ts`)
           let raw = ''

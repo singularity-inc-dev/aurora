@@ -22,6 +22,7 @@ export default function Handover() {
   const [credits, setCredits] = useState('40 credits')
   const [branches, setBranches] = useState('feat/*')
   const [report, setReport] = useState('Mon 09:00, in the cockpit')
+  const [worker, setWorker] = useState<'gemini' | 'agent'>('gemini')
   const [state, setState] = useState<'draft' | 'saved' | 'sending' | 'sent'>('draft')
   const [msg, setMsg] = useState<{ text: string; bad: boolean; conflicts?: Conflict[] } | null>(null)
 
@@ -42,7 +43,7 @@ export default function Handover() {
     if (!session && !offline) { setMsg({ text: 'Sign in as an owner first (top right).', bad: true }); return }
     setState('sending')
     if (offline) { setState('sent'); setMsg({ text: 'Offline demo: shown as handed over, but nothing was saved or checked.', bad: false }); return }
-    const r = await api<{ message: string }>('/handover', { method: 'POST', body: { taskIds: chosen.map(t => t.id), away: aways[away][0], capCents, allowedBranches: branches, reportBack: report } })
+    const r = await api<{ message: string }>('/handover', { method: 'POST', body: { taskIds: chosen.map(t => t.id), away: aways[away][0], capCents, allowedBranches: branches, reportBack: report, worker } })
     if (r.ok) { setState('sent'); setMsg({ text: r.data.message, bad: false }) }
     else { setState('draft'); setMsg({ text: r.message, bad: true, conflicts: r.conflicts }); if (r.down) setOffline(true) }
   }
@@ -65,6 +66,8 @@ export default function Handover() {
           <div style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
             {([['cap', 'Credit cap', credits, setCredits, ''], ['br', 'Allowed branches', branches, setBranches, 'mono'], ['wk', 'Report back', report, setReport, '']] as const).map(([id, l, v, set, c]) => (
               <div key={id} style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 8 }}>{l}</label><input id={id} className={'in ' + c} value={v} onChange={e => set(e.target.value)} /></div>))}
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor="wkr" className="cap" style={{ display: 'block', marginBottom: 8 }}>Who does the work</label>
+              <select id="wkr" className="in" value={worker} onChange={e => setWorker(e.target.value as 'gemini' | 'agent')}><option value="gemini">Hardy’s built-in agent</option><option value="agent">My own agent (on my machine)</option></select></div>
           </div></section>
       </div>
       <aside className="stack" style={{ flex: '2 1 340px', minWidth: 300 }} aria-label="Summary">
