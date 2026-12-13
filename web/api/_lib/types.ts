@@ -36,7 +36,7 @@ export interface LedgerRow { seq: number; ts: string; who: string; what: string;
 /** The demo project: seeded sample data, signed in without a PIN, never mixed with real projects. */
 export const DEMO = 'demo'
 export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? DEMO
-export interface Project { id: string; name: string; created_at: string }
+export interface Project { id: string; name: string; created_at: string; repo_url?: string | null } // repo_url: migration 006; absent until it is run
 export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
 export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
 export interface StripeCustomer { team_id: string; customer_id: string; subscription_id: string | null }

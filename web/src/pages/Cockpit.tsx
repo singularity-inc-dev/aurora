@@ -3,11 +3,13 @@ import { api } from '../api'
 import ConflictCard from '../components/ConflictCard'
 import NeedsYou from '../components/NeedsYou'
 import { Example } from '../components/ui'
+import { RepoLink, useRepo } from '../components/RepoLink'
 
 type M = { from: 'h' | 'u'; text: string; offline?: boolean; label?: string }
 const OFFLINE_REPLY = 'I can’t reach my model right now. Nothing was changed, and nothing merges without you or Asha.'
 
 export default function Cockpit() {
+  const repo = useRepo()
   const [extra, setExtra] = useState<M[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -27,7 +29,7 @@ export default function Cockpit() {
   return (
     <div className="cols cock" style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'stretch' }}>
       <section aria-label="Hardy" className="panel grow cockchat" style={{ flex: '3 1 560px', minWidth: 0 }}>
-        <div className="ph"><strong style={{ fontSize: 16 }}>Hardy</strong><span className="pill">lives in the repo</span><span className="cap" style={{ marginLeft: 'auto' }}>3 agents running</span></div>
+        <div className="ph"><strong style={{ fontSize: 16 }}>Hardy</strong><span className="pill">lives in the repo</span><RepoLink info={repo} /><span className="cap" style={{ marginLeft: 'auto' }}>3 agents running</span></div>
         <div className="scroll chat" aria-live="polite">
           {user('Add partial refunds to payments, with tests. Open a PR when ready.')}
           <div style={{ maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}>

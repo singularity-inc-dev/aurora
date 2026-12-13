@@ -23,6 +23,9 @@ export interface Store {
   /** Accounts. createProject returns null if the name is taken (case-insensitive). */
   createProject(name: string): Promise<Project | null>
   projectByName(name: string): Promise<Project | null>
+  project(id: string): Promise<Project | null>
+  /** Display-only repo link (migration 006). Returns false if the project is gone; throws repo_unavailable if the column does not exist yet. */
+  setRepoUrl(id: string, url: string): Promise<boolean>
   members(project: string): Promise<Member[]>
   member(project: string, name: string): Promise<Member | null>
   insertMember(m: Member): Promise<boolean>
@@ -73,6 +76,8 @@ class MemoryStore implements Store {
   async insertCap(c: OwnerCap) { this.c.push({ ...c }) }
   async createProject(name: string) { const k = name.toLowerCase(); if (k === DEMO || this.pj.some(p => p.name.toLowerCase() === k)) return null; const p = { id: crypto.randomUUID(), name, created_at: new Date().toISOString() }; this.pj.push(p); return { ...p } }
   async projectByName(name: string) { const p = this.pj.find(x => x.name.toLowerCase() === name.toLowerCase()); return p ? { ...p } : null }
+  async project(id: string) { const p = this.pj.find(x => x.id === id); return p ? { ...p } : null }
+  async setRepoUrl(id: string, url: string) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.repo_url = url; return true }
   async members(project: string) { return this.mb.filter(m => m.project_id === project).map(m => ({ ...m })) }
   async member(project: string, name: string) { const m = this.mb.find(x => x.project_id === project && x.name.toLowerCase() === name.toLowerCase()); return m ? { ...m } : null }
   async insertMember(m: Member) { if (this.mb.some(x => x.project_id === m.project_id && x.name.toLowerCase() === m.name.toLowerCase())) return false; this.mb.push({ ...m }); return true }
@@ -155,6 +160,11 @@ class SupabaseStore implements Store {
     try { return (await this.rest<Project[]>('projects', { method: 'POST', body: JSON.stringify({ name }) }))[0] ?? null } catch (e) { if (e instanceof ConflictError) return null; throw e }
   }
   async projectByName(name: string) { return (await this.rest<Project[]>(`projects?name_key=eq.${encodeURIComponent(name.toLowerCase())}&select=*`))[0] ?? null }
+  async project(id: string) { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null } // select=* : a missing repo_url column just reads as absent
+  async setRepoUrl(id: string, url: string) {
+    try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: url }) })).length > 0 }
+    catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'repo_unavailable', 'Repo links are not switched on yet (the database needs migration 006).'); throw e }
+  }
   members(project: string) { return this.rest<Member[]>(`members?project_id=eq.${encodeURIComponent(project)}&select=*&order=created_at.asc&limit=200`) }
   async member(project: string, name: string) { return (await this.rest<Member[]>(`members?project_id=eq.${encodeURIComponent(project)}&name_key=eq.${encodeURIComponent(name.toLowerCase())}&select=*`))[0] ?? null }
   async insertMember(m: Member) { try { await this.rest('members', { method: 'POST', body: JSON.stringify(m) }); return true } catch (e) { if (e instanceof ConflictError) return false; throw e } }
