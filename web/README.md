@@ -11,14 +11,14 @@ pnpm build
 
 ## Deploy (Vercel)
 Root Directory `web`. Set in Project Settings, Environment Variables (never commit them):
-`GEMINI_KEY_1` to `GEMINI_KEY_4`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. Sign-in: set `OWNER_PIN_ASHA`, `OWNER_PIN_TOM`, `OWNER_PIN_RUI` (or one `DEMO_PIN`) so owners must enter a PIN. With none set the demo is open: anyone can sign in as any owner (`/api/health` shows `auth`). Session tokens are signed with a key derived from `AUTH_SECRET`, or else from `SUPABASE_SERVICE_KEY` / `GEMINI_KEY_1`. Optional: `WORKER_STEP_CENTS` (demo price of one worker step, default 25), `GEMINI_MODEL` (default `gemini-2.5-flash`), `VITE_API_BASE` (default same-site `/api`), `ALLOWED_ORIGIN` (only if the UI is on another origin).
+`GEMINI_KEY_1` to `GEMINI_KEY_4`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. Accounts: people create a team in the app and sign in with team, name and PIN (no PIN env vars). Optional: `AUTH_SECRET` (signing key), `DEFAULT_CAP_CENTS` (credit limit given to each new member, default 1000). Run migration `004_accounts.sql` after 001, 002 and 003.
 
 ## Supabase
 Run `supabase/migrations/001_aurora_demo.sql`, then `002_hardy_core.sql`, in the SQL editor. Without `SUPABASE_URL` the API keeps demo data in memory (lost on a cold start). `GET /api/health` shows which one is active and how many Gemini keys are set, never the values.
 
 ## API
-`POST /api/session` · `POST /api/tick` · `GET /api/conflicts` · `POST /api/chat` · `GET|POST /api/handover` · `GET /api/handbacks` · `GET /api/ledger` · `POST /api/approve` · `POST /api/reject` · `GET /api/health`
+`POST /api/auth/signin` · `POST /api/auth/demo` · `GET /api/team` · `POST /api/team/create` · `POST /api/team/member` · `POST /api/tick` · `GET /api/conflicts` · `POST /api/chat` · `GET|POST /api/handover` · `GET /api/handbacks` · `GET /api/ledger` · `POST /api/approve` · `POST /api/reject` · `GET /api/health`
 
 Hardy's rules are pure code in `../packages/hardy-core` (plan check, merge order, tick, ready rule, checks gate, evidence rule, hash chain). `api/_lib/core/` is a generated copy for Vercel (`pnpm sync-core`; a test fails if it is stale). Rules as used by the demo: claims overlap and cap refuse a handover; Approve is the only code that merges, works once, only by the owner, only for the exact commit handed back, and is refused if the branch moved. The ledger (`api/_lib/ledger.ts`) hashes each row with the previous one.
 
-Approve, Decline, Hand over and Tick need a signed owner session; the token owner must be the task owner. In open-demo mode sign-in itself is free, so do not point this at real data. Without Supabase the API keeps state in one server instance's memory, which is unreliable on Vercel across requests: set Supabase for the end-to-end flow.
+Approve, Decline, Hand over and Tick need a signed owner session; the token owner must be the task owner. The demo team (Asha, Tom, Rui) needs no PIN and is fixed sample data; real teams always need a PIN.

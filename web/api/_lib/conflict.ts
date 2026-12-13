@@ -1,7 +1,7 @@
 import { classify, matrix, recommend, type Area, type PlanTask, type VersionEvidence } from './core/index.js'
 import { AREAS } from './seed.js'
 import { claimedAtOf } from './rules.js'
-import type { Task } from './types.js'
+import { DEMO, type Task } from './types.js'
 
 /**
  * EXAMPLE evidence. Hardy's sandbox (running each version's tests and the combined run) is not built, so the test sets
@@ -15,12 +15,12 @@ const EXAMPLE: Record<string, { a: VersionEvidence; b: VersionEvidence; combined
   },
 }
 
-export function findConflicts(tasks: Task[]) {
+export function findConflicts(tasks: Task[], project: string = DEMO) {
   const ready = tasks.filter(t => t.status === 'handed_back' && t.outcome === null && t.ready_state === 'ready').sort((x, y) => x.task_id.localeCompare(y.task_id))
   const plan = (t: Task): PlanTask => ({ id: t.task_id, owner: t.owner, title: t.title, writes: t.claims, reads: [], claimedAt: claimedAtOf(t) })
   const out = []
   for (let i = 0; i < ready.length; i++) for (let j = i + 1; j < ready.length; j++) {
-    const p = classify(plan(ready[i]), plan(ready[j]), AREAS as Area[])
+    const p = classify(plan(ready[i]), plan(ready[j]), (project === DEMO ? AREAS : []) as Area[])
     if (p.verdict !== 'block') continue
     const key = `${ready[i].task_id}|${ready[j].task_id}`, ex = EXAMPLE[key]
     const rec = ex ? recommend(ex.a, ex.b, ex.combined) : recommend(null, null, null)

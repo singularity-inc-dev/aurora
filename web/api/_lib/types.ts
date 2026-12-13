@@ -14,6 +14,7 @@ export interface Task {
   evidence: Array<{ check: string; ok: boolean | null; detail: string }> | null
   agent_note: string | null    // text the agent wrote: always shown as UntrustedText
   acceptance: Array<{ path: string; contains: string }>
+  project_id?: string          // absent = the demo project (rows from before migration 004)
   external?: boolean           // true = reported by an agent on the owner's own machine (a real git branch)
 }
 export type RunState = 'running' | 'handed_back' | 'blocked' | 'failed' | 'stopped'
@@ -23,10 +24,17 @@ export interface Run {
   handover_cap_cents: number; task_cap_cents: number; task_spent_cents: number
   task_minutes: number; step_timeout_minutes: number; retries: number; max_retries: number
   step_count: number; ticket_done: boolean; blocked_reason: string | null
+  project_id?: string
   worker?: 'gemini' | 'agent'   // absent = gemini (rows from before migration 003)
 }
 export interface Commit { task_id: string; base_sha: string; head_sha: string; files: Array<{ path: string; content: string }>; summary: string; created_at: string }
-export interface OwnerCap { owner: string; cap_cents: number; spent_cents: number }
-export interface HandoverNote { id: string; owner: string; away_label: string; task_ids: string[]; cap_cents: number; allowed_branches: string; report_back: string; created_at: string }
+export interface OwnerCap { project_id?: string; owner: string; cap_cents: number; spent_cents: number }
+export interface HandoverNote { project_id?: string; id: string; owner: string; away_label: string; task_ids: string[]; cap_cents: number; allowed_branches: string; report_back: string; created_at: string }
 export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked'
-export interface LedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; prev_hash: string; hash: string }
+export interface LedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; prev_hash: string; hash: string; project_id?: string }
+
+/** The demo project: seeded sample data, signed in without a PIN, never mixed with real projects. */
+export const DEMO = 'demo'
+export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? DEMO
+export interface Project { id: string; name: string; created_at: string }
+export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }

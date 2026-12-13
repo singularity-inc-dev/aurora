@@ -3,7 +3,6 @@ import handover from '../api/handover'
 import approve from '../api/approve'
 import reject from '../api/reject'
 import tick from '../api/tick'
-import session from '../api/session'
 import health from '../api/health'
 import handbacks from '../api/handbacks'
 import ledger from '../api/ledger'
@@ -21,7 +20,7 @@ async function call(h: unknown, method: string, body?: unknown, headers: Record<
 const as = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
 const gemini = (obj: unknown) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] }), { status: 200 })
 
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'OWNER_PIN_ASHA', 'DEMO_PIN', 'WORKER_STEP_CENTS']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
+beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'WORKER_STEP_CENTS']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.GEMINI_KEY_1 })
 
 describe('spend race', () => {
@@ -32,14 +31,14 @@ describe('spend race', () => {
       call(handover, 'POST', { taskIds: ['t-invoice-pdf'], capCents: 200 }, as('asha')),
     ])
     expect([a.status, b.status].sort()).toEqual([201, 422])
-    const cap = await getStore().cap('asha')
+    const cap = await getStore().cap('demo', 'asha')
     expect(cap!.spent_cents).toBeLessThanOrEqual(800)
     expect(cap!.spent_cents).toBe(a.status === 201 ? 650 : 200)
   })
   it('many at once never pass the cap', async () => {
-    const rs = await Promise.all(Array.from({ length: 12 }, () => getStore().reserveSpend('asha', 100)))
+    const rs = await Promise.all(Array.from({ length: 12 }, () => getStore().reserveSpend('demo', 'asha', 100)))
     expect(rs.filter(Boolean).length).toBe(8)
-    expect((await getStore().cap('asha'))!.spent_cents).toBe(800)
+    expect((await getStore().cap('demo', 'asha'))!.spent_cents).toBe(800)
   })
 })
 
@@ -60,14 +59,6 @@ describe('owner auth', () => {
   })
   it('a handover cannot be made for another owner', async () => {
     expect((await call(handover, 'POST', { owner: 'tom', taskIds: ['t-webhook-tests'], capCents: 400 }, as('asha'))).status).toBe(403)
-  })
-  it('sign-in checks the PIN when one is set, and is open otherwise (health says which)', async () => {
-    expect((await call(session, 'POST', { owner: 'asha' })).json.token).toBeTruthy()
-    expect((await call(health, 'GET')).json.auth).toBe('open-demo')
-    process.env.OWNER_PIN_ASHA = '4821'
-    expect((await call(session, 'POST', { owner: 'asha', pin: '0000' })).status).toBe(401)
-    expect((await call(session, 'POST', { owner: 'asha', pin: '4821' })).json.token).toBeTruthy()
-    expect((await call(health, 'GET')).json.auth).toBe('pin'); delete process.env.OWNER_PIN_ASHA
   })
 })
 
