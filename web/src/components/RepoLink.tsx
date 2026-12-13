@@ -18,6 +18,6 @@ export function RepoLink({ info, compact }: { info: RepoInfo | null; compact?: b
   if (!info || !url) return null
   return (<>
     <a className="pill" title={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Project repo ${url.slice('https://github.com/'.length)} (opens in a new tab)`}>{compact ? url.slice(url.lastIndexOf('/') + 1) : url.slice('https://'.length)} ↗</a>
-    {info.repoDemo && !compact && <span className="cap">Demo’s example project{info.repoProject ? `: ${info.repoProject}` : ''}. Read-only; Aurora never merges or pushes to it.</span>}
+    {info.repoDemo && !compact && <span className="pill" title="The demo’s example project. Read-only: Aurora never merges or pushes to it.">example project · read-only</span>}
   </>)
 }

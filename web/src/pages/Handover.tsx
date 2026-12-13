@@ -10,18 +10,24 @@ const OFFLINE: TaskDto[] = [
   { id: 'o3', owner: 'asha', title: 'Invoice PDF', branch: 'feat/invoice-pdf', estCents: 200, handedOffTo: null, status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
 ]
 
+type Draft = { away: number; sel: Record<string, boolean>; credits: string; branches: string; report: string; worker: 'gemini' | 'agent' }
+const draftKey = (s: { projectId: string; owner: string } | null) => (s ? `aurora-draft:${s.projectId}:${s.owner}` : null)
+const readDraft = (key: string | null): Partial<Draft> => { try { const j = key ? JSON.parse(localStorage.getItem(key) ?? 'null') : null; return j && typeof j === 'object' ? j : {} } catch { return {} } }
+
 export default function Handover() {
   const session = useSession()
+  const key = draftKey(session)
+  const [d0] = useState(() => readDraft(key)) // a draft saved earlier on this device
   const [tasks, setTasks] = useState<TaskDto[]>([])
   const [offline, setOffline] = useState(false)
   const [centsPerCredit, setCpc] = useState(17)
   const [ownerCap, setOwnerCap] = useState<{ capCents: number; spentCents: number } | null>(null)
-  const [away, setAway] = useState(2)
-  const [sel, setSel] = useState<Record<string, boolean>>({})
-  const [credits, setCredits] = useState('40 credits')
-  const [branches, setBranches] = useState('feat/*')
-  const [report, setReport] = useState('Mon 09:00, in the cockpit')
-  const [worker, setWorker] = useState<'gemini' | 'agent'>('gemini')
+  const [away, setAway] = useState(typeof d0.away === 'number' && d0.away >= 0 && d0.away < aways.length ? d0.away : 2)
+  const [sel, setSel] = useState<Record<string, boolean>>(d0.sel && typeof d0.sel === 'object' ? d0.sel : {})
+  const [credits, setCredits] = useState(typeof d0.credits === 'string' ? d0.credits : '40 credits')
+  const [branches, setBranches] = useState(typeof d0.branches === 'string' ? d0.branches : 'feat/*')
+  const [report, setReport] = useState(typeof d0.report === 'string' ? d0.report : 'Mon 09:00, in the cockpit')
+  const [worker, setWorker] = useState<'gemini' | 'agent'>(d0.worker === 'agent' ? 'agent' : 'gemini')
   const [state, setState] = useState<'draft' | 'saved' | 'sending' | 'sent'>('draft')
   const [msg, setMsg] = useState<{ text: string; bad: boolean; conflicts?: Conflict[] } | null>(null)
 
@@ -44,6 +50,11 @@ export default function Handover() {
   const creditNum = parseFloat(credits.replace(',', '.'))
   const capCents = Number.isFinite(creditNum) && creditNum >= 0 ? Math.round(creditNum * centsPerCredit) : NaN
 
+  const saveDraft = () => {
+    if (!key) { setMsg({ text: 'Sign in first, then you can save a draft.', bad: true }); return }
+    try { localStorage.setItem(key, JSON.stringify({ away, sel, credits, branches, report, worker } satisfies Draft)); setState('saved'); setMsg({ text: 'Draft saved on this device. It comes back when you open this page again. Nothing was handed over.', bad: false }) }
+    catch { setMsg({ text: 'This browser would not let me save the draft.', bad: true }) }
+  }
   const submit = async () => {
     setMsg(null)
     if (!session && !offline) { setMsg({ text: 'Sign in as an owner first (top right).', bad: true }); return }
@@ -96,7 +107,7 @@ export default function Handover() {
           {msg.conflicts && <ul className="mono cap" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{msg.conflicts.map((c, i) => <li key={i}>{c.task} ↔ {c.with}</li>)}</ul>}</div>}
         <div className="actions" style={{ display: 'flex', gap: 10 }}>
           <button className="btn p" style={{ flex: 1, minHeight: 48 }} disabled={chosen.length === 0 || state === 'sent' || state === 'sending' || Number.isNaN(capCents)} onClick={submit}>{state === 'sent' ? 'Handed over' : state === 'sending' ? 'Checking…' : 'Hand over'}</button>
-          <button className="btn" style={{ minHeight: 48 }} onClick={() => setState('saved')}>{state === 'saved' ? 'Saved' : 'Save draft'}</button></div>
+          <button className="btn" style={{ minHeight: 48 }} disabled={state === 'sending' || state === 'sent'} onClick={saveDraft}>{state === 'saved' ? 'Draft saved' : 'Save draft'}</button></div>
         <Example>{offline ? 'Backend offline: example data, nothing is saved.' : session?.demo ? 'Demo data. Nothing here touches a real team.' : 'Your team sees this before it starts.'}</Example>
       </aside>
     </div>
