@@ -111,3 +111,20 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui
   .col>.needs{min-height:236px}
 }
 @media (min-width:1280px) and (min-height:560px){.welcome{align-content:start;align-items:start}.welcome>.hero{grid-column:1 / -1}.cols.welcome{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Cockpit: below the fixed layout the three columns wrap as a row; inside it each side column scrolls by itself, so the chat input never leaves the screen. */
+.cols.cock{gap:20px}
+.cols.cock>*{flex:1 1 300px;min-width:0}
+.cols.cock>.cockchat{flex:3 1 560px}
+.cols.cock>.col{display:flex;flex-direction:column;gap:20px}
+@media (min-width:1280px) and (min-height:560px){
+  .cols.cock{gap:12px}
+  .cols.cock>.col{gap:12px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .cols.cock>.col>.needs{flex:0 0 auto;min-height:0}
+  .cols.cock>.col>.needs>.scroll{flex:0 1 auto;max-height:min(46vh,420px);overflow:auto}
+  .cockchat>.chat{flex:1 1 0;min-height:0;overflow:auto}
+  .cockchat>form{flex:none}
+}
+.btn:disabled,.chip:disabled{opacity:.45;cursor:not-allowed}
+.btn:not(:disabled):hover,.chip:not(:disabled):hover{filter:brightness(1.12)}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}

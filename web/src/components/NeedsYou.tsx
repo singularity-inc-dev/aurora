@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { plainUntrusted } from '../../api/_lib/core/untrusted'
 import { api, cap, type TaskDto } from '../api'
-import { useSession } from '../auth'
+import { setSession, useSession } from '../auth'
 import { TICK_EVENT } from './TickStatus'
 
 const OFFLINE: TaskDto[] = [
@@ -17,6 +17,7 @@ export default function NeedsYou() {
   const [offline, setOffline] = useState(false)
   const [note, setNote] = useState<Record<string, { text: string; bad: boolean }>>({})
   const [busy, setBusy] = useState<string | null>(null)
+  const [done, setDone] = useState<Array<{ id: string; text: string }>>([]) // results stay visible after the card leaves the list
 
   const load = useCallback(async () => {
     const r = await api<{ handbacks: TaskDto[] }>('/handbacks')
@@ -25,13 +26,18 @@ export default function NeedsYou() {
   useEffect(() => { load() }, [load])
   useEffect(() => { window.addEventListener(TICK_EVENT, load); return () => window.removeEventListener(TICK_EVENT, load) }, [load])
 
+  // Demo only: take the owner's seat (same endpoint the account menu uses) so Approve and Decline can be tried.
+  const switchTo = async (name: string) => {
+    const r = await api<{ token: string; me: object }>('/auth/demo', { method: 'POST', body: { name: cap(name) } })
+    if (r.ok) setSession({ token: r.data.token, ...(r.data.me as object) } as NonNullable<typeof session>)
+  }
   const decide = async (t: TaskDto, kind: 'approve' | 'reject') => {
     setBusy(t.id); setNote(n => ({ ...n, [t.id]: { text: '', bad: false } }))
-    if (offline) { setCards(c => (c ?? []).filter(x => x.id !== t.id)); setBusy(null); return } // placeholder mode: nothing is saved
+    if (offline) { setCards(c => (c ?? []).filter(x => x.id !== t.id)); setDone(d => [{ id: t.id + Date.now(), text: `${kind === 'approve' ? 'Approved' : 'Declined'} "${t.title}" (offline example: nothing was saved).` }, ...d].slice(0, 3)); setBusy(null); return } // placeholder mode: nothing is saved
     const body = kind === 'approve' ? { taskId: t.id, headSha: t.headSha } : { taskId: t.id, reason: 'Declined from the cockpit' }
     const r = await api<{ message: string }>('/' + kind, { method: 'POST', body })
     setBusy(null)
-    if (r.ok) { setNote(n => ({ ...n, [t.id]: { text: r.data.message, bad: false } })); await load() }
+    if (r.ok) { setDone(d => [{ id: t.id + Date.now(), text: r.data.message }, ...d].slice(0, 3)); await load() }
     else { setNote(n => ({ ...n, [t.id]: { text: r.message, bad: true } })); if (r.down) setOffline(true) }
   }
 
@@ -40,9 +46,10 @@ export default function NeedsYou() {
       <div className="ph"><strong>Needs you</strong><span className="cap">{cards?.length ?? 0}</span>
         <span className="cap" style={{ marginLeft: 'auto' }}>{viewer ? `Signed in as ${cap(viewer)}` : 'Not signed in'}</span></div>
       {offline && <div className="cap" role="status" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)' }}>Backend offline. Example cards, nothing is saved.</div>}
+      {done.map(d => <div key={d.id} role="status" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)', color: 'var(--atext)', fontSize: 14, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{d.text}</span><button className="chip" style={{ minHeight: 28, padding: '0 10px' }} aria-label="Dismiss" onClick={() => setDone(x => x.filter(y => y.id !== d.id))}>✕</button></div>)}
       <div className="scroll">
       {cards && cards.length === 0 && <div className="cap" style={{ padding: 18 }}>Nothing waiting. Nothing merges on its own.</div>}
-      {cards?.map((t, i) => {
+      {cards && [...cards].sort((a, b) => Number(b.owner === viewer) - Number(a.owner === viewer)).map((t, i) => { // your own cards first
         const mine = t.owner === viewer, n = note[t.id]
         const ready = !t.readyState || t.readyState === 'ready'
         return (
@@ -68,7 +75,10 @@ export default function NeedsYou() {
               <button className="btn p" disabled={!mine || !ready || busy === t.id} onClick={() => decide(t, 'approve')} title={!mine ? `Only ${cap(t.owner)} can approve this` : !ready ? 'Only a Ready task can be approved' : undefined}>Approve and merge</button>
               <button className="btn" disabled={!mine || busy === t.id} onClick={() => decide(t, 'reject')}>Decline</button>
             </div>
-            {!mine && <div className="cap">{viewer ? `Waiting for ${cap(t.owner)}.` : 'Sign in as the owner to decide.'}</div>}
+            {!mine && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="cap">{viewer ? `Only ${cap(t.owner)} can decide this.` : 'Sign in as the owner to decide.'}</span>
+              {session?.demo && <button className="chip" onClick={() => switchTo(t.owner)}>Switch to {cap(t.owner)}</button>}
+            </div>}
             {mine && !ready && <div className="cap">Hardy marked this {t.readyState}. You can decline it; Approve is off.</div>}
             {n?.text && <div role={n.bad ? 'alert' : 'status'} style={{ color: n.bad ? 'var(--warn)' : 'var(--atext)', fontSize: 14 }}>{n.text}</div>}
           </div>)

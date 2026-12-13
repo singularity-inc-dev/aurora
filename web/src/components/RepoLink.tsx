@@ -18,6 +18,6 @@ export function RepoLink({ info }: { info: RepoInfo | null }) {
   if (!info || !url) return null
   return (<>
     <a className="pill" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Project repo ${url.slice('https://github.com/'.length)} (opens in a new tab)`}>{url.slice('https://'.length)} ↗</a>
-    {info.repoDemo && <span className="cap">Demo’s example project{info.repoProject ? `: ${info.repoProject}` : ''}. Read-only; Aurora never merges or pushes to it.</span>}
+    {info.repoDemo && <span className="pill" title="The demo’s example project. Read-only: Aurora never merges or pushes to it.">example project · read-only</span>}
   </>)
 }
