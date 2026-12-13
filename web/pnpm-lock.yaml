@@ -28,7 +28,7 @@ importers:
         specifier: 4.6.0
         version: 4.6.0(vite@7.0.4(@types/node@22.15.21))
       happy-dom:
-        specifier: ^21.0.4
+        specifier: 21.0.4
         version: 21.0.4
       typescript:
         specifier: 5.8.3
