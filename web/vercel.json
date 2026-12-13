@@ -1,3 +1,9 @@
 {
-  "functions": { "api/*.ts": { "maxDuration": 30 } }
+  "functions": { "api/*.ts": { "maxDuration": 30 } },
+  "rewrites": [
+    { "source": "/api/team/create", "destination": "/api/team?action=create" },
+    { "source": "/api/team/member", "destination": "/api/team?action=member" },
+    { "source": "/api/auth/signin", "destination": "/api/team?action=signin" },
+    { "source": "/api/auth/demo", "destination": "/api/team?action=demo" }
+  ]
 }

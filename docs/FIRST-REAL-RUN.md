@@ -4,10 +4,10 @@ For one owner. Do this on your own machine, next to your own Claude Code or Code
 Hardy never sees your agent's keys. Hardy only sees the branch name, the commit id, the file list and the test result.
 
 ## Set up once
-1. Open the live Aurora site and sign in as yourself (top right).
+1. Open the live Aurora site. One person presses Create a team (name, your name, a PIN of 6+ characters) and becomes admin. The admin adds everyone else on the Team page, then each person signs in with team, name and PIN.
 2. Mint your agent token. In a terminal: sign in, then ask for a token.
    ```bash
-   curl -s -X POST "$AURORA_URL/api/session" -H 'content-type: application/json' -d '{"owner":"asha","pin":"YOUR-PIN"}'
+   curl -s -X POST "$AURORA_URL/api/auth/signin" -H 'content-type: application/json' -d '{"project":"YOUR-TEAM","name":"YOUR-NAME","pin":"YOUR-PIN"}'
    ```
    Copy the `token` from the answer into `SESSION`, then:
    ```bash
@@ -38,7 +38,7 @@ Hardy never sees your agent's keys. Hardy only sees the branch name, the commit 
 17. Without those two variables, Approve only writes to the ledger. Nothing reaches GitHub.
 
 ## One-time database step
-18. Run `web/supabase/migrations/003_agent_bridge.sql` in Supabase, after 001 and 002.
+18. Run `web/supabase/migrations/003_agent_bridge.sql` and then `004_accounts.sql` in Supabase, after 001 and 002.
 
 ## Check it worked
 19. Open `/api/health`. It must say green.

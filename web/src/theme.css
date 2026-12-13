@@ -110,3 +110,4 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui
   .conflict .t th,.conflict .t td{padding:1px 10px!important}
   .col>.needs{min-height:236px}
 }
+@media (min-width:1280px) and (min-height:560px){.welcome{align-content:start;align-items:start}.welcome>.hero{grid-column:1 / -1}.cols.welcome{grid-template-columns:repeat(2,minmax(0,1fr))}}

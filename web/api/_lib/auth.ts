@@ -1,14 +1,25 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
 import { HttpError, type Req } from './http.js'
+import { DEMO } from './types.js'
 
-export const OWNERS = ['asha', 'tom', 'rui'] as const
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 const TTL_MS = 8 * 3_600_000
 const AGENT_TTL_MS = 7 * 24 * 3_600_000
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 
+/** Who is calling. `owner` is the member's name in lower case: unique inside a project, used as the task owner. */
+export interface Principal { memberId: string; projectId: string; name: string; owner: string; role: 'admin' | 'member'; demo: boolean; agent: boolean }
+export const principalOf = (m: { id: string; project_id?: string; projectId?: string; name: string; role: 'admin' | 'member' }): Principal => {
+  const projectId = m.projectId ?? m.project_id!
+  return { memberId: m.id, projectId, name: m.name, owner: m.name.toLowerCase(), role: m.role, demo: projectId === DEMO, agent: false }
+}
+/** Sample members of the demo project. They need no PIN and exist only in the demo. */
+export const demoPrincipal = (name: string): Principal => principalOf({ id: 'demo-' + name.toLowerCase(), projectId: DEMO, name: name[0].toUpperCase() + name.slice(1).toLowerCase(), role: name.toLowerCase() === 'asha' ? 'admin' : 'member' })
+
 let fallback: Buffer | null = null
 /**
- * Signing key: AUTH_SECRET, else derived (HMAC) from a secret already set on the server, so no new variable is needed.
+ * Signing key: AUTH_SECRET, else derived (HMAC) from a secret already set on the server.
  * With none of them set (local dev), a random per-process key: tokens die on restart, which is fine for dev.
  */
 function key(): Buffer {
@@ -19,46 +30,58 @@ function key(): Buffer {
   return Buffer.from(fallback)
 }
 const sign = (body: string) => createHmac('sha256', key()).update(body).digest()
+const pack = (p: Principal, exp: number, agent: boolean) => { const body = b64(JSON.stringify({ m: p.memberId, p: p.projectId, n: p.name, r: p.role, exp, ...(agent ? { k: 'agent' } : {}) })); return `${body}.${b64(sign(body))}` }
 
-export function issueToken(owner: string, now = Date.now()): string {
-  const body = b64(JSON.stringify({ o: owner, exp: now + TTL_MS }))
-  return `${body}.${b64(sign(body))}`
-}
-/** A per-owner agent token: works only on /api/agent/*, never on Approve, Reject, Hand over or Tick. */
-export function issueAgentToken(owner: string, now = Date.now()): { token: string; expiresAt: string } {
+/** A session token carrying the member id and project id. A plain name means a demo member. */
+export function issueToken(who: Principal | string, now = Date.now()): string { return pack(typeof who === 'string' ? demoPrincipal(who) : who, now + TTL_MS, false) }
+/** A per-member agent token: works only on /api/agent/*, never on Approve, Reject, Hand over or Tick. */
+export function issueAgentToken(who: Principal | string, now = Date.now()): { token: string; expiresAt: string } {
   const exp = now + AGENT_TTL_MS
-  const body = b64(JSON.stringify({ o: owner, exp, k: 'agent' }))
-  return { token: `${body}.${b64(sign(body))}`, expiresAt: new Date(exp).toISOString() }
+  return { token: pack(typeof who === 'string' ? demoPrincipal(who) : who, exp, true), expiresAt: new Date(exp).toISOString() }
 }
-export function verifyToken(token: string | undefined, now = Date.now(), allowAgent = false): string | null {
+export function verifyToken(token: string | undefined, now = Date.now(), allowAgent = false): Principal | null {
   if (!token) return null
   const [body, mac] = token.split('.')
   if (!body || !mac) return null
   const want = sign(body), got = Buffer.from(mac, 'base64url')
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null
-  try { const j = JSON.parse(Buffer.from(body, 'base64url').toString()) as { o?: string; exp?: number; k?: string }; if (j.k === 'agent' && !allowAgent) return null; return j.o && (OWNERS as readonly string[]).includes(j.o) && typeof j.exp === 'number' && j.exp > now ? j.o : null } catch { return null }
+  try {
+    const j = JSON.parse(Buffer.from(body, 'base64url').toString()) as { m?: string; p?: string; n?: string; r?: string; exp?: number; k?: string }
+    if (j.k === 'agent' && !allowAgent) return null
+    if (!j.m || !j.p || !j.n || (j.r !== 'admin' && j.r !== 'member') || typeof j.exp !== 'number' || j.exp <= now) return null
+    return { ...principalOf({ id: j.m, projectId: j.p, name: j.n, role: j.r }), agent: j.k === 'agent' }
+  } catch { return null }
 }
-/** The owner named by the Bearer token, or 401. Approve, Reject, Hand over and Tick all go through this. */
-export function requireOwner(req: Req): string {
-  const h = req.headers['authorization']; const v = Array.isArray(h) ? h[0] : h
-  const o = verifyToken(v?.startsWith('Bearer ') ? v.slice(7) : undefined)
-  if (!o) throw new HttpError(401, 'sign_in', 'Sign in as an owner first.')
-  return o
+const bearer = (req: Req) => { const h = req.headers['authorization']; const v = Array.isArray(h) ? h[0] : h; return v?.startsWith('Bearer ') ? v.slice(7) : undefined }
+/** The signed-in member, or 401. Approve, Reject, Hand over, Tick and the team routes go through this. */
+export function requireOwner(req: Req): Principal {
+  const p = verifyToken(bearer(req))
+  if (!p) throw new HttpError(401, 'sign_in', 'Sign in first.')
+  return p
 }
-/** The owner named by a session token OR an agent token. Only the agent API uses this. */
-export function requireAgentOwner(req: Req): string {
-  const h = req.headers['authorization']; const v = Array.isArray(h) ? h[0] : h
-  const o = verifyToken(v?.startsWith('Bearer ') ? v.slice(7) : undefined, Date.now(), true)
-  if (!o) throw new HttpError(401, 'sign_in', 'Send a valid agent token or owner session in the Authorization header.')
-  return o
+/** The member named by a session token OR an agent token. Only the agent API uses this. */
+export function requireAgentOwner(req: Req): Principal {
+  const p = verifyToken(bearer(req), Date.now(), true)
+  if (!p) throw new HttpError(401, 'sign_in', 'Send a valid agent token or session in the Authorization header.')
+  return p
 }
-/** PIN for an owner: OWNER_PIN_<NAME>, else DEMO_PIN. null = no PIN configured (open demo mode). */
-export const pinFor = (owner: string) => process.env[`OWNER_PIN_${owner.toUpperCase()}`]?.trim() || process.env.DEMO_PIN?.trim() || null
-export const authMode = () => (OWNERS.some(o => pinFor(o)) ? 'pin' : 'open-demo')
-export function pinOk(owner: string, given: unknown): boolean {
-  const want = pinFor(owner)
-  if (!want) return true
-  if (typeof given !== 'string') return false
-  const a = Buffer.from(given), b = Buffer.from(want)
-  return a.length === b.length && timingSafeEqual(a, b)
+/** For read routes: no token = the demo project; a token that fails = 401 (so the screen asks to sign in again). */
+export function viewer(req: Req): Principal | null {
+  if (!bearer(req)) return null
+  return requireOwner(req)
 }
+export const viewerProject = (req: Req) => viewer(req)?.projectId ?? DEMO
+
+// ---- PINs: scrypt with a random salt per member. The plain PIN and the hash never leave this file's callers' stores.
+export const PIN_MIN = 6, PIN_MAX = 64, LOCK_AFTER = 5, LOCK_MS = 10 * 60_000
+export const pinValid = (pin: unknown): pin is string => typeof pin === 'string' && pin.length >= PIN_MIN && pin.length <= PIN_MAX
+export async function hashPin(pin: string): Promise<{ pin_hash: string; pin_salt: string }> {
+  const salt = randomBytes(16)
+  return { pin_hash: (await scrypt(pin, salt, 64)).toString('hex'), pin_salt: salt.toString('hex') }
+}
+export async function checkPin(pin: string, m: { pin_hash: string; pin_salt: string }): Promise<boolean> {
+  const got = await scrypt(pin, Buffer.from(m.pin_salt, 'hex'), 64), want = Buffer.from(m.pin_hash, 'hex')
+  return got.length === want.length && timingSafeEqual(got, want)
+}
+/** Burns the same time as a real check, so an unknown name cannot be told apart by speed. */
+export async function fakeCheck(pin: string) { await scrypt(pin, Buffer.alloc(16), 64) }

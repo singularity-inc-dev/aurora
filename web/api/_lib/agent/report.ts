@@ -2,6 +2,7 @@ import { HttpError, bodyOf, route, str } from '../http.js'
 import { requireAgentOwner } from '../auth.js'
 import { appendLedger } from '../ledger.js'
 import { getStore } from '../store.js'
+import { projectOf } from '../types.js'
 import { settleCommit } from '../worker.js'
 import { taskView } from '../view.js'
 
@@ -10,7 +11,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/
 
 /** The agent's handback: branch, head, changed files, test result. Hardy gates it exactly like any other commit. */
 export default route(['POST'], async req => {
-  const owner = requireAgentOwner(req)
+  const me = requireAgentOwner(req), owner = me.owner
   const b = bodyOf(req)
   const id = str(b.taskId, 80), branch = str(b.branch, 200), head = typeof b.headSha === 'string' ? b.headSha.trim().toLowerCase() : ''
   const test = TESTS.find(t => t === b.testResult)
@@ -21,7 +22,8 @@ export default route(['POST'], async req => {
   const summary = (typeof b.summary === 'string' ? b.summary : '').slice(0, 600)
 
   const store = getStore()
-  const task = await store.task(id)
+  const found = await store.task(id)
+  const task = found && projectOf(found) === me.projectId ? found : null
   if (!task) throw new HttpError(404, 'no_task', 'No such task.')
   if (task.owner !== owner) throw new HttpError(403, 'not_owner', 'That task belongs to another owner.')
   if (branch !== task.branch) throw new HttpError(422, 'wrong_branch', `The note's branch is ${task.branch}, not ${branch}.`)
@@ -32,7 +34,7 @@ export default route(['POST'], async req => {
     if (task.outcome !== null) throw new HttpError(409, 'already_decided', 'This task was already decided.')
     if (task.branch_head !== head) {
       await store.patchTask(id, { branch_head: head }, { status: 'handed_back', outcome: null })
-      try { await appendLedger(store, { who: 'Hardy', what: `Branch moved after handback on "${task.title}"; Approve is refused until a new handback`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ }
+      try { await appendLedger(store, { who: 'Hardy', what: `Branch moved after handback on "${task.title}"; Approve is refused until a new handback`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ }
     }
     return { body: { settled: false, moved: task.branch_head !== head, task: taskView((await store.task(id)) ?? task) } }
   }

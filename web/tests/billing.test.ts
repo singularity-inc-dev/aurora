@@ -142,7 +142,7 @@ describe('credits gate the handover', () => {
   it('an empty balance blocks the handover, hands over nothing, keeps the owner cap, writes a blocked ledger row', async () => {
     const store = getStore(); await store.reserveCredits(TEAM_ID, await balance())
     const r = await go(); expect(r.status).toBe(422); expect(r.json.code).toBe('no_credits')
-    expect((await store.task('t-webhook-tests'))!.status).toBe('proposed'); expect((await store.cap('asha'))!.spent_cents).toBe(0)
+    expect((await store.task('t-webhook-tests'))!.status).toBe('proposed'); expect((await store.cap('demo', 'asha'))!.spent_cents).toBe(0)
     expect((await store.allLedger()).some(l => l.kind === 'blocked' && l.what.includes('credits'))).toBe(true)
   })
   it('buying a pack through the webhook unblocks it', async () => {
