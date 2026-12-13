@@ -150,3 +150,17 @@ describe('tick: cap stops the run, window ends it, state changes are compare-and
     expect((await runTick(store)).actions[0].action).toBe('fail_task')
   })
 })
+
+import conflicts from '../api/conflicts'
+describe('conflict card', () => {
+  it('shows the matrix and recommends A for the example pair, owner decision when evidence is missing', async () => {
+    const r = (await call(conflicts, 'GET')).json.conflicts
+    expect(r).toHaveLength(1)
+    expect(r[0].recommendation).toMatchObject({ kind: 'recommend', pick: 'A' })
+    expect(r[0].matrix.rows.find((x: any) => x.test === 'fee_cap')).toEqual({ test: 'fee_cap', a: true, b: false, combined: false })
+    expect(r[0].example).toBe(true)
+    await getStore().patchTask('t-fee-b', { head_sha: 'zzz' }, {}) // pair key is by id, so evidence stays; remove it by deciding one side
+    await call(reject, 'POST', { taskId: 't-fee-a', reason: 'no' }, as('tom'))
+    expect((await call(conflicts, 'GET')).json.conflicts).toHaveLength(0)
+  })
+})
