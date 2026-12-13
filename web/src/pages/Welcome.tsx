@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { setSession, type Session } from '../auth'
+import { offlineDemo, setSession, type Session } from '../auth'
 
 type Reply = { token: string; me: NonNullable<Session> extends infer S ? Omit<S & object, 'token'> : never }
 const finish = (r: Reply) => setSession({ token: r.token, ...(r.me as object) } as NonNullable<Session>)
@@ -15,7 +15,7 @@ export default function Welcome() {
     setBusy(false)
     if (r.ok) finish(r.data); else setErr({ [key]: r.down ? 'The server is not reachable. Try again in a moment.' : r.message })
   }
-  const demo = async (name: string) => { setBusy(true); const r = await api<Reply>('/auth/demo', { method: 'POST', body: { name } }); setBusy(false); if (r.ok) finish(r.data) }
+  const demo = async (name: string) => { setBusy(true); const r = await api<Reply>('/auth/demo', { method: 'POST', body: { name } }); setBusy(false); if (r.ok) finish(r.data); else setSession(offlineDemo(name)) }
   const field = (id: string, label: string, v: string, set: (s: string) => void, type = 'text', hint?: string) => (
     <div style={{ flex: '1 1 180px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 6 }}>{label}</label>
       <input id={id} className="in" type={type} value={v} autoComplete={type === 'password' ? 'current-password' : 'off'} onChange={e => set(e.target.value)} />{hint && <div className="cap" style={{ marginTop: 4 }}>{hint}</div>}</div>)

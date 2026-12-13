@@ -3,6 +3,7 @@ import Account from './Account'
 import Logo from './Logo'
 import TickStatus from './TickStatus'
 import { useSession } from '../auth'
+import { RepoLink, useRepo } from './RepoLink'
 
 export const TABS = ['Cockpit', 'Board', 'Agents', 'Handover', 'Ledger', 'Credits', 'Team'] as const
 export type Tab = (typeof TABS)[number]
@@ -10,7 +11,7 @@ export type Tab = (typeof TABS)[number]
 export default function Shell({ tab, theme, setTheme, children }: {
   tab: Tab | null; theme: 'dark' | 'light'; setTheme: (t: 'dark' | 'light') => void; children: ReactNode
 }) {
-  const s = useSession()
+  const s = useSession(), repo = useRepo()
   const tabs = TABS.filter(t => t !== 'Team' || (s && s.role === 'admin' && !s.demo))
   return (
     <div className="app">
@@ -20,8 +21,9 @@ export default function Shell({ tab, theme, setTheme, children }: {
             <Logo />
             <span style={{ fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</span>
           </div>
-          {s && <span className="pill">{s.demo ? 'DEMO · checkout-service' : s.project}</span>}
-          <nav aria-label="Aurora" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 24px', fontSize: 14 }}>
+          {s && <span className="pill">{s.demo ? 'DEMO · checkout-service' : s.project}{s.offline ? ' · offline demo' : ''}</span>}
+          {s && <RepoLink info={repo} compact />}
+          <nav aria-label="Aurora" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', fontSize: 14 }}>
             {s && tabs.map(t => (
               <a key={t} className={'l' + (t === tab ? ' a' : '')} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>
             ))}
