@@ -1,7 +1,8 @@
 import { HttpError } from './http.js'
-import type { Commit, HandoverNote, LedgerRow, OwnerCap, Run, Task } from './types.js'
+import type { Commit, HandoverNote, LedgerRow, OwnerCap, Run, StripeCustomer, StripeEffect, StripeEventRow, Task, TeamCredits } from './types.js'
 import { reserveStep } from './core/index.js'
 import { SEED_CAPS, SEED_TASKS } from './seed.js'
+import { TEAM_ID } from './billing/stripe.js'
 
 export class ConflictError extends Error {}
 /** guard: column -> required current value (null means "is null"). Used for compare-and-set updates. */
@@ -26,7 +27,21 @@ export interface Store {
   lastLedger(): Promise<LedgerRow | null>
   insertLedger(r: LedgerRow): Promise<void>
   allLedger(): Promise<LedgerRow[]>
+  // Billing (migration 005)
+  credits(team: string): Promise<TeamCredits | null>
+  /** Atomic: takes `n` credits only if the balance covers it. Never goes below zero. */
+  reserveCredits(team: string, n: number): Promise<boolean>
+  releaseCredits(team: string, n: number): Promise<void>
+  /** One transaction: records the Stripe event id and applies its effect. A repeat of the same id changes nothing. */
+  applyStripeEvent(e: StripeEffect): Promise<{ applied: boolean; ledgered: boolean }>
+  markEventLedgered(eventId: string, seq: number): Promise<void>
+  lastStripeEvent(): Promise<StripeEventRow | null>
+  customer(team: string): Promise<StripeCustomer | null>
+  customerByStripeId(id: string): Promise<StripeCustomer | null>
+  putCustomer(c: StripeCustomer): Promise<void>
 }
+/** Starter balance for the demo team (matches the 190 the Credits screen always showed). */
+export const STARTER_CREDITS = 190
 
 /** No SUPABASE_URL: in-memory demo data (lost on a cold start). */
 class MemoryStore implements Store {
@@ -53,6 +68,26 @@ class MemoryStore implements Store {
   async lastLedger() { const x = this.l[this.l.length - 1]; return x ? { ...x } : null }
   async insertLedger(r: LedgerRow) { if (this.l.some(x => x.seq === r.seq)) throw new ConflictError(); this.l.push({ ...r }) }
   async allLedger() { return this.l.map(x => ({ ...x })) }
+  tc: TeamCredits[] = [{ team_id: TEAM_ID, credits: STARTER_CREDITS, seats: 0, seat_status: null, seats_event_at: null }]; se: StripeEventRow[] = []; sc: StripeCustomer[] = []
+  async credits(team: string) { const x = this.tc.find(y => y.team_id === team); return x ? { ...x } : null }
+  async reserveCredits(team: string, n: number) { const x = this.tc.find(y => y.team_id === team); if (!x || !Number.isInteger(n) || n < 0 || x.credits < n) return false; x.credits -= n; return true }
+  async releaseCredits(team: string, n: number) { const x = this.tc.find(y => y.team_id === team); if (x) x.credits += n }
+  async applyStripeEvent(e: StripeEffect) {
+    const old = this.se.find(y => y.event_id === e.event_id)
+    if (old) return { applied: false, ledgered: old.ledger_seq !== null }
+    this.se.push({ event_id: e.event_id, type: e.type, team_id: e.team_id, summary: e.summary, stripe_created: e.created, received_at: new Date().toISOString(), ledger_seq: null })
+    if (e.team_id) {
+      let t = this.tc.find(y => y.team_id === e.team_id); if (!t) { t = { team_id: e.team_id, credits: 0, seats: 0, seat_status: null, seats_event_at: null }; this.tc.push(t) }
+      t.credits += e.credits
+      if (e.seats !== null && (!t.seats_event_at || Date.parse(e.created) >= Date.parse(t.seats_event_at))) { t.seats = e.seats; t.seat_status = e.seat_status; t.seats_event_at = e.created }
+    }
+    return { applied: true, ledgered: false }
+  }
+  async markEventLedgered(id: string, seq: number) { const x = this.se.find(y => y.event_id === id); if (x) x.ledger_seq = seq }
+  async lastStripeEvent() { const x = [...this.se].sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at)).pop(); return x ? { ...x } : null }
+  async customer(team: string) { const x = this.sc.find(y => y.team_id === team); return x ? { ...x } : null }
+  async customerByStripeId(id: string) { const x = this.sc.find(y => y.customer_id === id); return x ? { ...x } : null }
+  async putCustomer(c: StripeCustomer) { this.sc = this.sc.filter(x => x.team_id !== c.team_id).concat({ ...c }) }
 }
 
 /** Supabase over its REST API with the service key. The key stays on the server and is never logged. */
@@ -105,6 +140,29 @@ class SupabaseStore implements Store {
   async lastLedger() { return (await this.rest<LedgerRow[]>('ledger?select=*&order=seq.desc&limit=1'))[0] ?? null }
   async insertLedger(r: LedgerRow) { await this.rest('ledger', { method: 'POST', body: JSON.stringify(r) }) }
   allLedger() { return this.rest<LedgerRow[]>('ledger?select=*&order=seq.asc&limit=1000') }
+  async credits(team: string) { return (await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }
+  async reserveCredits(team: string, n: number) {
+    if (!Number.isInteger(n) || n < 0) return false
+    for (let i = 0; i < 8; i++) {
+      const c = await this.credits(team); if (!c || c.credits < n) return false
+      const rows = await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&credits=eq.${c.credits}`, { method: 'PATCH', body: JSON.stringify({ credits: c.credits - n, updated_at: new Date().toISOString() }) })
+      if (rows.length) return true
+    }
+    return false
+  }
+  async releaseCredits(team: string, n: number) {
+    for (let i = 0; i < 8; i++) {
+      const c = await this.credits(team); if (!c) return
+      const rows = await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&credits=eq.${c.credits}`, { method: 'PATCH', body: JSON.stringify({ credits: c.credits + n, updated_at: new Date().toISOString() }) })
+      if (rows.length) return
+    }
+  }
+  async applyStripeEvent(e: StripeEffect) { return this.rest<{ applied: boolean; ledgered: boolean }>('rpc/apply_stripe_event', { method: 'POST', body: JSON.stringify({ p: e }) }) }
+  async markEventLedgered(id: string, seq: number) { await this.rest(`stripe_events?event_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ledger_seq: seq }) }) }
+  async lastStripeEvent() { return (await this.rest<StripeEventRow[]>('stripe_events?select=*&order=received_at.desc&limit=1'))[0] ?? null }
+  async customer(team: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }
+  async customerByStripeId(id: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?customer_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async putCustomer(c: StripeCustomer) { await this.rest('stripe_customers?on_conflict=team_id', { method: 'POST', body: JSON.stringify(c), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
 }
 
 let current: Store | null = null
