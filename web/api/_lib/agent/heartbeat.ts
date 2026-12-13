@@ -1,6 +1,6 @@
-import { HttpError, bodyOf, route, str } from '../_lib/http.js'
-import { requireAgentOwner } from '../_lib/auth.js'
-import { getStore } from '../_lib/store.js'
+import { HttpError, bodyOf, route, str } from '../http.js'
+import { requireAgentOwner } from '../auth.js'
+import { getStore } from '../store.js'
 
 /** "Still working." Resets the idle clock. May carry the cents the agent has spent so far; the tick enforces the task cap. */
 export default route(['POST'], async req => {

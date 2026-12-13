@@ -1,7 +1,7 @@
-import { route } from '../_lib/http.js'
-import { requireAgentOwner } from '../_lib/auth.js'
-import { appendLedger } from '../_lib/ledger.js'
-import { getStore } from '../_lib/store.js'
+import { route } from '../http.js'
+import { requireAgentOwner } from '../auth.js'
+import { appendLedger } from '../ledger.js'
+import { getStore } from '../store.js'
 
 /** The owner's queued note for their own agent: the oldest running task whose worker is "agent". */
 export default route(['GET'], async req => {

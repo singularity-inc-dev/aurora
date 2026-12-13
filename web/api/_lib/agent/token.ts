@@ -1,7 +1,7 @@
-import { route } from '../_lib/http.js'
-import { issueAgentToken, requireOwner } from '../_lib/auth.js'
-import { appendLedger } from '../_lib/ledger.js'
-import { getStore } from '../_lib/store.js'
+import { route } from '../http.js'
+import { issueAgentToken, requireOwner } from '../auth.js'
+import { appendLedger } from '../ledger.js'
+import { getStore } from '../store.js'
 
 /** A signed-in owner mints a 7-day token for their own agent. It works only on /api/agent/*. It is shown once and never stored. */
 export default route(['POST'], async req => {

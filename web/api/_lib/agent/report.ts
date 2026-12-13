@@ -1,9 +1,9 @@
-import { HttpError, bodyOf, route, str } from '../_lib/http.js'
-import { requireAgentOwner } from '../_lib/auth.js'
-import { appendLedger } from '../_lib/ledger.js'
-import { getStore } from '../_lib/store.js'
-import { settleCommit } from '../_lib/worker.js'
-import { taskView } from '../_lib/view.js'
+import { HttpError, bodyOf, route, str } from '../http.js'
+import { requireAgentOwner } from '../auth.js'
+import { appendLedger } from '../ledger.js'
+import { getStore } from '../store.js'
+import { settleCommit } from '../worker.js'
+import { taskView } from '../view.js'
 
 const TESTS = ['passed', 'failed', 'not-tested'] as const
 const FULL_SHA = /^[0-9a-f]{40}$/
