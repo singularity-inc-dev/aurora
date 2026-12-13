@@ -4,7 +4,7 @@ import ConflictCard from '../components/ConflictCard'
 import NeedsYou from '../components/NeedsYou'
 import { Example } from '../components/ui'
 
-type M = { from: 'h' | 'u'; text: string; offline?: boolean }
+type M = { from: 'h' | 'u'; text: string; offline?: boolean; label?: string }
 const OFFLINE_REPLY = 'I can’t reach my model right now. Nothing was changed, and nothing merges without you or Asha.'
 
 export default function Cockpit() {
@@ -17,13 +17,13 @@ export default function Cockpit() {
     if (!message || busy) return
     const history = extra.filter(m => !m.offline).map(({ from, text }) => ({ from, text }))
     setExtra(m => [...m, { from: 'u', text: message }]); setText(''); setBusy(true)
-    const r = await api<{ reply: string }>('/chat', { method: 'POST', body: { message, history } })
+    const r = await api<{ reply: string; label?: string | null }>('/chat', { method: 'POST', body: { message, history } })
     setBusy(false)
-    if (r.ok) setExtra(m => [...m, { from: 'h', text: r.data.reply }])
+    if (r.ok) setExtra(m => [...m, { from: 'h', text: r.data.reply, label: r.data.label ?? undefined }])
     else setExtra(m => [...m, { from: 'h', text: r.down ? OFFLINE_REPLY : r.message, offline: r.down }])
   }
   const user = (t: string, k?: number) => <div key={k} style={{ alignSelf: 'flex-end', maxWidth: '78%', background: 'var(--chip)', padding: '11px 15px', borderRadius: '14px 14px 2px 14px' }}>{t}</div>
-  const hardy = (t: string, k?: number, offline?: boolean) => <div key={k} style={{ maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}><div className="cap">Hardy{offline ? ' · offline' : ''}</div><div style={{ whiteSpace: 'pre-wrap' }}>{t}</div></div>
+  const hardy = (t: string, k?: number, offline?: boolean, label?: string) => <div key={k} style={{ maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}><div className="cap">Hardy{offline ? ' · offline' : ''}{label ? ` · ${label}` : ''}</div><div style={{ whiteSpace: 'pre-wrap' }}>{t}</div></div>
   return (
     <div className="cols cock" style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'stretch' }}>
       <section aria-label="Hardy" className="panel grow cockchat" style={{ flex: '3 1 560px', minWidth: 0 }}>
@@ -40,7 +40,7 @@ export default function Cockpit() {
             </div>
             <div>I will message you when the PR is open. Nothing merges without you or Asha.</div>
           </div>
-          {extra.map((m, i) => m.from === 'u' ? user(m.text, i) : hardy(m.text, i, m.offline))}
+          {extra.map((m, i) => m.from === 'u' ? user(m.text, i) : hardy(m.text, i, m.offline, m.label))}
           {busy && <div className="cap" role="status">Hardy is thinking…</div>}
         </div>
         <form onSubmit={send} style={{ padding: '10px 14px', borderTop: '1px solid var(--line)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
