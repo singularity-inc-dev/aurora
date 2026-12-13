@@ -2,6 +2,13 @@ import type { OwnerCap, Task } from './types.js'
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
 const base = { agent: '', task_kind: 'feature', claims: [] as string[], est_cents: 0, proposed_at: null, approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null }
 
+/** Who owns which area (the demo's CODEOWNERS). The area owner keeps a contested file. */
+export const AREAS = [
+  { path: 'payments', owner: 'tom' }, { path: 'src/refunds', owner: 'tom' }, { path: 'src/charge', owner: 'tom' },
+  { path: 'src/webhooks', owner: 'rui' },
+  { path: 'src/ledger', owner: 'asha' }, { path: 'db/migrations/ledger', owner: 'asha' }, { path: 'src/invoices', owner: 'asha' }, { path: 'src/money', owner: 'asha' }, { path: 'tests', owner: 'asha' },
+]
+
 export const SEED_CAPS: OwnerCap[] = [
   { owner: 'asha', cap_cents: 800, spent_cents: 0 },
   { owner: 'tom', cap_cents: 1200, spent_cents: 0 },

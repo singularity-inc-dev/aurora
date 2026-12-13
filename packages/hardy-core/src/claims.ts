@@ -1,4 +1,4 @@
-// Copied from plugin/src/claims.ts (pure logic, no imports). Keep in sync by hand for the demo.
+// Moved here from web/api/_lib (originally plugin/src/claims.ts). Pure logic, no imports.
 /**
  * Claims (thin version 1, piece D): the folders and files a work order may change,
  * and the owner areas from the repository's CODEOWNERS file.
