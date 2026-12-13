@@ -10,7 +10,20 @@ export interface Task {
   head_sha: string | null      // branch head at handback; Approve must name exactly this
   branch_head: string | null   // branch head now; differs if the branch moved after handback
   pr_ref: string | null; merged_at: string | null
+  ready_state: 'ready' | 'blocked' | 'failed' | null   // Hardy's verdict on the handback
+  evidence: Array<{ check: string; ok: boolean | null; detail: string }> | null
+  agent_note: string | null    // text the agent wrote: always shown as UntrustedText
+  acceptance: Array<{ path: string; contains: string }>
 }
+export type RunState = 'running' | 'handed_back' | 'blocked' | 'failed' | 'stopped'
+export interface Run {
+  task_id: string; note_id: string; owner: string; state: RunState
+  started_at: string; last_step_at: string; window_end: string
+  handover_cap_cents: number; task_cap_cents: number; task_spent_cents: number
+  task_minutes: number; step_timeout_minutes: number; retries: number; max_retries: number
+  step_count: number; ticket_done: boolean; blocked_reason: string | null
+}
+export interface Commit { task_id: string; base_sha: string; head_sha: string; files: Array<{ path: string; content: string }>; summary: string; created_at: string }
 export interface OwnerCap { owner: string; cap_cents: number; spent_cents: number }
 export interface HandoverNote { id: string; owner: string; away_label: string; task_ids: string[]; cap_cents: number; allowed_branches: string; report_back: string; created_at: string }
 export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked'

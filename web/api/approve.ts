@@ -1,4 +1,5 @@
 import { HttpError, bodyOf, route, str } from './_lib/http.js'
+import { requireOwner } from './_lib/auth.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
 import { getStore } from './_lib/store.js'
@@ -9,8 +10,9 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 /** The only code in the app that merges. Once, by the owner, for the exact commit handed back. */
 export default route(['POST'], async req => {
   const b = bodyOf(req)
-  const id = str(b.taskId, 80), approver = str(b.approver, 20)?.toLowerCase(), sha = str(b.headSha, 64)
-  if (!id || !approver || !sha) throw new HttpError(400, 'bad_request', 'taskId, approver and headSha are required.')
+  const approver = requireOwner(req) // the signed-in owner; the body cannot name someone else
+  const id = str(b.taskId, 80), sha = str(b.headSha, 64)
+  if (!id || !sha) throw new HttpError(400, 'bad_request', 'taskId and headSha are required.')
   const store = getStore()
   const t = await store.task(id)
   const refusal = checkApprove(t, approver, sha)

@@ -114,3 +114,20 @@ describe('claims rule names the keeper', () => {
   })
   it('approve rule still refuses a moved branch', () => expect(checkApprove(mk({ owner: 'asha', status: 'handed_back', checks_result: 'passed', head_sha: 'a', branch_head: 'b' }), 'asha', 'a')?.code).toBe('branch_changed'))
 })
+
+import { runGate } from '../src/index.js'
+describe('checks gate', () => {
+  const f = (path: string, content: string) => ({ path, content })
+  const acc = [{ path: 'src/a/x.js', contains: 'export' }]
+  it('passes with acceptance met, in scope, no secrets', () => expect(runGate([f('src/a/x.js', 'export const a = 1')], ['src/a'], acc)).toMatchObject({ checks: 'passed', readiness: { state: 'ready' } }))
+  it('NOT TESTED without acceptance checks, and is blocked', () => expect(runGate([f('src/a/x.js', 'x')], ['src/a'], [])).toMatchObject({ checks: 'not-tested', readiness: { state: 'blocked' } }))
+  it('fails on files outside the claims', () => expect(runGate([f('src/b/x.js', 'export 1')], ['src/a'], acc).readiness.state).toBe('failed'))
+  it('fails on a secret and never repeats it', () => {
+    const r = runGate([f('src/a/x.js', 'export const k = "AIzaSyA1234567890123456789012345678901"')], ['src/a'], acc)
+    expect(r.checks).toBe('failed'); expect(JSON.stringify(r)).not.toContain('AIzaSyA1234')
+  })
+  it('fails when acceptance text is missing and when there are no changes', () => {
+    expect(runGate([f('src/a/x.js', 'nothing')], ['src/a'], acc).checks).toBe('failed')
+    expect(runGate([], ['src/a'], acc).readiness.state).toBe('failed')
+  })
+})

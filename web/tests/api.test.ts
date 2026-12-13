@@ -7,6 +7,7 @@ import handbacks from '../api/handbacks'
 import chat from '../api/chat'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { verifyChain } from '../api/_lib/ledger'
+import { issueToken } from '../api/_lib/auth'
 
 type H = (req: any, res: any) => Promise<void>
 async function call(h: unknown, method: string, body?: unknown, query: Record<string, string> = {}, headers: Record<string, string> = {}) {
@@ -15,7 +16,8 @@ async function call(h: unknown, method: string, body?: unknown, query: Record<st
   await (h as H)({ method, body, query, headers }, res)
   return { status, json }
 }
-const post = (h: unknown, body: unknown) => call(h, 'POST', body)
+// Every write now needs a signed session: the test signs in as the owner named in the body (default asha).
+const post = (h: unknown, body: any) => call(h, 'POST', body, {}, { authorization: 'Bearer ' + issueToken(String(body?.approver ?? body?.owner ?? 'asha')) })
 
 beforeEach(() => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; resetStoreForTests() })
 

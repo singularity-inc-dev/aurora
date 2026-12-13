@@ -16,6 +16,8 @@ export interface TaskLike {
   claimed_at: number          // ms; when the claim was opened
   checks_result: 'passed' | 'failed' | 'not-tested' | null
   head_sha: string | null; branch_head: string | null
+  /** Hardy's verdict on the handback; absent or null on older rows. Only 'ready' can be approved. */
+  ready_state?: 'ready' | 'blocked' | 'failed' | null
 }
 
 /** Rule: refuse a handover if the cent budget is over the owner cap. Whole cents only. */
@@ -78,6 +80,7 @@ export function checkApprove(t: TaskLike | null, approver: string, headSha: stri
   if (t.outcome !== null) return { status: 409, code: 'already_decided', message: `Already ${t.outcome}. Approve works once.` }
   if (t.status !== 'handed_back') return { status: 409, code: 'not_ready', message: 'This task has not been handed back yet.' }
   if (t.owner !== approver) return { status: 403, code: 'not_owner', message: `Only ${t.owner} can approve this.` }
+  if (t.ready_state && t.ready_state !== 'ready') return { status: 409, code: 'not_ready_state', message: `Hardy marked this ${t.ready_state}, so there is nothing to approve. You can decline it.` }
   if (t.checks_result !== 'passed') return { status: 409, code: 'checks_not_passed', message: 'Checks have not passed, so there is nothing to approve.' }
   if (headSha !== t.head_sha) return { status: 409, code: 'stale_approval', message: 'You approved a different commit than the one handed back. Reload and look again.' }
   if (t.branch_head !== t.head_sha) return { status: 409, code: 'branch_changed', message: 'The branch changed since the handback. Nothing was merged. Ask for a new handback.' }

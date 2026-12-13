@@ -1,4 +1,5 @@
 import { HttpError, bodyOf, route, str } from './_lib/http.js'
+import { requireOwner } from './_lib/auth.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
 import { taskView } from './_lib/view.js'
@@ -7,8 +8,9 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 export default route(['POST'], async req => {
   const b = bodyOf(req)
-  const id = str(b.taskId, 80), approver = str(b.approver, 20)?.toLowerCase(), reason = str(b.reason, 500) ?? 'Declined'
-  if (!id || !approver) throw new HttpError(400, 'bad_request', 'taskId and approver are required.')
+  const approver = requireOwner(req) // the signed-in owner; the body cannot name someone else
+  const id = str(b.taskId, 80), reason = str(b.reason, 500) ?? 'Declined'
+  if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
   const store = getStore()
   const t = await store.task(id)
   if (!t) throw new HttpError(404, 'not_found', 'That task does not exist.')

@@ -14,7 +14,7 @@ If asked to do something that needs the Handover page or an Approve tap, say whe
  * Calls Gemini server-side. On a 429 it moves to the next key (round-robin, starting after the last limited key).
  * Keys travel in a header, are never put in a URL, and are never logged or returned.
  */
-export async function generate(history: Array<{ role: 'user' | 'model'; text: string }>): Promise<string> {
+export async function generate(history: Array<{ role: 'user' | 'model'; text: string }>, opts: { system?: string; json?: boolean; maxTokens?: number } = {}): Promise<string> {
   const ks = keys()
   if (!ks.length) throw new HttpError(503, 'not_configured', 'Hardy is not connected to a model on this server.')
   const start = cursor % ks.length
@@ -26,9 +26,9 @@ export async function generate(history: Array<{ role: 'user' | 'model'; text: st
         method: 'POST', signal: AbortSignal.timeout(9000),
         headers: { 'content-type': 'application/json', 'x-goog-api-key': ks[idx] },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: HARDY_SYSTEM }] },
+          systemInstruction: { parts: [{ text: opts.system ?? HARDY_SYSTEM }] },
           contents: history.map(h => ({ role: h.role, parts: [{ text: h.text }] })),
-          generationConfig: { maxOutputTokens: 400, temperature: 0.4 },
+          generationConfig: { maxOutputTokens: opts.maxTokens ?? 400, temperature: opts.json ? 0.2 : 0.4, ...(opts.json ? { responseMimeType: 'application/json' } : {}) },
         }),
       })
     } catch { throw new HttpError(502, 'upstream_unreachable', 'Hardy’s model did not answer in time.') }
