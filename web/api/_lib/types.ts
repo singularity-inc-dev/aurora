@@ -30,7 +30,7 @@ export interface Run {
 export interface Commit { task_id: string; base_sha: string; head_sha: string; files: Array<{ path: string; content: string }>; summary: string; created_at: string }
 export interface OwnerCap { project_id?: string; owner: string; cap_cents: number; spent_cents: number }
 export interface HandoverNote { project_id?: string; id: string; owner: string; away_label: string; task_ids: string[]; cap_cents: number; allowed_branches: string; report_back: string; created_at: string }
-export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked'
+export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked' | 'billing'
 export interface LedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; prev_hash: string; hash: string; project_id?: string }
 
 /** The demo project: seeded sample data, signed in without a PIN, never mixed with real projects. */
@@ -38,3 +38,8 @@ export const DEMO = 'demo'
 export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? DEMO
 export interface Project { id: string; name: string; created_at: string }
 export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
+export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
+export interface StripeCustomer { team_id: string; customer_id: string; subscription_id: string | null }
+/** What one verified Stripe event does to the team. Built only from checked fields, never from free text. */
+export interface StripeEffect { event_id: string; type: string; team_id: string | null; created: string; credits: number; seats: number | null; seat_status: string | null; summary: string }
+export interface StripeEventRow { event_id: string; type: string; team_id: string | null; summary: string; stripe_created: string; received_at: string; ledger_seq: number | null }

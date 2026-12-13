@@ -35,7 +35,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
-export type LedgerRowDto = { seq: number; ts: string; who: string; what: string; allowedBy: string; model: string; kind: 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked'; proof: string; hash: string; prevHash: string }
+export type LedgerRowDto = { seq: number; ts: string; who: string; what: string; allowedBy: string; model: string; kind: 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked' | 'billing'; proof: string; hash: string; prevHash: string }
 export type LedgerDto = { rows: LedgerRowDto[]; total: number; blocked: number; chain: { ok: boolean; brokenAt: number | null }; storage: 'supabase' | 'memory' }
 export type Evidence = { check: string; ok: boolean | null; detail: string }
 export type Untrusted = { kind: 'untrusted'; label: string; source: string; text: string }
