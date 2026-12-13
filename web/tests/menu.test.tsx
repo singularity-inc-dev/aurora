@@ -18,7 +18,7 @@ describe('account menu (storage down)', () => {
     expect(d).toBeTruthy()
     for (const n of ['Asha', 'Tom', 'Rui']) expect(btn(new RegExp('^' + n + '$'), d)).toBeTruthy()
     expect(d.textContent).toContain('GitHub repo')
-    expect(d.textContent).toContain('github.com/hemanphadvas/operon-ai-procurement')
+    expect(d.querySelector('a')!.getAttribute('href')).toBe('https://github.com/hemanphadvas/operon-ai-procurement')
     expect(d.querySelector('input')).toBeNull() // demo repo is read-only
     expect(btn(/Exit demo/, d)).toBeTruthy()
   })
