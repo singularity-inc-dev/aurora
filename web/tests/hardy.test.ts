@@ -48,7 +48,7 @@ describe('owner auth', () => {
     expect((await call(approve, 'POST', { taskId: 't-rounding', headSha: 'c3e7b10' })).status).toBe(401)
     expect((await call(approve, 'POST', { taskId: 't-rounding', headSha: 'c3e7b10' }, { authorization: 'Bearer forged.token' })).status).toBe(401)
     const t = issueToken('asha'); const [b, m] = t.split('.')
-    expect(verifyToken(`${b}.${m.slice(0, -2)}AA`)).toBeNull()
+    expect(verifyToken(`${b}.${m[0] === 'A' ? 'B' : 'A'}${m.slice(1)}`)).toBeNull() // first char: always changes the signature bytes
     expect(verifyToken(t, Date.now() + 9 * 3_600_000)).toBeNull() // expired
     expect((await getStore().task('t-rounding'))!.merged_at).toBeNull()
   })
