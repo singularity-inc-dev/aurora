@@ -4,6 +4,7 @@ import { appendLedger, ensureSeed } from './_lib/ledger.js'
 import { CENTS_PER_CREDIT, checkBranches, checkBudget, checkClaims, type Refusal } from './_lib/rules.js'
 import { getStore } from './_lib/store.js'
 import { taskView } from './_lib/view.js'
+import { TEAM_ID } from './_lib/billing/stripe.js'
 
 const OWNERS = ['asha', 'tom', 'rui']
 const owner = (v: unknown) => { const o = typeof v === 'string' ? v.toLowerCase() : ''; if (!OWNERS.includes(o)) throw new HttpError(400, 'bad_owner', 'Unknown owner.'); return o }
@@ -45,6 +46,14 @@ export default route(['GET', 'POST'], async req => {
     try { await appendLedger(store, { who: 'Hardy', what: 'Refused a handover: over owner cap', allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ }
     throw new HttpError(422, 'over_owner_cap', `Another handover just used the budget: ${est}¢ no longer fits under your owner limit.`)
   }
+  // Credits are real: the handover takes them from the team balance (one compare-and-swap) and is refused when they run out.
+  const needCredits = Math.ceil(est / CENTS_PER_CREDIT)
+  if (!(await store.reserveCredits(TEAM_ID, needCredits))) {
+    await store.releaseSpend(o, est)
+    const have = (await store.credits(TEAM_ID))?.credits ?? 0
+    try { await appendLedger(store, { who: 'Hardy', what: 'Refused a handover: not enough team credits', allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ }
+    throw new HttpError(422, 'no_credits', `The team has ${have} credits and this handover needs ${needCredits}. Buy credits on the Credits screen.`, { have, need: needCredits })
+  }
   const nowMs = Date.now(), now = new Date(nowMs).toISOString()
   const noteId = `n-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const taskMinutes = Math.max(5, parseInt(String(b.taskMinutes ?? 60), 10) || 60)
@@ -60,7 +69,7 @@ export default route(['GET', 'POST'], async req => {
     await store.insertRun({ task_id: t.task_id, note_id: noteId, owner: o, state: 'running', started_at: now, last_step_at: now, window_end: new Date(nowMs + 8 * 3_600_000).toISOString(), handover_cap_cents: b.capCents as number, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: taskMinutes, step_timeout_minutes: worker === 'agent' ? idle : 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null, ...(worker === 'agent' ? { worker } : {}) })
   }
   const skipped = sel.filter(t => !moved.includes(t.task_id)).reduce((n, t) => n + t.est_cents, 0)
-  if (skipped) await store.releaseSpend(o, skipped)
+  if (skipped) { await store.releaseSpend(o, skipped); await store.releaseCredits(TEAM_ID, needCredits - Math.ceil((est - skipped) / CENTS_PER_CREDIT)) }
   const spent = est - skipped
   await store.insertNote({ id: noteId, owner: o, away_label: away, task_ids: moved, cap_cents: b.capCents as number, allowed_branches: allowed, report_back: report, created_at: now })
   const row = await appendLedger(store, { who: o[0].toUpperCase() + o.slice(1), what: `Handed over ${moved.length} task${moved.length === 1 ? '' : 's'} (${away})`, allowed_by: o[0].toUpperCase() + o.slice(1), model: 'none', kind: 'handovers' })
