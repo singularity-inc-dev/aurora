@@ -31,7 +31,7 @@ export default route(['GET', 'POST'], async req => {
 
   // Trust rules, in the order a person would hit them. A refusal is itself written to the ledger.
   const refusal: Refusal | null =
-    checkBudget(cap, b.capCents, sel.reduce((s, t) => s + t.est_cents, 0)) ?? checkBranches(sel, allowed) ?? checkClaims(sel, all, o)
+    checkClaims(sel, all, o) ?? checkBranches(sel, allowed) ?? checkBudget(cap, b.capCents, sel.reduce((s, t) => s + t.est_cents, 0))
   if (refusal) {
     try { await appendLedger(store, { who: 'Hardy', what: `Refused a handover: ${refusal.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ }
     throw new HttpError(422, refusal.code, refusal.message, refusal.conflicts ? { conflicts: refusal.conflicts } : undefined)

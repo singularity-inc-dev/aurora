@@ -1,12 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api, type Conflict, type TaskDto } from '../api'
 import { Example, WillNot } from '../components/ui'
+
 const aways = [['Tonight', 'Tonight 18:00 to 09:00'], ['A day', 'Tomorrow 18:00 to 18:00'], ['This weekend', 'Fri 18:00 to Mon 09:00'], ['Custom', 'Pick dates']]
-const tasks = [['Webhook tests', 'feat/webhook-tests', "to Tom's agent"], ['Ledger migration', 'feat/ledger-v2', 'to Hardy'], ['Invoice PDF', 'feat/invoice-pdf', 'keep mine']]
+const OFFLINE: TaskDto[] = [
+  { id: 'o1', owner: 'asha', title: 'Webhook tests', branch: 'feat/webhook-tests', estCents: 300, handedOffTo: "Tom's agent", status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
+  { id: 'o2', owner: 'asha', title: 'Ledger migration', branch: 'feat/ledger-v2', estCents: 350, handedOffTo: 'Hardy', status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
+  { id: 'o3', owner: 'asha', title: 'Invoice PDF', branch: 'feat/invoice-pdf', estCents: 200, handedOffTo: null, status: 'proposed', checks: null, headSha: null, prRef: null, branchChanged: false },
+]
+const OWNER = 'asha' // the signed-in person in the demo
+
 export default function Handover() {
+  const [tasks, setTasks] = useState<TaskDto[]>(OFFLINE)
+  const [offline, setOffline] = useState(false)
+  const [centsPerCredit, setCpc] = useState(17)
+  const [ownerCap, setOwnerCap] = useState<{ capCents: number; spentCents: number } | null>(null)
   const [away, setAway] = useState(2)
-  const [sel, setSel] = useState([true, true, false])
-  const [state, setState] = useState<'draft' | 'saved' | 'sent'>('draft')
-  const n = sel.filter(Boolean).length
+  const [sel, setSel] = useState<Record<string, boolean>>({ o1: true, o2: true })
+  const [credits, setCredits] = useState('40 credits')
+  const [branches, setBranches] = useState('feat/*')
+  const [report, setReport] = useState('Mon 09:00, in the cockpit')
+  const [state, setState] = useState<'draft' | 'saved' | 'sending' | 'sent'>('draft')
+  const [msg, setMsg] = useState<{ text: string; bad: boolean; conflicts?: Conflict[] } | null>(null)
+
+  useEffect(() => {
+    api<{ tasks: TaskDto[]; cap: { capCents: number; spentCents: number } | null; centsPerCredit: number }>('/handover?owner=' + OWNER).then(r => {
+      if (r.ok) { setTasks(r.data.tasks); setOwnerCap(r.data.cap); setCpc(r.data.centsPerCredit); setSel(Object.fromEntries(r.data.tasks.slice(0, 2).map(t => [t.id, true]))) }
+      else setOffline(true)
+    })
+  }, [])
+
+  const chosen = tasks.filter(t => sel[t.id])
+  const est = chosen.reduce((s, t) => s + t.estCents, 0)
+  const creditNum = parseFloat(credits.replace(',', '.'))
+  const capCents = Number.isFinite(creditNum) && creditNum >= 0 ? Math.round(creditNum * centsPerCredit) : NaN
+
+  const submit = async () => {
+    setMsg(null); setState('sending')
+    if (offline) { setState('sent'); setMsg({ text: 'Offline demo: shown as handed over, but nothing was saved or checked.', bad: false }); return }
+    const r = await api<{ message: string }>('/handover', { method: 'POST', body: { owner: OWNER, taskIds: chosen.map(t => t.id), away: aways[away][0], capCents, allowedBranches: branches, reportBack: report } })
+    if (r.ok) { setState('sent'); setMsg({ text: r.data.message, bad: false }) }
+    else { setState('draft'); setMsg({ text: r.message, bad: true, conflicts: r.conflicts }); if (r.down) setOffline(true) }
+  }
+
   return (<>
     <div><h1 className="h1">Hand over your work</h1><p style={{ margin: '6px 0 0', color: 'var(--mute)' }}>Tell Hardy when you are away. Your team’s agents carry on from where you stopped.</p></div>
     <div className="cols">
@@ -15,15 +51,16 @@ export default function Handover() {
           <div style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             {aways.map(([l], i) => <button key={l} className={'chip' + (i === away ? ' s' : '')} aria-pressed={i === away} onClick={() => setAway(i)}>{l}</button>)}
             <span className="mono cap" style={{ marginLeft: 'auto' }}>{aways[away][1]}</span></div></section>
-        <section className="panel" aria-label="Tasks"><div className="ph"><strong>2 · Tasks to hand over</strong><span className="cap" style={{ marginLeft: 'auto' }}>{n} of 3 selected</span></div>
-          {tasks.map(([t, b, to], i) => (
-            <label key={t} className="row" style={i === 0 ? { borderTop: 0 } : undefined}>
-              <input type="checkbox" checked={sel[i]} onChange={() => setSel(s => s.map((v, k) => k === i ? !v : v))} style={{ accentColor: '#1FD43B', width: 18, height: 18 }} />
-              <span style={{ flex: 1 }}>{t}<div className="mono cap">{b}</div></span><span className="pill">{to}</span></label>))}</section>
-        <section className="panel" aria-label="Limits"><div className="ph"><strong>3 · Limits while you are away</strong></div>
+        <section className="panel" aria-label="Tasks"><div className="ph"><strong>2 · Tasks to hand over</strong><span className="cap" style={{ marginLeft: 'auto' }}>{chosen.length} of {tasks.length} selected · est. {est}¢</span></div>
+          {tasks.length === 0 && <div className="cap" style={{ padding: 18 }}>No open tasks to hand over.</div>}
+          {tasks.map((t, i) => (
+            <label key={t.id} className="row" style={i === 0 ? { borderTop: 0 } : undefined}>
+              <input type="checkbox" checked={!!sel[t.id]} onChange={() => setSel(s => ({ ...s, [t.id]: !s[t.id] }))} style={{ accentColor: '#1FD43B', width: 18, height: 18 }} />
+              <span style={{ flex: 1 }}>{t.title}<div className="mono cap">{t.branch} · {t.estCents}¢</div></span><span className="pill">{t.handedOffTo ? 'to ' + t.handedOffTo : 'keep mine'}</span></label>))}</section>
+        <section className="panel" aria-label="Limits"><div className="ph"><strong>3 · Limits while you are away</strong>{ownerCap && <span className="cap" style={{ marginLeft: 'auto' }}>your limit {ownerCap.capCents}¢, {ownerCap.spentCents}¢ used</span>}</div>
           <div style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-            {[['cap', 'Credit cap', '40 credits', ''], ['br', 'Allowed branches', 'feat/*', 'mono'], ['wk', 'Report back', 'Mon 09:00, in the cockpit', '']].map(([id, l, v, c]) => (
-              <div key={id} style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 8 }}>{l}</label><input id={id} className={'in ' + c} defaultValue={v} /></div>))}
+            {([['cap', 'Credit cap', credits, setCredits, ''], ['br', 'Allowed branches', branches, setBranches, 'mono'], ['wk', 'Report back', report, setReport, '']] as const).map(([id, l, v, set, c]) => (
+              <div key={id} style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 8 }}>{l}</label><input id={id} className={'in ' + c} value={v} onChange={e => set(e.target.value)} /></div>))}
           </div></section>
       </div>
       <aside className="stack" style={{ flex: '2 1 340px', minWidth: 300 }} aria-label="Summary">
@@ -33,10 +70,14 @@ export default function Handover() {
             <div><div className="cap">Next</div>Retry and idempotency tests, then a PR for Tom.</div>
             <div><div className="cap">Risk</div>Ledger migration is 62% done and blocks the refund API.</div></div></div>
         <WillNot />
+        {msg && <div role={msg.bad ? 'alert' : 'status'} className="panel" style={{ padding: 16, borderColor: msg.bad ? 'var(--warn)' : 'var(--line)' }}>
+          <strong style={{ color: msg.bad ? 'var(--warn)' : 'var(--atext)' }}>{msg.bad ? 'Hardy refused this handover' : 'Done'}</strong>
+          <div style={{ marginTop: 6 }}>{msg.text}</div>
+          {msg.conflicts && <ul className="mono cap" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{msg.conflicts.map((c, i) => <li key={i}>{c.task} ↔ {c.with}</li>)}</ul>}</div>}
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn p" style={{ flex: 1, minHeight: 48 }} disabled={n === 0 || state === 'sent'} onClick={() => setState('sent')}>{state === 'sent' ? 'Handed over' : 'Hand over'}</button>
+          <button className="btn p" style={{ flex: 1, minHeight: 48 }} disabled={chosen.length === 0 || state === 'sent' || state === 'sending' || Number.isNaN(capCents)} onClick={submit}>{state === 'sent' ? 'Handed over' : state === 'sending' ? 'Checking…' : 'Hand over'}</button>
           <button className="btn" style={{ minHeight: 48 }} onClick={() => setState('saved')}>{state === 'saved' ? 'Saved' : 'Save draft'}</button></div>
-        <Example>Example data. Tom and Asha both see this before it starts.</Example>
+        <Example>{offline ? 'Backend offline: example data, nothing is saved.' : 'Live demo data. Tom and Asha both see this before it starts.'}</Example>
       </aside>
     </div>
   </>)
