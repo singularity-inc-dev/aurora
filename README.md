@@ -7,7 +7,7 @@
 - Work comes back as a short list of decisions. Nothing shared changes until its owner approves.
 - Two parts: a web app in `web/` (the demo for judges) and a Paperclip plugin in `plugin/` (the pilot build).
 
-**Live link:** `<LIVE_URL_PLACEHOLDER>` (not set yet). Demo team: "Enter as Asha / Tom / Rui" on the first screen.
+**Live link:** https://web-ivory-eta-90.vercel.app. Demo team: "Enter as Asha / Tom / Rui" on the first screen.
 
 ## The 5 rules
 
