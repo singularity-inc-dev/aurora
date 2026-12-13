@@ -2,6 +2,7 @@ import { HttpError, bodyOf, route, str } from './_lib/http.js'
 import { requireOwner } from './_lib/auth.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
+import { githubOn, mergeBranch } from './_lib/github.js'
 import { getStore } from './_lib/store.js'
 import { taskView } from './_lib/view.js'
 
@@ -24,6 +25,19 @@ export default route(['POST'], async req => {
   const now = new Date().toISOString()
   const done = await store.patchTask(id, { outcome: 'accepted', merged_at: now }, { outcome: null, head_sha: sha })
   if (!done) throw new HttpError(409, 'already_decided', 'Already decided. Approve works once.')
-  await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}" (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval' })
-  return { body: { task: taskView(done), message: `Merged. ${t.title} is in main.` } }
+  // Real merge: only for a branch an own-machine agent reported, and only when GITHUB_TOKEN and GITHUB_REPO are set.
+  // The claim above already makes a second tap a 409. If GitHub refuses, the claim is released so the owner can retry or decline.
+  let real = ''
+  if (t.external && githubOn()) {
+    try {
+      const m = await mergeBranch(t.branch, sha, t.title)
+      real = ` as PR #${m.pr} on GitHub`
+    } catch (e) {
+      await store.patchTask(id, { outcome: null, merged_at: null }, { outcome: 'accepted', head_sha: sha })
+      if (e instanceof HttpError) { try { await appendLedger(store, { who: 'Hardy', what: `Refused to merge "${t.title}": ${e.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ } }
+      throw e
+    }
+  }
+  await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval' })
+  return { body: { task: taskView(done), message: real ? `Merged${real}. ${t.title} is in main.` : `Approved. ${t.title} is recorded as merged (ledger only: GitHub is not connected).` } }
 })

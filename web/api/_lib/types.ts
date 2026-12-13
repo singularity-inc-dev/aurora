@@ -14,6 +14,7 @@ export interface Task {
   evidence: Array<{ check: string; ok: boolean | null; detail: string }> | null
   agent_note: string | null    // text the agent wrote: always shown as UntrustedText
   acceptance: Array<{ path: string; contains: string }>
+  external?: boolean           // true = reported by an agent on the owner's own machine (a real git branch)
 }
 export type RunState = 'running' | 'handed_back' | 'blocked' | 'failed' | 'stopped'
 export interface Run {
@@ -22,6 +23,7 @@ export interface Run {
   handover_cap_cents: number; task_cap_cents: number; task_spent_cents: number
   task_minutes: number; step_timeout_minutes: number; retries: number; max_retries: number
   step_count: number; ticket_done: boolean; blocked_reason: string | null
+  worker?: 'gemini' | 'agent'   // absent = gemini (rows from before migration 003)
 }
 export interface Commit { task_id: string; base_sha: string; head_sha: string; files: Array<{ path: string; content: string }>; summary: string; created_at: string }
 export interface OwnerCap { owner: string; cap_cents: number; spent_cents: number }

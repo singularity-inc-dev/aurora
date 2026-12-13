@@ -14,6 +14,8 @@ export interface TickInput {
   taskStartedAt: number; taskMinutes: number
   lastStepAt: number; stepTimeoutMinutes: number
   retries: number; maxRetries: number
+  /** An agent on the owner's own machine: no retry is possible from here, so silence means stopped. */
+  externalAgent?: boolean
 }
 export type TickAction =
   | { action: 'handback'; rule: 1 }
@@ -22,6 +24,7 @@ export type TickAction =
   | { action: 'block_task'; rule: 4 | 5; reason: 'task_cents' | 'blocked'; detail?: string }
   | { action: 'fail_task'; rule: 6 | 7; reason: 'task_minutes' | 'step_timeout' }
   | { action: 'retry_step'; rule: 7 }
+  | { action: 'stop_idle'; rule: 7 }             // external agent sent no heartbeat past the step timeout
   | { action: 'continue'; rule: 0 }
 
 const MIN = 60_000
@@ -32,6 +35,6 @@ export function decideTick(i: TickInput): TickAction {
   if (i.taskSpentCents >= i.taskCapCents) return { action: 'block_task', rule: 4, reason: 'task_cents' }
   if (i.blockedReason) return { action: 'block_task', rule: 5, reason: 'blocked', detail: i.blockedReason }
   if (i.now - i.taskStartedAt >= i.taskMinutes * MIN) return { action: 'fail_task', rule: 6, reason: 'task_minutes' }
-  if (i.now - i.lastStepAt >= i.stepTimeoutMinutes * MIN) return i.retries < i.maxRetries ? { action: 'retry_step', rule: 7 } : { action: 'fail_task', rule: 7, reason: 'step_timeout' }
+  if (i.now - i.lastStepAt >= i.stepTimeoutMinutes * MIN) return i.externalAgent ? { action: 'stop_idle', rule: 7 } : i.retries < i.maxRetries ? { action: 'retry_step', rule: 7 } : { action: 'fail_task', rule: 7, reason: 'step_timeout' }
   return { action: 'continue', rule: 0 }
 }
