@@ -99,11 +99,11 @@ describe('gemini', () => {
     expect(JSON.stringify(r.json)).not.toMatch(/SECRET/)
     vi.unstubAllGlobals(); spy.mockRestore()
   })
-  it('answers 429 when every key is limited, without a key in the output', async () => {
+  it('falls back to the plain template when every key is limited, without a key in the output', async () => {
     process.env.GEMINI_KEY_1 = 'SECRET-ONE'; process.env.GEMINI_KEY_2 = 'SECRET-TWO'
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 429 })))
     const r = await post(chat, { message: 'hi' })
-    expect(r.status).toBe(429); expect(JSON.stringify(r.json)).not.toMatch(/SECRET/)
+    expect(r.status).toBe(200); expect(r.json.source).toBe('template'); expect(JSON.stringify(r.json)).not.toMatch(/SECRET/)
     vi.unstubAllGlobals()
   })
 })
