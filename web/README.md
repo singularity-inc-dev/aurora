@@ -22,3 +22,11 @@ Run `supabase/migrations/001_aurora_demo.sql`, then `002_hardy_core.sql`, in the
 Hardy's rules are pure code in `../packages/hardy-core` (plan check, merge order, tick, ready rule, checks gate, evidence rule, hash chain). `api/_lib/core/` is a generated copy for Vercel (`pnpm sync-core`; a test fails if it is stale). Rules as used by the demo: claims overlap and cap refuse a handover; Approve is the only code that merges, works once, only by the owner, only for the exact commit handed back, and is refused if the branch moved. The ledger (`api/_lib/ledger.ts`) hashes each row with the previous one.
 
 Approve, Decline, Hand over and Tick need a signed owner session; the token owner must be the task owner. The demo team (Asha, Tom, Rui) needs no PIN and is fixed sample data; real teams always need a PIN.
+
+## Billing (Stripe, TEST mode only)
+One function, `api/billing/[action].ts` (actions `checkout`, `portal`, `status`, `webhook`). Do not add another file under `api/`: Vercel Hobby allows 12 functions and this is the 12th.
+- Env vars (Vercel): `STRIPE_SECRET_KEY` (must be `sk_test_...`; a live key is refused), `STRIPE_WEBHOOK_SECRET` (`whsec_...`). Optional: `APP_URL` (where Stripe returns people to; otherwise taken from the request).
+- Database: run `supabase/migrations/005_stripe_billing.sql` in the Supabase SQL editor (after 003).
+- Stripe dashboard (test mode): add a webhook endpoint `https://<your-site>/api/billing/webhook` for `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`; copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+- Products and prices are created on first use (lookup keys `aurora_credit_pack_500_v1`, `aurora_seat_monthly_v1`). Prices are set in `api/_lib/billing/stripe.ts`.
+- Test card: 4242 4242 4242 4242, any future date, any CVC.
