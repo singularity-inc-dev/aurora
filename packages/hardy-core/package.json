@@ -1,0 +1,16 @@
+{
+  "name": "@aurora/hardy-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hardy's rules as pure functions. No I/O, no clock, no randomness: callers pass everything in.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.21",
+    "typescript": "5.8.3",
+    "vitest": "4.1.12"
+  }
+}

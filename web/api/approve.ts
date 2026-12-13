@@ -1,0 +1,29 @@
+import { HttpError, bodyOf, route, str } from './_lib/http.js'
+import { requireOwner } from './_lib/auth.js'
+import { appendLedger } from './_lib/ledger.js'
+import { checkApprove } from './_lib/rules.js'
+import { getStore } from './_lib/store.js'
+import { taskView } from './_lib/view.js'
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/** The only code in the app that merges. Once, by the owner, for the exact commit handed back. */
+export default route(['POST'], async req => {
+  const b = bodyOf(req)
+  const approver = requireOwner(req) // the signed-in owner; the body cannot name someone else
+  const id = str(b.taskId, 80), sha = str(b.headSha, 64)
+  if (!id || !sha) throw new HttpError(400, 'bad_request', 'taskId and headSha are required.')
+  const store = getStore()
+  const t = await store.task(id)
+  const refusal = checkApprove(t, approver, sha)
+  if (refusal || !t) {
+    if (t) try { await appendLedger(store, { who: 'Hardy', what: `Refused to merge "${t.title}": ${refusal!.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) } catch { /* best effort */ }
+    throw new HttpError(refusal!.status, refusal!.code, refusal!.message)
+  }
+  // Compare-and-set: succeeds only while the task still has no outcome and the same head. A double tap gets 409 below.
+  const now = new Date().toISOString()
+  const done = await store.patchTask(id, { outcome: 'accepted', merged_at: now }, { outcome: null, head_sha: sha })
+  if (!done) throw new HttpError(409, 'already_decided', 'Already decided. Approve works once.')
+  await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}" (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval' })
+  return { body: { task: taskView(done), message: `Merged. ${t.title} is in main.` } }
+})

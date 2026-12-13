@@ -164,3 +164,4 @@ email-service/.state/
 # Python bytecode
 __pycache__/
 *.pyc
+packages/*/node_modules

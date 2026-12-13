@@ -1,0 +1,44 @@
+import { HttpError } from './http.js'
+
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+const keys = () => [1, 2, 3, 4].map(i => process.env[`GEMINI_KEY_${i}`]).filter((k): k is string => !!k && k.trim().length > 0).map(k => k.trim())
+let cursor = 0
+
+export const HARDY_SYSTEM = `You are Hardy, the referee inside Aurora, a platform where each person on a small team owns an area of one product and directs their own agent.
+Answer in plain English, in 1 to 4 short sentences. Be direct.
+You can explain what is running, what is sequenced and why, and what needs a decision. You cannot start handovers, merge, deploy, spend credits or change anything from this chat.
+Hard rules you always keep and state if asked to break them: you never merge to main without a human pressing Approve; you never spend above the credit cap; you never touch, read or repeat secrets or API keys; you write every action to the ledger.
+If asked to do something that needs the Handover page or an Approve tap, say where the person does it. Never invent facts about the repository; this demo has example data only.`
+
+/**
+ * Calls Gemini server-side. On a 429 it moves to the next key (round-robin, starting after the last limited key).
+ * Keys travel in a header, are never put in a URL, and are never logged or returned.
+ */
+export async function generate(history: Array<{ role: 'user' | 'model'; text: string }>, opts: { system?: string; json?: boolean; maxTokens?: number } = {}): Promise<string> {
+  const ks = keys()
+  if (!ks.length) throw new HttpError(503, 'not_configured', 'Hardy is not connected to a model on this server.')
+  const start = cursor % ks.length
+  for (let n = 0; n < ks.length; n++) {
+    const idx = (start + n) % ks.length
+    let r: Response
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+        method: 'POST', signal: AbortSignal.timeout(9000),
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': ks[idx] },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: opts.system ?? HARDY_SYSTEM }] },
+          contents: history.map(h => ({ role: h.role, parts: [{ text: h.text }] })),
+          generationConfig: { maxOutputTokens: opts.maxTokens ?? 400, temperature: opts.json ? 0.2 : 0.4, ...(opts.json ? { responseMimeType: 'application/json' } : {}) },
+        }),
+      })
+    } catch { throw new HttpError(502, 'upstream_unreachable', 'Hardy’s model did not answer in time.') }
+    if (r.status === 429) { cursor = (idx + 1) % ks.length; continue }
+    if (!r.ok) throw new HttpError(502, 'upstream', `Hardy’s model returned an error (${r.status}).`)
+    cursor = idx
+    const j = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+    const text = j.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('').trim()
+    if (!text) throw new HttpError(502, 'empty', 'Hardy’s model returned nothing.')
+    return text
+  }
+  throw new HttpError(429, 'rate_limited', 'Every model key is rate limited right now. Try again in a minute.')
+}
