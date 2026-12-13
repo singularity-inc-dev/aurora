@@ -131,3 +131,22 @@ describe('checks gate', () => {
     expect(runGate([], ['src/a'], acc).readiness.state).toBe('failed')
   })
 })
+
+import { runReportGate } from '../src/index.js'
+describe('external agent', () => {
+  const t: TickInput = { now: 1_000_000_000, ticketDone: false, windowEnd: 2e12, handoverCapCents: 500, handoverSpentCents: 0, taskCapCents: 300, taskSpentCents: 0, blockedReason: null, taskStartedAt: 1_000_000_000 - 60_000, taskMinutes: 600, lastStepAt: 1_000_000_000 - 20 * 60_000, stepTimeoutMinutes: 15, retries: 0, maxRetries: 1 }
+  it('silence past the step timeout stops an external agent, no retry', () => {
+    expect(decideTick({ ...t, externalAgent: true })).toEqual({ action: 'stop_idle', rule: 7 })
+    expect(decideTick(t).action).toBe('retry_step')
+    expect(decideTick({ ...t, externalAgent: true, lastStepAt: t.now - 60_000 }).action).toBe('continue')
+  })
+  it('report gate: files outside claims fail, no tests is NOT TESTED, no changes is never Ready', () => {
+    const ok = { changedFiles: ['src/a.ts'], changedLines: 10, testResult: 'passed' as const, acceptanceCount: 0 }
+    expect(runReportGate(ok, ['src']).readiness.state).toBe('ready')
+    expect(runReportGate({ ...ok, changedFiles: ['src/a.ts', 'infra/x'] }, ['src']).readiness.state).toBe('failed')
+    expect(runReportGate({ ...ok, testResult: 'not-tested' }, ['src']).readiness.state).toBe('blocked')
+    expect(runReportGate({ ...ok, testResult: 'failed' }, ['src']).readiness.state).toBe('failed')
+    expect(runReportGate({ ...ok, changedFiles: [] }, ['src']).readiness.state).toBe('failed')
+    expect(runReportGate(ok, ['src']).evidence.find(e => e.check === 'secret scan')!.ok).toBeNull()
+  })
+})

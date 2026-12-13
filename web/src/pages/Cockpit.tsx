@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api'
+import ConflictCard from '../components/ConflictCard'
 import NeedsYou from '../components/NeedsYou'
 import { Example } from '../components/ui'
 
@@ -50,6 +51,7 @@ export default function Cockpit() {
       </section>
       <aside aria-label="Context" style={{ flex: '1 1 320px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <NeedsYou />
+        <ConflictCard />
         <div className="panel"><div className="ph"><strong>Running now</strong><span className="cap" style={{ marginLeft: 'auto' }}>3</span></div>
           {[['AK', 'Ledger migration', 'Cursor · 62%'], ['TS', 'Refund API', 'Claude Code · 18%'], ['TS', 'Refund tests', 'Codex · waiting']].map(([a, n, s], i) => (
             <div key={n} className="row" style={i === 0 ? { borderTop: 0 } : undefined}><span className="av">{a}</span><div style={{ flex: 1, minWidth: 0 }}>{n}<div className="mono cap">{s}</div></div></div>))}

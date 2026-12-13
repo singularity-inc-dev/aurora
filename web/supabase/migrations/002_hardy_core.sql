@@ -45,3 +45,9 @@ update public.task_events set acceptance = '[{"path":"db/migrations/ledger/002_l
 update public.task_events set acceptance = '[{"path":"src/invoices/pdf.js","contains":"export"}]' where task_id = 't-invoice-pdf';
 update public.task_events set ready_state = 'ready', evidence = '[{"check":"tests","ok":true,"detail":"seeded demo handback"}]'::jsonb
   where task_id in ('t-rounding','t-sigcheck','t-ratelimit') and ready_state is null;
+
+-- Conflict card demo: two Ready heads that both write src/fees.
+insert into public.task_events (task_id,owner,agent,title,branch,claims,est_cents,status,approved_at,finished_at,checks_result,ready_state,evidence,head_sha,branch_head,pr_ref) values
+ ('t-fee-a','tom','claude-code','Fee rounding (version A)','feat/fee-rounding-a','{src/fees}',200,'handed_back',now()-interval '8 hours',now()-interval '2 hours','passed','ready','[{"check":"tests","ok":true,"detail":"seeded demo handback"}]'::jsonb,'1a2b3c4','1a2b3c4','PR #216'),
+ ('t-fee-b','rui','codex','Fee tax rules (version B)','feat/fee-tax-b','{src/fees/rules}',180,'handed_back',now()-interval '8 hours',now()-interval '2 hours','passed','ready','[{"check":"tests","ok":true,"detail":"seeded demo handback"}]'::jsonb,'5d6e7f8','5d6e7f8','PR #217')
+on conflict do nothing;

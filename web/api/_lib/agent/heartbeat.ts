@@ -1,0 +1,21 @@
+import { HttpError, bodyOf, route, str } from '../http.js'
+import { requireAgentOwner } from '../auth.js'
+import { getStore } from '../store.js'
+
+/** "Still working." Resets the idle clock. May carry the cents the agent has spent so far; the tick enforces the task cap. */
+export default route(['POST'], async req => {
+  const owner = requireAgentOwner(req)
+  const b = bodyOf(req)
+  const id = str(b.taskId, 80)
+  if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
+  const store = getStore()
+  const run = (await store.runs()).find(r => r.task_id === id)
+  if (!run || run.worker !== 'agent') throw new HttpError(404, 'no_run', 'No agent run for that task.')
+  if (run.owner !== owner) throw new HttpError(403, 'not_owner', 'That task belongs to another owner.')
+  if (run.state !== 'running') throw new HttpError(409, 'run_not_running', `This run is ${run.state}. Stop work.`)
+  const spent = typeof b.spentCents === 'number' && Number.isFinite(b.spentCents) && b.spentCents >= 0 ? Math.round(b.spentCents) : null
+  const patch = { last_step_at: new Date().toISOString(), ...(spent !== null && spent > run.task_spent_cents ? { task_spent_cents: spent } : {}) }
+  const ok = await store.patchRun(id, patch, { state: 'running' })
+  if (!ok) throw new HttpError(409, 'run_not_running', 'This run just stopped. Stop work.')
+  return { body: { ok: true, state: ok.state, spentCents: ok.task_spent_cents, capCents: ok.task_cap_cents } }
+})

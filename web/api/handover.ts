@@ -48,18 +48,21 @@ export default route(['GET', 'POST'], async req => {
   const nowMs = Date.now(), now = new Date(nowMs).toISOString()
   const noteId = `n-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const taskMinutes = Math.max(5, parseInt(String(b.taskMinutes ?? 60), 10) || 60)
+  // Who does the work: Hardy's built-in Gemini worker, or the owner's own agent (polls /api/agent/next).
+  const worker: 'gemini' | 'agent' = (b.worker ?? process.env.DEFAULT_WORKER) === 'agent' ? 'agent' : 'gemini'
+  const idle = Math.min(120, Math.max(1, parseInt(String(b.idleMinutes ?? process.env.AGENT_IDLE_MINUTES ?? 15), 10) || 15))
   const moved: string[] = []
   for (const t of sel) {
     // Compare-and-swap: a task already handed over by another request is skipped, never done twice.
     const done = await store.patchTask(t.task_id, { status: 'handed_over', approved_at: now, started_at: now }, { status: 'proposed' })
     if (!done) continue
     moved.push(done.task_id)
-    await store.insertRun({ task_id: t.task_id, note_id: noteId, owner: o, state: 'running', started_at: now, last_step_at: now, window_end: new Date(nowMs + 8 * 3_600_000).toISOString(), handover_cap_cents: b.capCents as number, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: taskMinutes, step_timeout_minutes: 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null })
+    await store.insertRun({ task_id: t.task_id, note_id: noteId, owner: o, state: 'running', started_at: now, last_step_at: now, window_end: new Date(nowMs + 8 * 3_600_000).toISOString(), handover_cap_cents: b.capCents as number, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: taskMinutes, step_timeout_minutes: worker === 'agent' ? idle : 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null, ...(worker === 'agent' ? { worker } : {}) })
   }
   const skipped = sel.filter(t => !moved.includes(t.task_id)).reduce((n, t) => n + t.est_cents, 0)
   if (skipped) await store.releaseSpend(o, skipped)
   const spent = est - skipped
   await store.insertNote({ id: noteId, owner: o, away_label: away, task_ids: moved, cap_cents: b.capCents as number, allowed_branches: allowed, report_back: report, created_at: now })
   const row = await appendLedger(store, { who: o[0].toUpperCase() + o.slice(1), what: `Handed over ${moved.length} task${moved.length === 1 ? '' : 's'} (${away})`, allowed_by: o[0].toUpperCase() + o.slice(1), model: 'none', kind: 'handovers' })
-  return { status: 201, body: { handedOver: moved, reservedCents: spent, ledgerSeq: row.seq, message: 'Handed over. Your agent starts on the next tick, and nothing merges until you approve it on the way back.' } }
+  return { status: 201, body: { handedOver: moved, reservedCents: spent, ledgerSeq: row.seq, message: worker === 'agent' ? 'Handed over. Your own agent picks the note up with GET /api/agent/next; Hardy stops it if it goes quiet, and nothing merges until you approve.' : 'Handed over. Your agent starts on the next tick, and nothing merges until you approve it on the way back.' } }
 })

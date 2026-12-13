@@ -2,7 +2,7 @@ import { decideTick, type EvidenceItem, type TickAction } from './core/index.js'
 import { appendLedger } from './ledger.js'
 import type { Store } from './store.js'
 import type { Run } from './types.js'
-import { workStep, workerStepCents } from './worker.js'
+import { adapterFor, workStep, workerStepCents } from './worker.js'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 export interface TickReport { checked: number; actions: Array<{ task: string; action: string; rule: number }>; workerCalls: number }
@@ -23,7 +23,7 @@ export async function runTick(store: Store, now = Date.now()): Promise<TickRepor
     let run: Run = r0
     let d = decide(run, spentByNote.get(run.note_id) ?? 0, now)
 
-    if (d.action === 'continue' && run.step_count === 0 && report.workerCalls === 0) {
+    if (d.action === 'continue' && adapterFor(run).id === 'gemini' && run.step_count === 0 && report.workerCalls === 0) {
       const cost = workerStepCents()
       // Check the spend BEFORE paying for the step: a step that would pass a cap is never started.
       if ((spentByNote.get(run.note_id) ?? 0) + cost > run.handover_cap_cents) d = { action: 'stop_cap', rule: 3 }
@@ -60,7 +60,7 @@ function decide(run: Run, handoverSpent: number, now: number): TickAction {
     taskCapCents: run.task_cap_cents, taskSpentCents: run.task_spent_cents, blockedReason: run.blocked_reason,
     taskStartedAt: Date.parse(run.started_at), taskMinutes: run.task_minutes,
     lastStepAt: Date.parse(run.last_step_at), stepTimeoutMinutes: run.step_timeout_minutes,
-    retries: run.retries, maxRetries: run.max_retries,
+    retries: run.retries, maxRetries: run.max_retries, externalAgent: run.worker === 'agent',
   })
 }
 
@@ -96,6 +96,14 @@ async function apply(store: Store, run: Run, d: Exclude<TickAction, { action: 'c
     case 'fail_task': {
       const why = d.reason === 'task_minutes' ? 'Failed: the time limit passed' : 'Failed: a step got stuck and the retry did not help'
       if (await store.patchRun(run.task_id, { state: 'failed' }, { state: 'running' })) { await closeTask(store, run, 'failed', why, nowIso); await appendLedger(store, { who: 'Hardy', what: `${why.replace('Failed: ', `Failed "${title}": `)}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' }) }
+      return
+    }
+    case 'stop_idle': {
+      // The agent on the owner's machine went quiet: stop the task. The task comes back Blocked, labelled.
+      if (await store.patchRun(run.task_id, { state: 'stopped' }, { state: 'running' })) {
+        await closeTask(store, run, 'blocked', 'stopped: agent idle (no heartbeat within the step timeout)', nowIso)
+        await appendLedger(store, { who: 'Hardy', what: `Stopped "${title}": agent idle`, allowed_by: 'Team rule', model: 'none', kind: 'blocked' })
+      }
       return
     }
     case 'retry_step': {

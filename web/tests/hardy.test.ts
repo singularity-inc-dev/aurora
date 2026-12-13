@@ -48,7 +48,7 @@ describe('owner auth', () => {
     expect((await call(approve, 'POST', { taskId: 't-rounding', headSha: 'c3e7b10' })).status).toBe(401)
     expect((await call(approve, 'POST', { taskId: 't-rounding', headSha: 'c3e7b10' }, { authorization: 'Bearer forged.token' })).status).toBe(401)
     const t = issueToken('asha'); const [b, m] = t.split('.')
-    expect(verifyToken(`${b}.${m.slice(0, -2)}AA`)).toBeNull()
+    expect(verifyToken(`${b}.${m[0] === 'A' ? 'B' : 'A'}${m.slice(1)}`)).toBeNull() // first char: always changes the signature bytes
     expect(verifyToken(t, Date.now() + 9 * 3_600_000)).toBeNull() // expired
     expect((await getStore().task('t-rounding'))!.merged_at).toBeNull()
   })
@@ -148,5 +148,19 @@ describe('tick: cap stops the run, window ends it, state changes are compare-and
     expect((await runTick(store)).actions[0].action).toBe('retry_step')
     await store.patchRun('t-webhook-tests', { last_step_at: old, step_count: 1 }, { state: 'running' })
     expect((await runTick(store)).actions[0].action).toBe('fail_task')
+  })
+})
+
+import conflicts from '../api/conflicts'
+describe('conflict card', () => {
+  it('shows the matrix and recommends A for the example pair, owner decision when evidence is missing', async () => {
+    const r = (await call(conflicts, 'GET')).json.conflicts
+    expect(r).toHaveLength(1)
+    expect(r[0].recommendation).toMatchObject({ kind: 'recommend', pick: 'A' })
+    expect(r[0].matrix.rows.find((x: any) => x.test === 'fee_cap')).toEqual({ test: 'fee_cap', a: true, b: false, combined: false })
+    expect(r[0].example).toBe(true)
+    await getStore().patchTask('t-fee-b', { head_sha: 'zzz' }, {}) // pair key is by id, so evidence stays; remove it by deciding one side
+    await call(reject, 'POST', { taskId: 't-fee-a', reason: 'no' }, as('tom'))
+    expect((await call(conflicts, 'GET')).json.conflicts).toHaveLength(0)
   })
 })

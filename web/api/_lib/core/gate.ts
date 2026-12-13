@@ -39,3 +39,24 @@ export function runGate(files: CommitFile[], claims: string[], acceptance: Accep
   const r = readiness({ checks, changedFiles: paths, claims, changedLines: lines })
   return { checks, changedFiles: paths, changedLines: lines, evidence: ev, readiness: r }
 }
+
+/**
+ * Gate for a commit that Hardy cannot read: an agent on its own machine reports branch, head, changed paths and a test
+ * result. Scope, size and no-changes are checked from the paths; the test result is the agent's own claim and is
+ * labelled so. Content checks (secret scan, "contains") cannot run here and are shown as NOT CHECKED, never as passed.
+ */
+export interface ReportedCommit { changedFiles: string[]; changedLines: number; testResult: ChecksResult; acceptanceCount: number }
+export function runReportGate(r: ReportedCommit, claims: string[]): GateResult {
+  const paths = r.changedFiles.map(normalizeClaim).filter((p): p is string => !!p)
+  const bad = r.changedFiles.length - paths.length
+  const outside = outsideClaims(paths, claims)
+  const ev: EvidenceItem[] = []
+  ev.push({ check: 'changes', ok: paths.length > 0 && bad === 0, detail: bad ? `${bad} file path(s) not allowed` : `${paths.length} file(s), ${r.changedLines} line(s) (reported)` })
+  ev.push({ check: 'scope', ok: outside.length === 0, detail: outside.length ? `outside the note's files: ${outside.slice(0, 5).join(', ')}` : "all files inside the note's files" })
+  ev.push({ check: 'size', ok: r.changedLines <= MAX_CHANGED_LINES, detail: `${r.changedLines} of ${MAX_CHANGED_LINES} lines` })
+  ev.push({ check: 'secret scan', ok: null, detail: 'NOT CHECKED: Hardy cannot read this branch' })
+  ev.push({ check: 'tests', ok: r.testResult === 'passed' ? true : r.testResult === 'failed' ? false : null, detail: r.testResult === 'not-tested' ? 'NOT TESTED: the agent ran no tests' : `${r.testResult} (run by the agent on its own machine, not by Hardy)` })
+  const hardFail = ev.some(e => e.ok === false)
+  const checks: ChecksResult = hardFail ? 'failed' : r.testResult
+  return { checks, changedFiles: paths, changedLines: r.changedLines, evidence: ev, readiness: readiness({ checks, changedFiles: paths, claims, changedLines: r.changedLines }) }
+}
