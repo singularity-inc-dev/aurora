@@ -1,6 +1,6 @@
 import { sha256 } from './sha256.js'
 
-export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked'
+export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked' | 'billing'
 export interface LedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; prev_hash: string; hash: string }
 export const GENESIS = '0'.repeat(64)
 type Core = Pick<LedgerRow, 'seq' | 'ts' | 'who' | 'what' | 'allowed_by' | 'model' | 'kind'>
