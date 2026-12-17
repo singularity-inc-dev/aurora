@@ -39,6 +39,10 @@ export interface Store {
   setRepoUrl(id: string, url: string): Promise<boolean>
   /** Onboarding progress per team (migration 009). Throws onboarding_unavailable if the column does not exist yet. */
   setOnboarding(id: string, state: OnboardingState): Promise<boolean>
+  /** GitHub App connection (migration 010). The nonce makes a connect link single-use; taking it is a compare-and-set. */
+  beginGithubConnect(id: string, nonce: string): Promise<boolean>
+  takeGithubNonce(id: string, nonce: string): Promise<boolean>
+  setGithubInstallation(id: string, installationId: string | null): Promise<boolean>
   /** Landing page list (migration 007). 'duplicate' if the email is already there. Throws waitlist_unavailable if the table does not exist yet. */
   addWaitlist(e: WaitlistEntry): Promise<'created' | 'duplicate'>
   members(project: string): Promise<Member[]>
@@ -99,6 +103,9 @@ class MemoryStore implements Store {
   async project(id: string) { const p = this.pj.find(x => x.id === id); return p ? { ...p } : null }
   async setRepoUrl(id: string, url: string) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.repo_url = url; return true }
   async setOnboarding(id: string, state: OnboardingState) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.onboarding = { skipped: [...state.skipped] }; return true }
+  async beginGithubConnect(id: string, nonce: string) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.github_connect_nonce = nonce; return true }
+  async takeGithubNonce(id: string, nonce: string) { const p = this.pj.find(x => x.id === id); if (!p || !p.github_connect_nonce || p.github_connect_nonce !== nonce) return false; p.github_connect_nonce = null; return true }
+  async setGithubInstallation(id: string, installationId: string | null) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.github_installation_id = installationId; return true }
   wl: WaitlistEntry[] = []
   async addWaitlist(e: WaitlistEntry) { if (this.wl.some(x => x.email === e.email)) return 'duplicate' as const; this.wl.push({ ...e }); return 'created' as const }
   async members(project: string) { return this.mb.filter(m => m.project_id === project).map(m => ({ ...m })) }
@@ -200,6 +207,13 @@ class SupabaseStore implements Store {
     try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ onboarding: state }) })).length > 0 }
     catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'onboarding_unavailable', 'Setup progress is not switched on yet (the database needs migration 009).'); throw e }
   }
+  private async ghPatch(id: string, filter: string, body: Record<string, unknown>) {
+    try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}${filter}`, { method: 'PATCH', body: JSON.stringify(body) })).length > 0 }
+    catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'github_unavailable', 'Connecting GitHub is not switched on yet (the database needs migration 010).'); throw e }
+  }
+  beginGithubConnect(id: string, nonce: string) { return this.ghPatch(id, '', { github_connect_nonce: nonce }) }
+  takeGithubNonce(id: string, nonce: string) { return this.ghPatch(id, `&github_connect_nonce=eq.${encodeURIComponent(nonce)}`, { github_connect_nonce: null }) }
+  setGithubInstallation(id: string, installationId: string | null) { return this.ghPatch(id, '', { github_installation_id: installationId }) }
   async addWaitlist(e: WaitlistEntry) {
     try {
       const rows = await this.rest<unknown[]>('waitlist?on_conflict=email_key', { method: 'POST', body: JSON.stringify(e), headers: { Prefer: 'return=representation,resolution=ignore-duplicates' } })

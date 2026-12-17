@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import handover from '../api/handover'
 import team from '../api/team'
+import { APP, clearAppEnv, fakeGithub, setAppEnv } from './githubFake'
 import approve from '../api/approve'
 import tick from '../api/tick'
 import next from '../api/_lib/agent/next'
@@ -22,7 +23,7 @@ const session = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
 const agent = (o: string) => ({ authorization: 'Bearer ' + issueAgentToken(o).token })
 const SHA_A = 'a'.repeat(40), SHA_B = 'b'.repeat(40)
 
-beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed() })
+beforeEach(async () => { clearAppEnv(); for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed() })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); delete process.env.GEMINI_KEY_1 })
 
 const handOver = (o: string, taskIds: string[], extra: Record<string, unknown> = {}) => call(handover, 'POST', { taskIds, capCents: 600, worker: 'agent', ...extra }, session(o))
@@ -126,14 +127,15 @@ describe('agent API', () => {
   })
 })
 
-describe('real Approve (GitHub)', () => {
-  // Real merges are for real teams only (a team that linked the server's repo), so these use a real team.
+describe('real Approve (GitHub App)', () => {
+  // A real merge needs a team that linked a repo AND connected the Aurora GitHub App to it. No server-wide token exists.
   let who: Record<string, string>, taskId: string, branch: string
   const setup = async () => {
-    process.env.GITHUB_TOKEN = 'ghp_TESTTOKEN'; process.env.GITHUB_REPO = 'acme/app'
+    setAppEnv()
     const made = (await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })).json
     who = { authorization: 'Bearer ' + made.token }
-    expect((await call(team, 'POST', { url: 'https://github.com/acme/app' }, who, { action: 'repo' })).status).toBe(200) // the merge goes only to a repo the team linked
+    expect((await call(team, 'POST', { url: 'https://github.com/acme/app' }, who, { action: 'repo' })).status).toBe(200)
+    await getStore().setGithubInstallation(made.me.projectId, APP.installation) // what a verified connect stores
     const t = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, who)).json.task
     taskId = t.id; branch = t.branch
     await call(handover, 'POST', { taskIds: [taskId], capCents: 500, worker: 'agent' }, who)
@@ -141,19 +143,12 @@ describe('real Approve (GitHub)', () => {
     await call(report, 'POST', { taskId, branch, headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'passed' }, { authorization: 'Bearer ' + at })
     await call(tick, 'POST', {}, who)
   }
-  const fake = (refSha: string, calls: string[]) => vi.fn(async (url: string, init: any = {}) => {
-    calls.push(`${init.method ?? 'GET'} ${url.replace('https://api.github.com/repos/acme/app', '')}${init.body ? ' ' + init.body : ''}`)
-    expect(init.headers.authorization).toBe('Bearer ghp_TESTTOKEN')
-    if (url.includes('/git/ref/')) return new Response(JSON.stringify({ object: { sha: refSha } }), { status: 200 })
-    if (url.includes('/pulls?')) return new Response('[]', { status: 200 })
-    if (url.endsWith('/pulls')) return new Response(JSON.stringify({ number: 7 }), { status: 201 })
-    return new Response(JSON.stringify({ merged: true, sha: 'c'.repeat(40) }), { status: 200 })
-  })
+  const fake = (refSha: string, calls: string[]) => { const g = fakeGithub({ covers: 'acme/app', refSha }); const f = vi.fn(async (url: string, init: any = {}) => { calls.push(`${init.method ?? 'GET'} ${String(url).replace('https://api.github.com', '')}${init.body ? ' ' + init.body : ''}`); return g.f(url, init) }); return f }
   it('opens a PR and squash-merges with the sha, once', async () => {
     await setup(); const calls: string[] = []; vi.stubGlobal('fetch', fake(SHA_A, calls))
     const r = await call(approve, 'POST', { taskId, headSha: SHA_A }, who)
     expect(r.status).toBe(200); expect(r.json.message).toContain('PR #7')
-    expect(calls.some(c => c.startsWith('PUT /pulls/7/merge') && c.includes('"merge_method":"squash"') && c.includes(`"sha":"${SHA_A}"`))).toBe(true)
+    expect(calls.some(c => c.startsWith('PUT /repos/acme/app/pulls/7/merge') && c.includes('"merge_method":"squash"') && c.includes(`"sha":"${SHA_A}"`))).toBe(true)
     const n = calls.length
     expect((await call(approve, 'POST', { taskId, headSha: SHA_A }, who)).status).toBe(409)
     expect(calls.length).toBe(n) // the second tap never reached GitHub
@@ -167,12 +162,12 @@ describe('real Approve (GitHub)', () => {
     expect((await getStore().task(taskId))!.outcome).toBeNull()
   })
   it('a GitHub error releases the claim and never leaks the token', async () => {
-    await setup(); vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"ghp_TESTTOKEN"}', { status: 500 })))
+    await setup(); vi.stubGlobal('fetch', vi.fn(async () => new Response(`{"message":"${APP.token}"}`, { status: 500 })))
     const r = await call(approve, 'POST', { taskId, headSha: SHA_A }, who)
-    expect(r.status).toBe(502); expect(JSON.stringify(r.json)).not.toContain('ghp_')
+    expect(r.status).toBe(502); expect(JSON.stringify(r.json)).not.toContain('ghs_')
     expect((await getStore().task(taskId))!.outcome).toBeNull()
   })
-  it('without the variables, Approve is ledger-only and never calls GitHub', async () => {
+  it('with no linked repo, Approve is ledger-only and never calls GitHub', async () => {
     await handOver('asha', ['t-invoice-pdf'])
     await call(report, 'POST', { taskId: 't-invoice-pdf', branch: 'feat/invoice-pdf', headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'passed' }, agent('asha'))
     const f = vi.fn(); vi.stubGlobal('fetch', f)

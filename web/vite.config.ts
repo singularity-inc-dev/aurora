@@ -22,7 +22,7 @@ function devApi(): Plugin {
         if (!/^[a-z]+(\/[a-z]+)?$/.test(name)) return next()
         try {
           // Same mapping as vercel.json rewrites, plus the agent/[action] function.
-          const alias: Record<string, [string, string]> = { 'team/create': ['team', 'create'], 'team/member': ['team', 'member'], 'auth/signin': ['team', 'signin'], 'team/repo': ['team', 'repo'], 'team/onboarding': ['team', 'onboarding'], waitlist: ['team', 'waitlist'] }
+          const alias: Record<string, [string, string]> = { 'team/create': ['team', 'create'], 'team/member': ['team', 'member'], 'auth/signin': ['team', 'signin'], 'team/repo': ['team', 'repo'], 'team/onboarding': ['team', 'onboarding'], 'team/github-connect': ['team', 'github-connect'], 'team/github-return': ['team', 'github-return'], waitlist: ['team', 'waitlist'] }
           let file = `/api/${name}.ts`
           if (alias[name]) { file = `/api/${alias[name][0]}.ts`; url.searchParams.set('action', alias[name][1]) }
           else if (name.startsWith('agent/')) { file = '/api/agent/[action].ts'; url.searchParams.set('action', name.slice(6)) }

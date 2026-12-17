@@ -38,7 +38,7 @@ export interface LedgerRow { seq: number; ts: string; who: string; what: string;
 export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? ''
 /** Onboarding progress kept per team (migration 009). `skipped` holds the optional steps the admin chose to skip. */
 export interface OnboardingState { skipped: string[] }
-export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null } // repo_url: migration 006, onboarding: migration 009; absent until run
+export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null; github_installation_id?: string | null; github_connect_nonce?: string | null } // repo_url: migration 006, onboarding: 009, GitHub App columns: 010; absent until run
 export type AgentTool = 'hardy' | 'own'
 export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
 export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
