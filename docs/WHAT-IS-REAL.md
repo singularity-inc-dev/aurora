@@ -17,7 +17,7 @@ Aurora is the neutral referee across different people's agents. Nothing below cl
 | Team credits | Real, one shared balance | Handovers take credits. The balance is one number for the whole deployment, not one per team. |
 | Handover and tick rules | Real | Time limits, step time-outs, retries, window end. Tested. |
 | Approve merges once | Real | Owner only, exact commit, double tap refused. |
-| Merge on GitHub | Real if configured, real teams only | Only when `GITHUB_TOKEN` and `GITHUB_REPO` are set and the branch came from an agent on its own machine. Otherwise the merge is recorded in the ledger only, and the app says so. |
+| Merge on GitHub | Real if configured, any team | Only when the server has the GitHub App settings, the team linked a repo and connected the App to it, and the branch came from an agent on its own machine. Otherwise the merge is recorded in the ledger only, and the app says so. There is no shared token. |
 | Repo link | Real, display only | A team admin can link a GitHub address. It is shown as a link; nothing merges or pushes to it. Needs migration 006. |
 | Hash-chained ledger | Real | One chain per team. Each row hashes the one before it in the same team's chain. The Ledger page shows Verified or the broken row. Not anchored outside the database. Older rows written as one shared chain still verify. |
 | Built-in worker | Mocked | A Gemini-based worker writes sample work, not a full engineering agent. Needs `GEMINI_KEY_*`. |

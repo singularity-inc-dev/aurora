@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { setSession, type Session } from '../auth'
+import Brand from '../components/Brand'
 
 type Reply = { token: string; me: object }
 const finish = (r: Reply) => setSession({ token: r.token, ...(r.me as object) } as NonNullable<Session>)
@@ -25,8 +26,7 @@ export default function Gate({ theme, setTheme }: { theme: 'dark' | 'light'; set
     <div className="app" style={{ ['--sw' as string]: '0px' }}>
       <main className="main wrap page" style={{ marginLeft: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <a href="#/" aria-label="Aurora home" style={{ color: 'inherit', textDecoration: 'none', fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</a>
-          <span className="pill beta">Beta Version</span>
+          <Brand />
           <button className="theme" style={{ marginLeft: 'auto' }} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
         </div>
         <div className="cols welcome">

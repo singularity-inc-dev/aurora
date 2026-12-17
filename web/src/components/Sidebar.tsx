@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Logo from './Logo'
+import Brand from './Brand'
 import { RepoLink, useRepo } from './RepoLink'
 import { setSession, useSession } from '../auth'
 
@@ -37,7 +37,7 @@ export default function Sidebar({ items, activeLabel, open, setOpen, theme, setT
   }, [menu])
   return (
     <aside className={'side' + (open ? ' open' : '')} aria-label="Aurora">
-      <a className="side-logo" href="#/" aria-label="Aurora home" data-tip="Aurora home"><Logo />{open && <span className="side-word">aurora</span>}</a>
+      <div className="side-logo" data-tip={open ? undefined : 'Aurora home'}><Brand iconOnly={!open} home={inner => <a className="brand-home" href="#/" aria-label="Aurora home">{inner}</a>} /></div>
       <nav aria-label="Main" className="side-nav">
         {items.map(it => (
           <a key={it.label} className={'side-item' + (it.label === activeLabel ? ' a' : '')} href={it.href} aria-current={it.label === activeLabel ? 'page' : undefined}
@@ -49,7 +49,6 @@ export default function Sidebar({ items, activeLabel, open, setOpen, theme, setT
         <div className="side-panel">
           <div className="side-proj"><span className="cap">Project</span><strong style={{ overflowWrap: 'anywhere' }}>{s.project}</strong>
             {repo?.repoUrl ? <RepoLink info={repo} /> : s.role === 'admin' ? <a className="cap" href="#/team" style={{ color: 'var(--atext)' }}>Link a GitHub repo</a> : <span className="cap">No repo linked</span>}</div>
-          <span className="pill beta" title="Aurora is in Beta">Beta Version</span>
           <button className="theme" style={{ width: '100%' }} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
           <div ref={box} style={{ position: 'relative' }}>
             <button className="theme" style={{ width: '100%', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>{s.name} ▴</button>

@@ -33,7 +33,7 @@ Hardy never sees your agent's keys. Hardy only sees the branch name, the commit 
 14. Approve merges once, for the exact commit you reported. If the branch moved after your report, Approve refuses.
 
 ## To merge on GitHub for real (optional)
-15. In Vercel, set `GITHUB_TOKEN` (can open a PR and merge on that repo) and `GITHUB_REPO` (like `owner/name`). Optional: `GITHUB_BASE` (default `main`).
+15. Create the Aurora GitHub App and set its three settings in Vercel, then run migration 010: see `docs/GITHUB-APP.md`. Each team links its own repo and presses "Connect GitHub" once.
 16. Redeploy. Now Approve opens a pull request from your branch and squash-merges that exact commit.
 17. Without those two variables, Approve only writes to the ledger. Nothing reaches GitHub.
 
