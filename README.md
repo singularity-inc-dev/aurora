@@ -39,7 +39,7 @@ Web app (`web/`):
 - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (without them the API keeps data in memory and loses it on a cold start; local testing only)
 - `GEMINI_KEY_1` to `GEMINI_KEY_4`, `GEMINI_MODEL`
 - `DEFAULT_CAP_CENTS`, `ALLOWED_ORIGIN`
-- `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BASE` (real merges for real teams only)
+- `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG` (real merges, through a GitHub App each team installs on its own repo; see [docs/GITHUB-APP.md](docs/GITHUB-APP.md))
 - `DEFAULT_WORKER`, `AGENT_IDLE_MINUTES`, `WORKER_STEP_CENTS`
 - `STRIPE_SECRET_KEY` (a `sk_test_` key; a live key is refused), `STRIPE_WEBHOOK_SECRET`, `APP_URL`
 - `VITE_API_BASE` (browser build, optional)

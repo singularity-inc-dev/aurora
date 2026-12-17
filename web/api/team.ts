@@ -3,16 +3,18 @@ import { LOCK_AFTER, LOCK_MS, PIN_MIN, checkPin, fakeCheck, hashPin, issueToken,
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
 import type { AgentTool, Member, OnboardingState } from './_lib/types.js'
-import { parseRepoUrl } from './_lib/repo.js'
+import { parseRepoInput } from './_lib/repo.js'
+import { repoSlug } from './_lib/github.js'
+import { appConfigured, appSlug, installationCoversRepo, newNonce, readState, signState } from './_lib/githubapp.js'
 import { onboardingSteps } from './_lib/onboarding.js'
 import { limit } from './_lib/ratelimit.js'
 
 /** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
-const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, onboarding: 30, waitlist: 5 }
+const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, 'github-connect': 10, 'github-return': 10, onboarding: 30, waitlist: 5 }
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
- *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/team/onboarding  /api/waitlist   to this file with ?action=...
+ *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/team/onboarding  /api/team/github-connect  /api/team/github-return  /api/waitlist   to this file with ?action=...
  * GET /api/team: names and roles only. Nothing here ever returns a PIN, a hash or a salt.
  */
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
@@ -53,7 +55,7 @@ export default route(['GET', 'POST'], async req => {
     const proj = await store.project(me.projectId)
     const members = await store.members(me.projectId)
     if (action === 'onboarding') return { body: await onboardingState(me.projectId, proj, members.length) }
-    return { body: { project: proj?.name ?? null, members: members.map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null } }
+    return { body: { project: proj?.name ?? null, members: members.map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, github: { appOn: appConfigured(), connected: !!proj?.github_installation_id } } }
   }
   if (action && LIMITS[action]) limit(req, 'auth:' + action, LIMITS[action])
   const b = bodyOf(req)
@@ -96,11 +98,47 @@ export default route(['GET', 'POST'], async req => {
   if (action === 'repo') {
     const me = requireOwner(req)
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can link the project repo.')
-    const url = parseRepoUrl(b.url)
-    if (!url) throw new HttpError(400, 'bad_repo_url', 'Use exactly https://github.com/<owner>/<repo> (letters, numbers, - _ .), with nothing before or after it.')
-    if (!(await store.setRepoUrl(me.projectId, url))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
-    await appendLedger(store, { who: me.name, what: `repo linked: ${url.slice('https://'.length)}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
-    return { body: { repoUrl: url } }
+    const r = parseRepoInput(b.url)
+    if (!r.ok) throw new HttpError(400, 'bad_repo_url', r.message)
+    const proj = await store.project(me.projectId)
+    if (!proj) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    // Linking is a label, free for any team and any repo. Saying the same repo again changes nothing and is not an error.
+    if (proj.repo_url === r.url) return { body: { repoUrl: r.url, slug: r.slug, already: true, connected: !!proj.github_installation_id } }
+    if (!(await store.setRepoUrl(me.projectId, r.url))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    // A GitHub connection was checked against the old repo only: a new repo needs its own check.
+    if (proj.github_installation_id) await store.setGithubInstallation(me.projectId, null)
+    await appendLedger(store, { who: me.name, what: `repo linked: ${r.url.slice('https://'.length)}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
+    return { body: { repoUrl: r.url, slug: r.slug, already: false, connected: false } }
+  }
+
+  if (action === 'github-connect') {
+    const me = requireOwner(req)
+    if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can connect GitHub.')
+    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    const proj = await store.project(me.projectId)
+    if (!repoSlug(proj?.repo_url)) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
+    const nonce = newNonce()
+    if (!(await store.beginGithubConnect(me.projectId, nonce))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    return { body: { url: `https://github.com/apps/${appSlug()}/installations/new?state=${encodeURIComponent(signState(me.projectId, nonce))}` } }
+  }
+
+  if (action === 'github-return') {
+    // GitHub sent the browser back with ?installation_id=...&state=...; the page passes both here, signed in as the admin.
+    const me = requireOwner(req)
+    if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can connect GitHub.')
+    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    const st = readState(b.state)
+    const installationId = typeof b.installationId === 'string' || typeof b.installationId === 'number' ? String(b.installationId) : ''
+    if (!st || st.team !== me.projectId) throw new HttpError(400, 'bad_state', 'This connect link is not valid or has expired. Start again with "Connect GitHub".')
+    if (!/^\d{1,15}$/.test(installationId)) throw new HttpError(400, 'bad_installation', 'GitHub did not send a usable installation. Start again with "Connect GitHub".')
+    if (!(await store.takeGithubNonce(me.projectId, st.nonce))) throw new HttpError(400, 'bad_state', 'This connect link was already used or replaced. Start again with "Connect GitHub".')
+    const proj = await store.project(me.projectId)
+    const slug = repoSlug(proj?.repo_url)
+    if (!slug) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
+    if (!(await installationCoversRepo(installationId, slug))) throw new HttpError(400, 'not_covered', `The Aurora GitHub App is not installed on ${slug}. Start again and choose that repo when GitHub asks.`)
+    if (!(await store.setGithubInstallation(me.projectId, installationId))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    await appendLedger(store, { who: me.name, what: `GitHub connected for ${slug}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
+    return { body: { connected: true, slug } }
   }
 
   if (action === 'onboarding') {

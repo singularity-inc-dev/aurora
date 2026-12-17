@@ -4,13 +4,14 @@ import { useSession } from '../auth'
 import { parseRepoUrl } from '../../api/_lib/repo'
 import { CHANGED_EVENT } from '../onboarding'
 
-export type RepoInfo = { repoUrl: string | null }
+export type GithubState = { appOn: boolean; connected: boolean }
+export type RepoInfo = { repoUrl: string | null; github: GithubState }
 /** Reads the team's repo link. Failure or no link = null. Reloads when setup changes something. */
 export function useRepo(reload = 0): RepoInfo | null {
   const s = useSession()
   const [info, setInfo] = useState<RepoInfo | null>(null), [bump, setBump] = useState(0)
   useEffect(() => { const h = () => setBump(b => b + 1); window.addEventListener(CHANGED_EVENT, h); return () => window.removeEventListener(CHANGED_EVENT, h) }, [])
-  useEffect(() => { let on = true; if (!s) { setInfo(null); return } api<RepoInfo>('/team').then(r => { if (on) setInfo(r.ok ? { repoUrl: r.data.repoUrl } : null) }); return () => { on = false } }, [s?.token, reload, bump]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let on = true; if (!s) { setInfo(null); return } api<RepoInfo>('/team').then(r => { if (on) setInfo(r.ok ? { repoUrl: r.data.repoUrl, github: r.data.github ?? { appOn: false, connected: false } } : null) }); return () => { on = false } }, [s?.token, reload, bump]) // eslint-disable-line react-hooks/exhaustive-deps
   return info
 }
 
