@@ -17,10 +17,10 @@ export default function Shell({ tab, theme, setTheme, children }: {
     <div className="app">
       <header style={{ borderBottom: '1px solid var(--line)', background: 'var(--panel)' }}>
         <div className="wrap hdr">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <a href="#/" aria-label="Aurora home" style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
             <Logo />
             <span style={{ fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</span>
-          </div>
+          </a>
           {s && <span className="pill">{s.demo ? 'DEMO · checkout-service' : s.project}{s.offline ? ' · offline demo' : ''}</span>}
           {s && <RepoLink info={repo} compact />}
           <nav aria-label="Aurora" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', fontSize: 14 }}>

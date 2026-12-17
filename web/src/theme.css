@@ -129,3 +129,20 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui
 .btn:disabled,.chip:disabled{opacity:.45;cursor:not-allowed}
 .btn:not(:disabled):hover,.chip:not(:disabled):hover{filter:brightness(1.12)}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* Landing (public front page). It scrolls by itself, so the desktop one-screen rule does not apply. */
+.land{height:100dvh;overflow:auto;background:var(--bg)}
+.land-h{display:flex;align-items:center;justify-content:space-between;padding-block:16px}
+.land-brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:20px}
+.land-m{display:flex;flex-direction:column;gap:28px;padding-block:48px 64px;max-width:960px}
+.land-t{font-size:clamp(32px,5vw,52px);line-height:1.1}
+.land-s{margin:0;font-size:18px;line-height:1.5;color:var(--mute);max-width:640px}
+.land-c{display:flex;flex-direction:column;gap:20px}
+.cd{display:flex;gap:12px;flex-wrap:wrap}
+.cd-u{min-width:84px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:4px}
+.cd-u b{font-size:36px;font-variant-numeric:tabular-nums}
+.live b{font-size:36px;color:var(--atext)}
+.land-a{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.land-st{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.land-st li{padding:18px;display:flex;flex-direction:column;gap:6px}
