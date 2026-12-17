@@ -1,5 +1,7 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { randomBytes } from 'node:crypto'
 
 /** Dev only: serves web/api/*.ts at /api so `pnpm dev` runs the UI and the API together. On Vercel the functions run natively. */
 function devApi(): Plugin {
@@ -7,6 +9,8 @@ function devApi(): Plugin {
     name: 'aurora-dev-api',
     apply: 'serve',
     configureServer(server) {
+      // Local dev only: no AUTH_SECRET set means a random one for this dev server run (tokens die on restart). Deployed servers never do this.
+      if (!process.env.AUTH_SECRET?.trim()) process.env.AUTH_SECRET = randomBytes(32).toString('hex')
       server.middlewares.use('/api', async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://localhost')
         const name = url.pathname.replace(/^\/+/, '')
@@ -34,4 +38,4 @@ function devApi(): Plugin {
     },
   }
 }
-export default defineConfig({ plugins: [react(), devApi()], preview: { allowedHosts: true } })
+export default defineConfig({ plugins: [react(), devApi()], preview: { allowedHosts: true }, test: { setupFiles: ['tests/setup.ts'] } })

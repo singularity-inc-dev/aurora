@@ -17,17 +17,18 @@ export const principalOf = (m: { id: string; project_id?: string; projectId?: st
 /** Sample members of the demo project. They need no PIN and exist only in the demo. */
 export const demoPrincipal = (name: string): Principal => principalOf({ id: 'demo-' + name.toLowerCase(), projectId: DEMO, name: name[0].toUpperCase() + name.slice(1).toLowerCase(), role: name.toLowerCase() === 'asha' ? 'admin' : 'member' })
 
-let fallback: Buffer | null = null
+export const AUTH_SECRET_MIN = 16
+/** True when the server has a usable signing secret. Health reports this; it never reports the value. */
+export const authConfigured = () => (process.env.AUTH_SECRET?.trim().length ?? 0) >= AUTH_SECRET_MIN
 /**
- * Signing key: AUTH_SECRET, else derived (HMAC) from a secret already set on the server.
- * With none of them set (local dev), a random per-process key: tokens die on restart, which is fine for dev.
+ * Signing key: derived (HMAC) from AUTH_SECRET and from nothing else. There is no fallback to any other secret.
+ * Without a usable AUTH_SECRET every call that signs or checks a token fails closed with a clear 503.
  */
 function key(): Buffer {
   const own = process.env.AUTH_SECRET?.trim()
-  const parent = own || process.env.SUPABASE_SERVICE_KEY?.trim() || process.env.GEMINI_KEY_1?.trim()
-  if (parent) return createHmac('sha256', parent).update('aurora-session-v1').digest()
-  fallback ??= Buffer.from(Array.from({ length: 32 }, () => Math.floor(Math.random() * 256)))
-  return Buffer.from(fallback)
+  if (!own) throw new HttpError(503, 'auth_not_configured', 'Sign-in is switched off: the server has no AUTH_SECRET. Set AUTH_SECRET (at least 16 characters) in the server settings.')
+  if (own.length < AUTH_SECRET_MIN) throw new HttpError(503, 'auth_secret_weak', `Sign-in is switched off: AUTH_SECRET must be at least ${AUTH_SECRET_MIN} characters.`)
+  return createHmac('sha256', own).update('aurora-session-v1').digest()
 }
 const sign = (body: string) => createHmac('sha256', key()).update(body).digest()
 const pack = (p: Principal, exp: number, agent: boolean) => { const body = b64(JSON.stringify({ m: p.memberId, p: p.projectId, n: p.name, r: p.role, exp, ...(agent ? { k: 'agent' } : {}) })); return `${body}.${b64(sign(body))}` }
