@@ -18,6 +18,9 @@ export const storageReason = (e: unknown): StorageReason => {
 export type Guard = Record<string, string | number | null>
 export type RunGuard = { state: Run['state'] } & Partial<Record<keyof Run, string | number | boolean | null>>
 
+/** One landing-page sign-up. The email is lower-cased and checked before it gets here. */
+export interface WaitlistEntry { email: string; team_size: string; answer: string | null }
+
 export interface Store {
   /** One project's tasks. A project never sees another's. */
   tasks(project: string): Promise<Task[]>
@@ -35,6 +38,8 @@ export interface Store {
   project(id: string): Promise<Project | null>
   /** Display-only repo link (migration 006). Returns false if the project is gone; throws repo_unavailable if the column does not exist yet. */
   setRepoUrl(id: string, url: string): Promise<boolean>
+  /** Landing page list (migration 007). 'duplicate' if the email is already there. Throws waitlist_unavailable if the table does not exist yet. */
+  addWaitlist(e: WaitlistEntry): Promise<'created' | 'duplicate'>
   members(project: string): Promise<Member[]>
   member(project: string, name: string): Promise<Member | null>
   insertMember(m: Member): Promise<boolean>
@@ -88,6 +93,8 @@ class MemoryStore implements Store {
   async projectByName(name: string) { const p = this.pj.find(x => x.name.toLowerCase() === name.toLowerCase()); return p ? { ...p } : null }
   async project(id: string) { const p = this.pj.find(x => x.id === id); return p ? { ...p } : null }
   async setRepoUrl(id: string, url: string) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.repo_url = url; return true }
+  wl: WaitlistEntry[] = []
+  async addWaitlist(e: WaitlistEntry) { if (this.wl.some(x => x.email === e.email)) return 'duplicate' as const; this.wl.push({ ...e }); return 'created' as const }
   async members(project: string) { return this.mb.filter(m => m.project_id === project).map(m => ({ ...m })) }
   async member(project: string, name: string) { const m = this.mb.find(x => x.project_id === project && x.name.toLowerCase() === name.toLowerCase()); return m ? { ...m } : null }
   async insertMember(m: Member) { if (this.mb.some(x => x.project_id === m.project_id && x.name.toLowerCase() === m.name.toLowerCase())) return false; this.mb.push({ ...m }); return true }
@@ -180,6 +187,16 @@ class SupabaseStore implements Store {
   async setRepoUrl(id: string, url: string) {
     try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: url }) })).length > 0 }
     catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'repo_unavailable', 'Repo links are not switched on yet (the database needs migration 006).'); throw e }
+  }
+  async addWaitlist(e: WaitlistEntry) {
+    try {
+      const rows = await this.rest<unknown[]>('waitlist?on_conflict=email_key', { method: 'POST', body: JSON.stringify(e), headers: { Prefer: 'return=representation,resolution=ignore-duplicates' } })
+      return rows.length > 0 ? 'created' as const : 'duplicate' as const
+    } catch (err) {
+      if (err instanceof ConflictError) return 'duplicate' as const
+      if (err instanceof HttpError && err.code === 'storage') throw new HttpError(503, 'waitlist_unavailable', 'The list is not switched on yet (the database needs migration 007).')
+      throw err
+    }
   }
   members(project: string) { return this.rest<Member[]>(`members?project_id=eq.${encodeURIComponent(project)}&select=*&order=created_at.asc&limit=200`) }
   async member(project: string, name: string) { return (await this.rest<Member[]>(`members?project_id=eq.${encodeURIComponent(project)}&name_key=eq.${encodeURIComponent(name.toLowerCase())}&select=*`))[0] ?? null }
