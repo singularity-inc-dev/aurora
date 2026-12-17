@@ -5,9 +5,9 @@
 - People decide while signed in. Agents build only after a handover.
 - Hardy is the neutral referee across different people's agents. It checks claims before work starts.
 - Work comes back as a short list of decisions. Nothing shared changes until its owner approves.
-- Two parts: a web app in `web/` (the live demo) and a Paperclip plugin in `plugin/` (the pilot build).
+- Two parts: a web app in `web/` (the Beta Version) and a Paperclip plugin in `plugin/` (the pilot build).
 
-**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) is the landing page (launch countdown, "Join a pilot" list, "Try the demo" link). The demo team is Asha, Tom and Rui, no PIN, labelled DEMO everywhere.
+**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) is the landing page (launch countdown, "Join a pilot" list, "Beta Version" button). Every team is real: you create it with a PIN, then follow the six-step setup.
 
 ## The 5 rules
 
@@ -17,7 +17,7 @@
 4. **Agents get no merge, deploy, send or delete.** Only people do.
 5. **Every action goes in a ledger.** Each team has its own chain: every row is hashed with the one before it in that team's chain, so edits are detectable.
 
-The demo team never merges anything on GitHub. Approve there is recorded in the ledger only, even if the server has GitHub settings.
+Approve merges on GitHub only when the team has a linked repo that the server is set up for. Otherwise it says "Recorded in ledger only, GitHub not linked" and merges nothing.
 
 ## How a handover flows
 
@@ -36,7 +36,7 @@ Set in Vercel, Project Settings, Environment Variables. Never commit values.
 Web app (`web/`):
 
 - `AUTH_SECRET` is required, at least 16 characters. It is the only key that signs sessions. If it is missing or too short, sign-in is refused with a clear error and `/api/health` reports `authSecret: false`. There is no fallback to any other key.
-- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (without them the API keeps demo data in memory)
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (without them the API keeps data in memory and loses it on a cold start; local testing only)
 - `GEMINI_KEY_1` to `GEMINI_KEY_4`, `GEMINI_MODEL`
 - `DEFAULT_CAP_CENTS`, `ALLOWED_ORIGIN`
 - `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BASE` (real merges for real teams only)
@@ -69,7 +69,7 @@ Plugin (`plugin/migrations/`): `001_task_events` · `002_night_runs` · `003_mor
 ## More
 
 - [What is real, mocked, not built](docs/WHAT-IS-REAL.md)
-- [3-minute demo script](docs/DEMO-SCRIPT.md)
+- [Removing the old demo team from a database](docs/REMOVE-DEMO.md)
 - [Submission write-up](docs/SUBMISSION.md)
 - [Testing and running it](docs/TESTING.md) (the old README)
 - [First real run](FIRST-REAL-RUN.md) · [Deploy](DEPLOY.md) · [Product spec](aurora-v1-spec.md)

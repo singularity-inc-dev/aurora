@@ -28,26 +28,24 @@ describe('landing page (the standalone page, ported)', () => {
     expect(el.querySelectorAll('details').length).toBe(4)
     expect(el.querySelector('.lp')).toBeTruthy()
   })
-  it('before the date: the original timer runs, with a demo link and no "Pilots are open"', async () => {
+  it('before the date: the timer runs, the button says "Beta Version" and goes to the app, and nothing says demo', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: T - 5 * 86400_000 })
     const el = await mount()
     expect(el.querySelector('[role=timer]')).toBeTruthy()
     expect(el.textContent).not.toContain('Pilots are open')
-    expect([...el.querySelectorAll('button')].some(b => /Try the demo/.test(b.textContent ?? ''))).toBe(true)
+    const betas = [...el.querySelectorAll('a')].filter(a => a.textContent === 'Beta Version')
+    expect(betas.length).toBeGreaterThan(0)
+    for (const a of betas) expect(a.getAttribute('href')).toBe('#/cockpit')
+    expect(el.textContent).not.toMatch(/demo/i)
+    expect(el.querySelector('button')?.textContent ?? '').not.toMatch(/demo/i)
   })
-  it('after the date: "Pilots are open" and an Open app link into the app', async () => {
+  it('after the date: "Pilots are open", and the button is still "Beta Version"', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: T + 1000 })
     const el = await mount()
     expect(el.textContent).toContain('Pilots are open')
     expect(el.querySelector('[role=timer]')).toBeNull()
-    expect([...el.querySelectorAll('a')].filter(a => a.textContent === 'Open app' && a.getAttribute('href') === '#/cockpit').length).toBeGreaterThan(0)
-  })
-  it('"Try the demo" signs in to the demo team (offline fallback) and opens the app', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: T - 86400_000 })
-    const el = await mount()
-    const b = [...el.querySelectorAll('button')].find(x => /Try the demo/.test(x.textContent ?? ''))!
-    await act(async () => { b.click() })
-    await vi.waitFor(() => expect(location.hash).toBe('#/cockpit'))
+    expect([...el.querySelectorAll('a')].filter(a => a.textContent === 'Beta Version' && a.getAttribute('href') === '#/cockpit').length).toBeGreaterThan(0)
+    expect([...el.querySelectorAll('a')].some(a => a.textContent === 'Open app')).toBe(false)
   })
   it('section links scroll and never change the URL hash (the app routes on it)', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: T - 86400_000 })

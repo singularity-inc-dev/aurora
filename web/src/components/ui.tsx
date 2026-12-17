@@ -5,7 +5,6 @@ export const Title = ({ children, pills, cap }: { children: ReactNode; pills?: s
     <h1 className="h1">{children}</h1>{pills?.map(p => <span key={p} className="pill">{p}</span>)}{cap && <span className="cap">{cap}</span>}
   </div>
 )
-export const Example = ({ children = 'Example data' }: { children?: ReactNode }) => <span className="cap">{children}</span>
 export const WillNot = () => (
   <div className="panel" style={{ padding: 20 }}>
     <strong>Hardy will not</strong>

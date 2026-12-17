@@ -3,8 +3,7 @@ import chat from '../api/chat'
 import handover from '../api/handover'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { appendLedger } from '../api/_lib/ledger'
-import { issueToken, reseed, TEAM } from './fixtures'
-import { SEED_TASKS, TEAM } from './fixtures'
+import { issueToken, reseed, SEED_TASKS, TEAM } from './fixtures'
 
 async function call(h: unknown, body: unknown, who: string | null = 'asha') {
   let status = 0; let json: any

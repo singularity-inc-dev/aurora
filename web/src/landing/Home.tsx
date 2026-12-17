@@ -2,7 +2,7 @@ import { Countdown } from "./Countdown";
 import { StageBackdrop } from "./StageBackdrop";
 import { WaitlistForm } from "./WaitlistForm";
 import { Jump } from "./jump";
-import { TryDemo } from "./TryDemo";
+import { BetaLink } from "./BetaLink";
 
 const STEPS = [
   {
@@ -87,7 +87,7 @@ export default function Home() {
               <div id="join" className="mt-9 max-w-[34rem] scroll-mt-24">
                 <WaitlistForm />
                 <p className="mt-5 text-[0.9375rem] text-paper/70 sm:hidden">
-                  Want to see it first? <TryDemo className="text-aurora-green underline underline-offset-4" />
+                  Ready to start a team? <BetaLink className="text-aurora-green underline underline-offset-4" />
                 </p>
               </div>
             </div>

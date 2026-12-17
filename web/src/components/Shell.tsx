@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react'
-import Account from './Account'
 import Logo from './Logo'
-import TickStatus from './TickStatus'
-import { useSession } from '../auth'
-import { RepoLink, useRepo } from './RepoLink'
+import Sidebar, { BottomBar, ICONS, useSidebar, type NavItem } from './Sidebar'
+import { setSession, useSession } from '../auth'
+import { useTick } from '../useTick'
 
-export const TABS = ['Cockpit', 'Board', 'Agents', 'Handover', 'Ledger', 'Credits', 'Team'] as const
+export const TABS = ['Cockpit', 'Handover', 'Ledger', 'Credits', 'Team'] as const
 export type Tab = (typeof TABS)[number]
-/** The top bar has four tabs. Screens that belong together share one tab and switch with the small bar under the header. */
-export const GROUPS: Array<{ label: string; tabs: Tab[] }> = [
+/** Four sidebar items. Screens that belong together share one item and switch with the small bar above the page. */
+export const GROUPS: Array<{ label: 'Cockpit' | 'Work' | 'Ledger' | 'Team'; tabs: Tab[] }> = [
   { label: 'Cockpit', tabs: ['Cockpit'] },
-  { label: 'Work', tabs: ['Handover', 'Board', 'Agents'] },
+  { label: 'Work', tabs: ['Handover'] },
   { label: 'Ledger', tabs: ['Ledger'] },
   { label: 'Team', tabs: ['Team', 'Credits'] },
 ]
@@ -18,46 +17,29 @@ export const GROUPS: Array<{ label: string; tabs: Tab[] }> = [
 export default function Shell({ tab, theme, setTheme, children }: {
   tab: Tab | null; theme: 'dark' | 'light'; setTheme: (t: 'dark' | 'light') => void; children: ReactNode
 }) {
-  const s = useSession(), repo = useRepo()
-  const shown = (t: Tab) => t !== 'Team' || !!(s && s.role === 'admin' && !s.demo)
+  const s = useSession()
+  const { open, setOpen } = useSidebar()
+  useTick() // Hardy's tick does real work on the server; it runs here with nothing shown
+  const shown = (t: Tab) => t !== 'Team' || !!(s && s.role === 'admin')
   const groups = GROUPS.map(g => ({ ...g, tabs: g.tabs.filter(shown) })).filter(g => g.tabs.length > 0)
   const here = groups.find(g => tab && g.tabs.includes(tab))
+  const items: NavItem[] = groups.map(g => ({ label: g.label, href: '#/' + g.tabs[0].toLowerCase(), icon: ICONS[g.label] }))
   return (
-    <div className="app">
-      <header style={{ borderBottom: '1px solid var(--line)', background: 'var(--panel)' }}>
-        <div className="wrap hdr">
-          <a href="#/" aria-label="Aurora home" style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
-            <Logo />
-            <span style={{ fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</span>
-          </a>
-          {s && <span className="pill">{s.demo ? 'DEMO · checkout-service' : s.project}{s.offline ? ' · offline demo' : ''}</span>}
-          {s && <RepoLink info={repo} compact />}
-          <nav aria-label="Aurora" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', fontSize: 14 }}>
-            {s && groups.map(g => (
-              <a key={g.label} className={'l' + (g === here ? ' a' : '')} href={'#/' + g.tabs[0].toLowerCase()} aria-current={g === here ? 'page' : undefined}>{g.label}</a>
-            ))}
-          </nav>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
-            <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-              {theme === 'dark' ? '☀ Light' : '☾ Dark'}
-            </button>
-            <Account />
-          </div>
-        </div>
+    <div className="app" style={{ ['--sw' as string]: open ? '240px' : '64px' }}>
+      <Sidebar items={items} activeLabel={here?.label ?? null} open={open} setOpen={setOpen} theme={theme} setTheme={setTheme} />
+      <header className="mtop">
+        <a href="#/" aria-label="Aurora home" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'inherit', textDecoration: 'none' }}><Logo /><strong style={{ fontFamily: "'Space Grotesk',Inter,sans-serif" }}>aurora</strong></a>
+        <span className="pill beta">Beta</span>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? '☀' : '☾'}</button>
+          <button className="theme" onClick={() => setSession(null)}>Sign out</button>
+        </span>
       </header>
-      <div className="rules" role="note" aria-label="What Hardy will never do">
-        <div className="wrap">
-          <b>Hardy’s limits</b>
-          <span className="ok">No merge to main without a human</span>
-          <span className="ok">Never spends over the credit cap</span>
-          <span className="ok">Never touches secrets</span>
-          {s && <TickStatus />}
-        </div>
-      </div>
-      <main className="wrap page">
+      <main className="main wrap page">
         {here && here.tabs.length > 1 && <nav className="sub" aria-label={`${here.label} sections`}>{here.tabs.map(t => <a key={t} className={t === tab ? 'a' : ''} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>)}</nav>}
         {children}
       </main>
+      <BottomBar items={items} activeLabel={here?.label ?? null} />
     </div>
   )
 }

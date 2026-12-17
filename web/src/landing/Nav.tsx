@@ -1,6 +1,6 @@
 import { Logo } from "./Logo";
 import { Jump } from "./jump";
-import { TryDemo } from "./TryDemo";
+import { BetaLink } from "./BetaLink";
 
 const LINKS = [
   { id: "how", label: "How it works" },
@@ -28,7 +28,7 @@ export function Nav() {
             </li>
           ))}
         <li>
-            <TryDemo className="rounded-full px-3 py-2 text-sm text-paper/75 transition-colors hover:text-paper" />
+            <BetaLink className="rounded-full px-3 py-2 text-sm text-paper/75 transition-colors hover:text-paper" />
           </li>
         </ul>
         <Jump to="join" className="lp-btn lp-btn-primary ml-1 !min-h-10 !px-4 text-sm">

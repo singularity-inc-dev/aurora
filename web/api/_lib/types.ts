@@ -14,6 +14,7 @@ export interface Task {
   evidence: Array<{ check: string; ok: boolean | null; detail: string }> | null
   agent_note: string | null    // text the agent wrote: always shown as UntrustedText
   acceptance: Array<{ path: string; contains: string }>
+  done_when?: string | null    // the owner's own words for "this task is finished when ..." (migration 009)
   project_id?: string
   external?: boolean           // true = reported by an agent on the owner's own machine (a real git branch)
 }

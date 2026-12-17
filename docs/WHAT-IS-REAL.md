@@ -10,11 +10,9 @@ Aurora is the neutral referee across different people's agents. Nothing below cl
 | "Join a pilot" list | Real, stores only | `/api/waitlist` saves email, team size and the optional answer (migration 007, one row per email). It does not send any email or write to a sheet, and the privacy page text still describes the old set-up: see the open points in the pull request. |
 | Teams and PIN accounts | Real | Create a team, add members, scrypt-hashed PINs with lockout, signed sessions. Data is scoped per team. |
 | Session signing | Real | Needs `AUTH_SECRET` (16+ characters). No fallback key; without it sign-in is refused. |
-| Rate limits | Real, per instance | Sign-in, team create, add member, repo link, demo entry, agent bridge and Hardy chat. Counted in memory on each server instance, so it is not a global quota. |
-| Demo team (Asha, Tom, Rui) | Mocked | Fixed sample data, no PIN, labelled DEMO. If the server cannot be reached, the app switches to an in-browser "offline demo" with example data; nothing is saved. |
-| Demo and GitHub | Blocked in code | The demo team never reaches a real GitHub merge, even with `GITHUB_TOKEN` set. Tested. |
+| Rate limits | Real, per instance | Sign-in, team create, add member, repo link, agent bridge and Hardy chat. Counted in memory on each server instance, so it is not a global quota. |
 | Claim overlap check | Real | Pure code in `packages/hardy-core`. Refuses and names the keeper. |
-| Area owners (CODEOWNERS) | Mocked in the web app | Fixed areas for the demo team only. Real teams use "earlier claim". The plugin reads real CODEOWNERS files. |
+| Area owners (CODEOWNERS) | Not in the web app | Real teams use "earlier claim". The plugin reads real CODEOWNERS files. |
 | Credit cap | Real | Checked before a handover and reserved atomically. The tick stops a run at its cap. |
 | Team credits | Real, one shared balance | Handovers take credits. The balance is one number for the whole deployment, not one per team. |
 | Handover and tick rules | Real | Time limits, step time-outs, retries, window end. Tested. |

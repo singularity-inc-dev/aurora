@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, cap } from '../api'
-import { TICK_EVENT } from './TickStatus'
+import { TICK_EVENT } from '../useTick'
 
 type Row = { test: string; a: boolean; b: boolean; combined: boolean }
 type Conflict = {
-  key: string; on: string | null; example: boolean
+  key: string; on: string | null
   keeper?: { keeper: string; waiting: string; reason: 'area_owner' | 'earlier_claim' }
   a: { label: string; id: string; title: string; owner: string; headSha: string | null }
   b: { label: string; id: string; title: string; owner: string; headSha: string | null }
@@ -32,11 +32,11 @@ export default function ConflictCard() {
           {c.matrix ? (
             <div style={{ overflowX: 'auto' }}><table className="t" style={{ fontSize: 13 }}><thead><tr><th scope="col">Test</th><th scope="col">A</th><th scope="col">B</th><th scope="col">A+B</th></tr></thead>
               <tbody>{c.matrix.rows.map(r => <tr key={r.test}><td className="mono" style={{ padding: '8px 12px' }}>{r.test}</td><td style={{ padding: '8px 12px' }}>{mark(r.a)}</td><td style={{ padding: '8px 12px' }}>{mark(r.b)}</td><td style={{ padding: '8px 12px' }}>{mark(r.combined)}</td></tr>)}</tbody></table></div>
-          ) : <div className="cap">No evidence yet.</div>}
+          ) : <div className="cap">No test evidence: Hardy’s test sandbox is not built yet, so the owners decide.</div>}
           <div role="status" style={{ border: '1px solid var(--line)', borderRadius: 10, padding: '10px 14px', background: 'var(--chip)' }}>
             <strong>{rec.kind === 'recommend' ? `Hardy recommends version ${rec.pick}` : 'Owner decision'}</strong>
             <div className="cap" style={{ marginTop: 4 }}>{rec.reason}</div></div>
-          <div className="cap">A recommendation only. Nothing merges until the owner of that task approves it.{c.example && ' Example evidence: the test sandbox is not built yet.'}</div>
+          <div className="cap">A recommendation only. Nothing merges until the owner of that task approves it.</div>
         </div>
       </section>)
   })}</>)

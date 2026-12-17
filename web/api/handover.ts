@@ -25,9 +25,10 @@ export default route(['GET', 'POST', 'PUT'], async req => {
     const claims = (Array.isArray(b.claims) ? b.claims : typeof b.claims === 'string' ? b.claims.split(/[\s,]+/) : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 10)
     const norm = claims.map(c => normalizeClaim(c))
     const est = Number.isInteger(b.estCents) ? (b.estCents as number) : NaN
+    const doneWhen = str(b.doneWhen, 500)
     if (!title || !claims.length || norm.some(c => !c) || !(est >= 10 && est <= 5000)) throw new HttpError(400, 'bad_task', 'Give a title, one or more file paths (like src/invoices), and a cost estimate between 10 and 5000 cents.')
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'task'
-    const t: Task = { task_id: `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, project_id: me.projectId, owner: o, agent: 'own', task_kind: 'feature', title, branch: `feat/${slug}`, claims: norm as string[], est_cents: est, status: 'proposed',
+    const t: Task = { ...(doneWhen ? { done_when: doneWhen } : {}), task_id: `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, project_id: me.projectId, owner: o, agent: 'own', task_kind: 'feature', title, branch: `feat/${slug}`, claims: norm as string[], est_cents: est, status: 'proposed',
       proposed_at: new Date().toISOString(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] }
     await store.insertTask(t)
     await appendLedger(store, { who: me.name, what: `Proposed the task "${title}"`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
