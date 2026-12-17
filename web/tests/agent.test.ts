@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import handover from '../api/handover'
+import team from '../api/team'
 import approve from '../api/approve'
 import tick from '../api/tick'
 import next from '../api/_lib/agent/next'
@@ -11,10 +12,10 @@ import { issueToken, issueAgentToken } from '../api/_lib/auth'
 import { runTick } from '../api/_lib/tickrun'
 import { verifyChain } from '../api/_lib/ledger'
 
-async function call(h: unknown, method: string, body?: unknown, headers: Record<string, string> = {}) {
+async function call(h: unknown, method: string, body?: unknown, headers: Record<string, string> = {}, query: Record<string, string> = {}) {
   let status = 0; let json: any
   const res: any = { setHeader() {}, status(n: number) { status = n; return res }, json(b: unknown) { json = b }, end() {} }
-  await (h as any)({ method, body, query: {}, headers }, res)
+  await (h as any)({ method, body, query, headers }, res)
   return { status, json }
 }
 const session = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
@@ -127,10 +128,18 @@ describe('agent API', () => {
 })
 
 describe('real Approve (GitHub)', () => {
+  // Real merges are for real teams only (the demo team is blocked, see the demo tests below), so these use a real team.
+  let who: Record<string, string>, taskId: string, branch: string
   const setup = async () => {
     process.env.GITHUB_TOKEN = 'ghp_TESTTOKEN'; process.env.GITHUB_REPO = 'acme/app'
-    await handOver('asha', ['t-invoice-pdf'])
-    await call(report, 'POST', { taskId: 't-invoice-pdf', branch: 'feat/invoice-pdf', headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'passed' }, agent('asha'))
+    const made = (await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })).json
+    who = { authorization: 'Bearer ' + made.token }
+    const t = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, who)).json.task
+    taskId = t.id; branch = t.branch
+    await call(handover, 'POST', { taskIds: [taskId], capCents: 500, worker: 'agent' }, who)
+    const at = (await call(agentToken, 'POST', {}, who)).json.token
+    await call(report, 'POST', { taskId, branch, headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'passed' }, { authorization: 'Bearer ' + at })
+    await call(tick, 'POST', {}, who)
   }
   const fake = (refSha: string, calls: string[]) => vi.fn(async (url: string, init: any = {}) => {
     calls.push(`${init.method ?? 'GET'} ${url.replace('https://api.github.com/repos/acme/app', '')}${init.body ? ' ' + init.body : ''}`)
@@ -142,26 +151,26 @@ describe('real Approve (GitHub)', () => {
   })
   it('opens a PR and squash-merges with the sha, once', async () => {
     await setup(); const calls: string[] = []; vi.stubGlobal('fetch', fake(SHA_A, calls))
-    const r = await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: SHA_A }, session('asha'))
+    const r = await call(approve, 'POST', { taskId, headSha: SHA_A }, who)
     expect(r.status).toBe(200); expect(r.json.message).toContain('PR #7')
     expect(calls.some(c => c.startsWith('PUT /pulls/7/merge') && c.includes('"merge_method":"squash"') && c.includes(`"sha":"${SHA_A}"`))).toBe(true)
     const n = calls.length
-    expect((await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: SHA_A }, session('asha'))).status).toBe(409)
+    expect((await call(approve, 'POST', { taskId, headSha: SHA_A }, who)).status).toBe(409)
     expect(calls.length).toBe(n) // the second tap never reached GitHub
     expect(verifyChain(await getStore().allLedger()).ok).toBe(true)
   })
   it('refuses when the branch on GitHub moved, and leaves the task open', async () => {
     await setup(); const calls: string[] = []; vi.stubGlobal('fetch', fake(SHA_B, calls))
-    const r = await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: SHA_A }, session('asha'))
+    const r = await call(approve, 'POST', { taskId, headSha: SHA_A }, who)
     expect(r.status).toBe(409); expect(r.json.code).toBe('branch_moved')
     expect(calls.some(c => c.startsWith('PUT'))).toBe(false)
-    expect((await getStore().task('t-invoice-pdf'))!.outcome).toBeNull()
+    expect((await getStore().task(taskId))!.outcome).toBeNull()
   })
   it('a GitHub error releases the claim and never leaks the token', async () => {
     await setup(); vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"ghp_TESTTOKEN"}', { status: 500 })))
-    const r = await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: SHA_A }, session('asha'))
+    const r = await call(approve, 'POST', { taskId, headSha: SHA_A }, who)
     expect(r.status).toBe(502); expect(JSON.stringify(r.json)).not.toContain('ghp_')
-    expect((await getStore().task('t-invoice-pdf'))!.outcome).toBeNull()
+    expect((await getStore().task(taskId))!.outcome).toBeNull()
   })
   it('without the variables, Approve is ledger-only and never calls GitHub', async () => {
     await handOver('asha', ['t-invoice-pdf'])
