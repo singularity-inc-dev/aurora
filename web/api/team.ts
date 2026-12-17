@@ -5,6 +5,10 @@ import { getStore } from './_lib/store.js'
 import { DEMO, type Member } from './_lib/types.js'
 import { DEMO_MEMBERS } from './_lib/seed.js'
 import { DEMO_REPO, parseRepoUrl } from './_lib/repo.js'
+import { limit } from './_lib/ratelimit.js'
+
+/** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
+const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, demo: 40 }
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
@@ -44,6 +48,7 @@ export default route(['GET', 'POST'], async req => {
     const proj = await store.project(me.projectId)
     return { body: { demo: false, members: (await store.members(me.projectId)).map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, repoDemo: false } }
   }
+  if (action && LIMITS[action]) limit(req, 'auth:' + action, LIMITS[action])
   const b = bodyOf(req)
 
   if (action === 'demo') {
