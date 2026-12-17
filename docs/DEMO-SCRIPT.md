@@ -17,7 +17,7 @@ Before you film: the app is deployed with Supabase set, and `DEFAULT_CAP_CENTS` 
 
 ## Read before filming
 
-- **Step 8 does not work on this branch.** The **Buy 500 credits** button is disabled ("Stripe not connected yet"). Checkout code is on the separate branch `claude/aurora-stripe`; its webhook handler is a stub that returns 501 ("comes in the next commit"). Do not film step 8 until the webhook is built and merged. Until then, say it is next.
+- **Step 8 needs Stripe test settings.** Set `STRIPE_SECRET_KEY` (a `sk_test_` key) and `STRIPE_WEBHOOK_SECRET` on the server, and add the webhook in Stripe's test mode (see `web/README.md`). Without them the Buy button shows a clear "billing is not set up" message.
 - **Step 6 needs a Ready task.** A task becomes Ready after a tick. Press **Tick** on the Cockpit, or wait. With the Gemini keys unset the worker cannot produce work.
 - **Step 4 needs the first task still open.** Do not Approve before step 4.
 - **Step 4's keeper line:** in a real team there are no CODEOWNERS areas, so the keeper is the earlier claim. Areas exist only in the demo team.

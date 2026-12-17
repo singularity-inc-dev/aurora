@@ -28,7 +28,7 @@ Stripe is for the team's billing, in test mode only.
 - Credits: a one-off pack of 500, bought at checkout.
 - A webhook records each payment once, by Stripe's event id, and writes a ledger row.
 
-**Status:** checkout, portal and status routes and the database tables are on branch `claude/aurora-stripe`. The webhook is not built yet. This branch shows a disabled Buy button. See [WHAT-IS-REAL.md](WHAT-IS-REAL.md).
+**Status:** checkout, billing portal, status and the webhook are built (test mode only; a live key is refused). The credit balance is one shared number for the whole deployment, not one per team. See [WHAT-IS-REAL.md](WHAT-IS-REAL.md).
 
 ## Real-world use
 
@@ -40,7 +40,7 @@ Aurora also runs as a Paperclip plugin for teams that host their own agents.
 
 ## What is next
 
-1. Finish the Stripe webhook and merge billing.
+1. Make credits per team.
 2. Run a handover end to end with a real Claude agent.
 3. Run the pilot with a first team and measure the results.
 4. Post each approval to GitHub as the owner's own review.

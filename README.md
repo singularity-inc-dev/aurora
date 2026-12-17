@@ -5,9 +5,9 @@
 - People decide while signed in. Agents build only after a handover.
 - Hardy is the neutral referee across different people's agents. It checks claims before work starts.
 - Work comes back as a short list of decisions. Nothing shared changes until its owner approves.
-- Two parts: a web app in `web/` (the demo for judges) and a Paperclip plugin in `plugin/` (the pilot build).
+- Two parts: a web app in `web/` (the live demo) and a Paperclip plugin in `plugin/` (the pilot build).
 
-**Live link:** https://web-ivory-eta-90.vercel.app. Demo team: "Enter as Asha / Tom / Rui" on the first screen.
+**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) has a launch countdown and a "Try the demo" button. The demo team is Asha, Tom and Rui, no PIN, labelled DEMO everywhere.
 
 ## The 5 rules
 
@@ -15,14 +15,16 @@
 2. **Spend stops at the cap.** A handover that costs more than the owner's limit is refused. A running handover stops at its cap.
 3. **Approve is the only thing that merges.** It works once, only for the owner, only for the exact commit handed back.
 4. **Agents get no merge, deploy, send or delete.** Only people do.
-5. **Every action goes in a ledger.** Each row is hashed with the one before it, so edits are detectable.
+5. **Every action goes in a ledger.** Each team has its own chain: every row is hashed with the one before it in that team's chain, so edits are detectable.
+
+The demo team never merges anything on GitHub. Approve there is recorded in the ledger only, even if the server has GitHub settings.
 
 ## How a handover flows
 
 1. The owner adds tasks: a title, the files it changes, a cost estimate.
 2. The owner picks tasks and taps **Hand over**.
-3. Hardy checks: file overlap, allowed branches, budget. A refusal is written to the ledger.
-4. The owner's agent works. A tick watches time and spend and stops anything over its limits.
+3. Hardy checks: file overlap, allowed branches, budget and team credits. A refusal is written to the ledger.
+4. The owner's agent works: either the built-in Gemini worker (sample work) or the owner's own machine through the agent bridge (`tools/aurora-agent`). A tick runs every 30 seconds while someone is signed in and stops anything over its limits.
 5. The work comes back as Ready, Blocked or Failed, with evidence.
 6. The owner taps **Approve** (merge, once) or **Decline**.
 7. Each step is a row in the ledger.
@@ -33,14 +35,14 @@ Set in Vercel, Project Settings, Environment Variables. Never commit values.
 
 Web app (`web/`):
 
-- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`
-- `GEMINI_KEY_1`, `GEMINI_KEY_2`, `GEMINI_KEY_3`, `GEMINI_KEY_4`, `GEMINI_MODEL`
-- `AUTH_SECRET`, `DEFAULT_CAP_CENTS`, `ALLOWED_ORIGIN`
-- `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BASE`
+- `AUTH_SECRET` is required, at least 16 characters. It is the only key that signs sessions. If it is missing or too short, sign-in is refused with a clear error and `/api/health` reports `authSecret: false`. There is no fallback to any other key.
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (without them the API keeps demo data in memory)
+- `GEMINI_KEY_1` to `GEMINI_KEY_4`, `GEMINI_MODEL`
+- `DEFAULT_CAP_CENTS`, `ALLOWED_ORIGIN`
+- `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BASE` (real merges for real teams only)
 - `DEFAULT_WORKER`, `AGENT_IDLE_MINUTES`, `WORKER_STEP_CENTS`
+- `STRIPE_SECRET_KEY` (a `sk_test_` key; a live key is refused), `STRIPE_WEBHOOK_SECRET`, `APP_URL`
 - `VITE_API_BASE` (browser build, optional)
-
-Billing branch only (`claude/aurora-stripe`, not in this branch): `STRIPE_SECRET_KEY`, `APP_URL`. The webhook signing secret's name is not in the code yet.
 
 Plugin and email service: see `email-service/.env.example` and [DEPLOY.md](DEPLOY.md).
 
@@ -52,8 +54,16 @@ Web app, run in the Supabase SQL editor (`web/supabase/migrations/`):
 2. `002_hardy_core.sql`
 3. `003_agent_bridge.sql`
 4. `004_accounts.sql`
+5. `005_stripe_billing.sql`
+6. `006_project_repo_url.sql` (optional: without it, repo links are off and everything else works)
 
 Plugin (`plugin/migrations/`): `001_task_events` · `002_night_runs` · `003_morning_briefing` · `004_invites_and_pull_requests` · `005_invite_agent_user` · `006_handover` · `007_claims` · `008_conflicts` · `009_join_attempts` · `010_shared_files` · `011_run_flags` · `012_handover_notes` · `013_replay`.
+
+## Limits to know
+
+- Vercel Hobby allows 12 functions. The web app uses exactly 12 (`web/api/*.ts` plus `agent/[action].ts` and `billing/[action].ts`). Add routes inside an existing function, not as a new file.
+- Rate limits (per caller address, counted separately on each server instance): sign-in 10 a minute, team create 5, add member 20, repo link 20, demo entry 40, agent bridge 120, Hardy chat 20.
+- Team credits are one shared balance for the whole deployment, not one per team.
 
 ## More
 
