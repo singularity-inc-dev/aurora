@@ -11,7 +11,7 @@ pnpm build
 
 ## Deploy (Vercel)
 Root Directory `web`. Set in Project Settings, Environment Variables (never commit them):
-`GEMINI_KEY_1` to `GEMINI_KEY_4`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. `AUTH_SECRET` is required (16+ characters, the only session signing key; without it sign-in is refused and `/api/health` says `authSecret: false`). Accounts: people create a team in the app and sign in with team, name and PIN (no PIN env vars). Optional: `DEFAULT_CAP_CENTS` (credit limit given to each new member, default 1000). Run migrations 001 to 005 in order; 006 is optional (repo links).
+`GEMINI_KEY_1` to `GEMINI_KEY_4`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. `AUTH_SECRET` is required (16+ characters, the only session signing key; without it sign-in is refused and `/api/health` says `authSecret: false`). Accounts: people create a team in the app and sign in with team, name and PIN (no PIN env vars). Optional: `DEFAULT_CAP_CENTS` (credit limit given to each new member, default 1000). Run migrations 001 to 005 in order; 006 (repo links) and 007 (the landing page list) are optional.
 
 ## Supabase
 Run the files in `supabase/migrations/` in order in the SQL editor. Without `SUPABASE_URL` the API keeps demo data in memory (lost on a cold start). `GET /api/health` shows which one is active, whether `AUTH_SECRET` is set, how many Gemini keys are set and, if storage fails, a short reason code (`unreachable`, `timeout`, `auth_rejected`, `schema_missing`, `bad_request`, `upstream_error`). It never shows a value or an address.

@@ -6,7 +6,8 @@ Aurora is the neutral referee across different people's agents. Nothing below cl
 
 | Area | Status | Detail |
 |------|--------|--------|
-| Front page (`/`) | Real | Launch countdown to one date in `web/src/config.ts`, then "Live now" and an Open app button. The date in the code is a placeholder until the real launch moment is set. |
+| Front page (`/`) | Real | The standalone landing page, ported as it was (3D particle scene, countdown, "Join a pilot" form, privacy page at `#/privacy`). The countdown runs to one date in `web/src/config.ts` (the date that page already showed); after it the page says "Pilots are open" with an Open app button. "Try the demo" enters the labelled demo team. |
+| "Join a pilot" list | Real, stores only | `/api/waitlist` saves email, team size and the optional answer (migration 007, one row per email). It does not send any email or write to a sheet, and the privacy page text still describes the old set-up: see the open points in the pull request. |
 | Teams and PIN accounts | Real | Create a team, add members, scrypt-hashed PINs with lockout, signed sessions. Data is scoped per team. |
 | Session signing | Real | Needs `AUTH_SECRET` (16+ characters). No fallback key; without it sign-in is refused. |
 | Rate limits | Real, per instance | Sign-in, team create, add member, repo link, demo entry, agent bridge and Hardy chat. Counted in memory on each server instance, so it is not a global quota. |

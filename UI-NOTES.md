@@ -34,7 +34,7 @@ So there is no real visual comparison for any of them. These notes do not descri
 
 - **Nav layout:** one bar, four tabs at most: Cockpit, Work (Handover, Board, Agents), Ledger, Team (Team, Credits). Screens that belong together share a tab and switch with a quiet section bar under the header.
 - **Number of tabs:** 4 (was 7). A test checks it.
-- **Primary action:** one filled button per screen. Cockpit: Approve on the first card you can approve (Send is plain). Handover: Hand over. Credits: Buy credits. Team: Add person. Sign-in screen: Sign in. Landing: Try the demo, or Open app once live.
+- **Primary action:** one filled button per screen. Cockpit: Approve on the first card you can approve (Send is plain). Handover: Hand over. Credits: Buy credits. Team: Add person. Sign-in screen: Sign in. Landing: not part of this simplification (it is the original standalone page, ported unchanged).
 - **Colour use:** three colours only: neutral greys for surfaces and text, one green accent for the main action and "ok", one amber for warnings. The cyan accent, the gradients and the light theme's tinted hero are gone. Both themes share the same corner radius and no shadows.
 - **Empty states:** a plain one-line sentence that says what is missing and what to do ("No open tasks yet. Add one below."). No illustrations.
 - **Spacing:** one scale (8, 12, 16, 24 px) used for panel headers, rows, table cells and every gap between panels.

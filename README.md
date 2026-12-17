@@ -7,7 +7,7 @@
 - Work comes back as a short list of decisions. Nothing shared changes until its owner approves.
 - Two parts: a web app in `web/` (the live demo) and a Paperclip plugin in `plugin/` (the pilot build).
 
-**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) has a launch countdown and a "Try the demo" button. The demo team is Asha, Tom and Rui, no PIN, labelled DEMO everywhere.
+**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) is the landing page (launch countdown, "Join a pilot" list, "Try the demo" link). The demo team is Asha, Tom and Rui, no PIN, labelled DEMO everywhere.
 
 ## The 5 rules
 
@@ -56,6 +56,7 @@ Web app, run in the Supabase SQL editor (`web/supabase/migrations/`):
 4. `004_accounts.sql`
 5. `005_stripe_billing.sql`
 6. `006_project_repo_url.sql` (optional: without it, repo links are off and everything else works)
+7. `007_waitlist.sql` (optional: without it, the landing page's "Join a pilot" form answers "not switched on yet" and everything else works)
 
 Plugin (`plugin/migrations/`): `001_task_events` · `002_night_runs` · `003_morning_briefing` · `004_invites_and_pull_requests` · `005_invite_agent_user` · `006_handover` · `007_claims` · `008_conflicts` · `009_join_attempts` · `010_shared_files` · `011_run_flags` · `012_handover_notes` · `013_replay`.
 
