@@ -3,7 +3,7 @@ import billing from '../api/billing/[action]'
 import handover from '../api/handover'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { verifyChain } from '../api/_lib/ledger'
-import { issueToken } from '../api/_lib/auth'
+import { issueToken, reseed, TEAM } from './fixtures'
 import { TEAM_ID, signForTest, verifySignature } from '../api/_lib/billing/stripe'
 
 const WH = 'whsec_test_not_a_real_secret'
@@ -35,7 +35,7 @@ function mockStripe() {
   return calls
 }
 
-beforeEach(() => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; resetStoreForTests(); process.env.STRIPE_SECRET_KEY = 'sk_test_fake_for_tests'; process.env.STRIPE_WEBHOOK_SECRET = WH })
+beforeEach(async () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; await reseed(); process.env.STRIPE_SECRET_KEY = 'sk_test_fake_for_tests'; process.env.STRIPE_WEBHOOK_SECRET = WH })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.STRIPE_SECRET_KEY; delete process.env.STRIPE_WEBHOOK_SECRET })
 
 describe('checkout', () => {
@@ -142,7 +142,7 @@ describe('credits gate the handover', () => {
   it('an empty balance blocks the handover, hands over nothing, keeps the owner cap, writes a blocked ledger row', async () => {
     const store = getStore(); await store.reserveCredits(TEAM_ID, await balance())
     const r = await go(); expect(r.status).toBe(422); expect(r.json.code).toBe('no_credits')
-    expect((await store.task('t-webhook-tests'))!.status).toBe('proposed'); expect((await store.cap('demo', 'asha'))!.spent_cents).toBe(0)
+    expect((await store.task('t-webhook-tests'))!.status).toBe('proposed'); expect((await store.cap(TEAM, 'asha'))!.spent_cents).toBe(0)
     expect((await store.allLedger()).some(l => l.kind === 'blocked' && l.what.includes('credits'))).toBe(true)
   })
   it('buying a pack through the webhook unblocks it', async () => {

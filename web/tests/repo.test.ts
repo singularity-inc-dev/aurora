@@ -8,8 +8,9 @@ import report from '../api/_lib/agent/report'
 import agentToken from '../api/_lib/agent/token'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { githubOn } from '../api/_lib/github'
-import { parseRepoUrl, DEMO_REPO } from '../api/_lib/repo'
-import { issueToken } from '../api/_lib/auth'
+import { parseRepoUrl } from '../api/_lib/repo'
+import { issueToken as issuePrincipalToken } from '../api/_lib/auth'
+import { issueToken, reseed } from './fixtures'
 import { verifyChain } from '../api/_lib/ledger'
 
 async function call(h: unknown, method: string, body?: unknown, headers: Record<string, string> = {}, query: Record<string, string> = {}) {
@@ -23,7 +24,7 @@ const act = (action: string, body: unknown, tok?: string) => call(team, 'POST', 
 const REPO = 'https://github.com/acme-co/app_1.x'
 const SHA = 'a'.repeat(40)
 
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
+beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed() })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.GEMINI_KEY_1 })
 
 describe('repo URL validation', () => {
@@ -62,7 +63,7 @@ describe('setting the repo link', () => {
     expect((await call(team, 'GET', undefined, bearer(maya.token))).json.repoUrl).toBeNull()
     const r = await act('repo', { url: REPO }, maya.token)
     expect(r.status).toBe(200); expect(r.json.repoUrl).toBe(REPO)
-    for (const tok of [maya.token, ben.token]) { const g = (await call(team, 'GET', undefined, bearer(tok))).json; expect(g.repoUrl).toBe(REPO); expect(g.repoDemo).toBe(false) }
+    for (const tok of [maya.token, ben.token]) { const g = (await call(team, 'GET', undefined, bearer(tok))).json; expect(g.repoUrl).toBe(REPO) }
     const rows = (await call(ledger, 'GET', undefined, bearer(maya.token))).json.rows
     expect(rows.some((x: any) => x.what === 'repo linked: github.com/acme-co/app_1.x' && x.who === 'Maya')).toBe(true)
     expect(verifyChain(await getStore().allLedger()).ok).toBe(true)
@@ -105,7 +106,7 @@ describe('setting the repo link', () => {
       if (init.method === 'PATCH' && String(url).includes('/projects?')) return new Response('{"code":"PGRST204"}', { status: 400 })
       return new Response('[]', { status: 200 })
     }))
-    const tok = issueToken({ memberId: 'm1', projectId: 'p1', name: 'Maya', owner: 'maya', role: 'admin', demo: false, agent: false })
+    const tok = issuePrincipalToken({ memberId: 'm1', projectId: 'p1', name: 'Maya', owner: 'maya', role: 'admin', agent: false })
     const r = await act('repo', { url: REPO }, tok)
     expect(r.status).toBe(503); expect(r.json.code).toBe('repo_unavailable')
     // reading never breaks: no repo_url in the row just reads as no link
@@ -115,23 +116,15 @@ describe('setting the repo link', () => {
   })
 })
 
-describe('demo team', () => {
-  it('shows Operon\'s example repo read-only, and nobody (admin or not) can change it', async () => {
-    const g = (await call(team, 'GET')).json
-    expect(g.repoUrl).toBe('https://github.com/hemanphadvas/operon-ai-procurement'); expect(g.repoDemo).toBe(true); expect(g.repoProject).toBe('Operon')
-    expect(DEMO_REPO.url).toBe(g.repoUrl); expect(parseRepoUrl(DEMO_REPO.url)).toBe(DEMO_REPO.url)
-    for (const who of ['asha', 'tom', 'rui']) {
-      const tok = (await act('demo', { name: who })).json.token
-      expect((await call(team, 'GET', undefined, bearer(tok))).json.repoDemo).toBe(true)
-      const r = await act('repo', { url: REPO }, tok)
-      expect(r.status).toBe(403); expect(r.json.code).toBe('demo')
-    }
-    expect((await call(team, 'GET')).json.repoUrl).toBe(DEMO_REPO.url)
+describe('signed-out callers get nothing', () => {
+  it('the team route answers 401 without a session, and nobody can link a repo without one', async () => {
+    expect((await call(team, 'GET')).status).toBe(401)
+    expect((await act('repo', { url: REPO })).status).toBe(401)
   })
-  it('Approve in the demo never calls GitHub (no token): ledger-only', async () => {
+  it('Approve with no repo linked and no GITHUB_TOKEN says so, honestly, and never calls GitHub', async () => {
     const f = vi.fn(async () => new Response('{}', { status: 200 })); vi.stubGlobal('fetch', f)
     const r = await call(approve, 'POST', { taskId: 't-rounding', headSha: 'c3e7b10' }, bearer(issueToken('asha')))
-    expect(r.status).toBe(200); expect(r.json.message).toContain('ledger only')
+    expect(r.status).toBe(200); expect(r.json.message).toContain('Recorded in ledger only, GitHub not linked'); expect(r.json.ledgerOnly).toBe(true)
     expect(f).not.toHaveBeenCalled()
   })
 })
@@ -151,13 +144,13 @@ describe('the repo link alone never enables a merge', () => {
     expect((await getStore().task(task.id))!.external).toBe(true) // the kind of task that WOULD merge for real if GitHub were on
     const f = vi.fn(async () => new Response('{}', { status: 200 })); vi.stubGlobal('fetch', f)
     const r = await call(approve, 'POST', { taskId: task.id, headSha: SHA }, bearer(maya.token))
-    expect(r.status).toBe(200); expect(r.json.message).toContain('ledger only'); expect(r.json.message).not.toContain('PR #')
+    expect(r.status).toBe(200); expect(r.json.message).toContain('Recorded in ledger only, GitHub not linked'); expect(r.json.message).not.toContain('PR #')
     expect(f).not.toHaveBeenCalled()
     expect((await call(team, 'GET', undefined, bearer(maya.token))).json.repoUrl).toBe(REPO)
   })
-  it('even with GITHUB_TOKEN set, a merge goes to GITHUB_REPO from the server\'s environment, never to the team\'s linked repo', async () => {
+  const shipOne = async (linked: string | null) => {
     const maya = (await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).json
-    await act('repo', { url: 'https://github.com/linked-owner/linked-repo' }, maya.token)
+    if (linked) await act('repo', { url: linked }, maya.token)
     process.env.GITHUB_TOKEN = 'ghp_TESTTOKEN'; process.env.GITHUB_REPO = 'acme/app'
     const task = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, bearer(maya.token))).json.task
     await call(handover, 'POST', { taskIds: [task.id], capCents: 500, worker: 'agent' }, bearer(maya.token))
@@ -165,16 +158,28 @@ describe('the repo link alone never enables a merge', () => {
     await call(report, 'POST', { taskId: task.id, branch: task.branch, headSha: SHA, changedFiles: ['src/invoices/pdf.ts'], changedLines: 12, testResult: 'passed' }, bearer(at))
     await call(tick, 'POST', {}, bearer(maya.token))
     const urls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: any = {}) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       urls.push(String(url))
       if (url.includes('/git/ref/')) return new Response(JSON.stringify({ object: { sha: SHA } }), { status: 200 })
       if (url.includes('/pulls?')) return new Response('[]', { status: 200 })
       if (url.endsWith('/pulls')) return new Response(JSON.stringify({ number: 7 }), { status: 201 })
       return new Response(JSON.stringify({ merged: true, sha: 'c'.repeat(40) }), { status: 200 })
     }))
-    expect((await call(approve, 'POST', { taskId: task.id, headSha: SHA }, bearer(maya.token))).status).toBe(200)
-    expect(urls.length).toBeGreaterThan(0)
-    expect(urls.every(u => u.startsWith('https://api.github.com/repos/acme/app/'))).toBe(true)
-    expect(urls.some(u => u.includes('linked-repo') || u.includes('linked-owner'))).toBe(false)
+    const r = await call(approve, 'POST', { taskId: task.id, headSha: SHA }, bearer(maya.token))
+    return { r, urls }
+  }
+  it('a team whose linked repo is the server\'s GITHUB_REPO merges for real, and only there', async () => {
+    const { r, urls } = await shipOne('https://github.com/acme/app')
+    expect(r.status).toBe(200); expect(r.json.ledgerOnly).toBe(false); expect(r.json.message).toContain('Merged as PR #7')
+    expect(urls.length).toBeGreaterThan(0); expect(urls.every(u => u.startsWith('https://api.github.com/repos/acme/app/'))).toBe(true)
+  })
+  it('a team that linked some OTHER repo never gets the server\'s token used on it: ledger-only, no GitHub call', async () => {
+    const { r, urls } = await shipOne('https://github.com/linked-owner/linked-repo')
+    expect(r.status).toBe(200); expect(r.json.ledgerOnly).toBe(true); expect(r.json.message).toContain('Recorded in ledger only')
+    expect(urls).toEqual([])
+  })
+  it('a team with no linked repo is ledger-only even when the server has a token', async () => {
+    const { r, urls } = await shipOne(null)
+    expect(r.json.message).toContain('Recorded in ledger only, GitHub not linked'); expect(urls).toEqual([])
   })
 })

@@ -36,22 +36,32 @@ export function nextRowIn(lastSeq: number, prevHash: string | null, e: Omit<Core
   return { ...core, prev_hash: prev, hash: hashRow(core, prev) }
 }
 
+/** What is left of a ledger row an admin erased (migration 008): its place in the chain and nothing else. No names, no text. */
+export interface ErasedLink { seq: number; prev_hash: string; hash: string; project_id: string }
+
 /**
  * Verifies a ledger kept as one chain per team. Rows ascending by seq.
  * Rows written before per-team chains were one chain for everyone: while each row still links to the row just before it
  * (any team), it is checked that way. From the first row that links to its own team's previous row instead, every row is
  * checked against its team's chain. Every row's own hash is always checked. A broken row does not hide later ones: the
  * damage is reported per team, so one team's problem never marks another team's rows.
+ * `erased` are links left behind by rows that were deleted on purpose (a whole team's rows). They sit in the sequence where the
+ * rows were, so the links of the rows around them still check out; their own contents are gone, so only their links are checked.
  */
-export function verifyLedger<R extends LedgerRow & { project_id?: string | null }>(rows: R[], defaultTeam = 'demo'): { ok: boolean; brokenAt: number | null; brokenTeams: string[]; firstBrokenByTeam: Record<string, number> } {
+export function verifyLedger<R extends LedgerRow & { project_id?: string | null }>(rows: R[], defaultTeam = '', erased: ErasedLink[] = []): { ok: boolean; brokenAt: number | null; brokenTeams: string[]; firstBrokenByTeam: Record<string, number> } {
   let prevAny = GENESIS, legacy = true, brokenAt: number | null = null
   const lastBy = new Map<string, string>(), first: Record<string, number> = {}
-  for (const r of rows) {
+  const gone = new Set(erased.map(e => e.seq))
+  const all: Array<{ r: LedgerRow & { project_id?: string | null }; erased: boolean }> = [
+    ...rows.filter(r => !gone.has(r.seq)).map(r => ({ r, erased: false })),
+    ...erased.map(e => ({ r: { ...e, ts: '', who: '', what: '', allowed_by: '', model: '', kind: 'manual' as const }, erased: true })),
+  ].sort((a, b) => a.r.seq - b.r.seq)
+  for (const { r, erased: wasErased } of all) {
     const team = r.project_id ?? defaultTeam
-    let good = r.hash === hashRow(r, r.prev_hash)
+    let good = wasErased || r.hash === hashRow(r, r.prev_hash)
     if (good && legacy && r.prev_hash !== prevAny) legacy = false
     if (good && !legacy && r.prev_hash !== (lastBy.get(team) ?? GENESIS)) good = false
-    if (!good) { first[team] ??= r.seq; if (brokenAt === null) brokenAt = r.seq }
+    if (!good && !wasErased) { first[team] ??= r.seq; if (brokenAt === null) brokenAt = r.seq }
     prevAny = r.hash; lastBy.set(team, r.hash)
   }
   return { ok: brokenAt === null, brokenAt, brokenTeams: Object.keys(first), firstBrokenByTeam: first }

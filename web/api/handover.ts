@@ -1,6 +1,6 @@
 import { HttpError, bodyOf, q1, route, str } from './_lib/http.js'
 import { requireOwner } from './_lib/auth.js'
-import { appendLedger, ensureSeed } from './_lib/ledger.js'
+import { appendLedger } from './_lib/ledger.js'
 import { CENTS_PER_CREDIT, checkBranches, checkBudget, checkClaims, type Refusal } from './_lib/rules.js'
 import { getStore } from './_lib/store.js'
 import { normalizeClaim } from './_lib/core/index.js'
@@ -14,8 +14,8 @@ export default route(['GET', 'POST', 'PUT'], async req => {
   const me = requireOwner(req) // every call is a signed-in member; the project and the owner both come from the token
   const o = me.owner
   if (req.method === 'GET') {
-    const [tasks, cap] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o)])
-    return { body: { tasks: tasks.filter(t => t.owner === o && t.status === 'proposed').map(taskView), cap: cap && { capCents: cap.cap_cents, spentCents: cap.spent_cents }, centsPerCredit: CENTS_PER_CREDIT } }
+    const [tasks, cap, member] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o), store.member(me.projectId, me.name)])
+    return { body: { defaultWorker: member?.agent_tool === 'own' ? 'agent' : 'gemini', tasks: tasks.filter(t => t.owner === o && t.status === 'proposed').map(taskView), cap: cap && { capCents: cap.cap_cents, spentCents: cap.spent_cents }, centsPerCredit: CENTS_PER_CREDIT } }
   }
   const b = bodyOf(req)
   if (b.owner !== undefined && String(b.owner).toLowerCase() !== o) throw new HttpError(403, 'not_owner', `You are signed in as ${me.name}, so you cannot hand over ${String(b.owner)}'s work.`)
@@ -25,15 +25,15 @@ export default route(['GET', 'POST', 'PUT'], async req => {
     const claims = (Array.isArray(b.claims) ? b.claims : typeof b.claims === 'string' ? b.claims.split(/[\s,]+/) : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 10)
     const norm = claims.map(c => normalizeClaim(c))
     const est = Number.isInteger(b.estCents) ? (b.estCents as number) : NaN
+    const doneWhen = str(b.doneWhen, 500)
     if (!title || !claims.length || norm.some(c => !c) || !(est >= 10 && est <= 5000)) throw new HttpError(400, 'bad_task', 'Give a title, one or more file paths (like src/invoices), and a cost estimate between 10 and 5000 cents.')
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'task'
-    const t: Task = { task_id: `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, project_id: me.projectId, owner: o, agent: 'own', task_kind: 'feature', title, branch: `feat/${slug}`, claims: norm as string[], est_cents: est, status: 'proposed',
+    const t: Task = { ...(doneWhen ? { done_when: doneWhen } : {}), task_id: `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, project_id: me.projectId, owner: o, agent: 'own', task_kind: 'feature', title, branch: `feat/${slug}`, claims: norm as string[], est_cents: est, status: 'proposed',
       proposed_at: new Date().toISOString(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] }
     await store.insertTask(t)
     await appendLedger(store, { who: me.name, what: `Proposed the task "${title}"`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { status: 201, body: { task: taskView(t) } }
   }
-  await ensureSeed(store)
   const ids = Array.isArray(b.taskIds) ? b.taskIds.filter((x): x is string => typeof x === 'string') : []
   if (!ids.length || ids.length > 10) throw new HttpError(400, 'no_tasks', 'Pick between 1 and 10 tasks to hand over.')
   const away = str(b.away, 60) ?? 'Custom'
@@ -48,7 +48,7 @@ export default route(['GET', 'POST', 'PUT'], async req => {
 
   // Trust rules, in the order a person would hit them. A refusal is itself written to the ledger.
   const refusal: Refusal | null =
-    checkClaims(sel, all, o, me.projectId) ?? checkBranches(sel, allowed) ?? checkBudget(cap, b.capCents, sel.reduce((s, t) => s + t.est_cents, 0))
+    checkClaims(sel, all, o) ?? checkBranches(sel, allowed) ?? checkBudget(cap, b.capCents, sel.reduce((s, t) => s + t.est_cents, 0))
   if (refusal) {
     try { await appendLedger(store, { who: 'Hardy', what: `Refused a handover: ${refusal.code.replace(/_/g, ' ')}${refusal.code === 'claims_overlap' ? `. ${refusal.message}` : ''}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ }
     throw new HttpError(422, refusal.code, refusal.message, refusal.conflicts ? { conflicts: refusal.conflicts } : undefined)

@@ -8,7 +8,7 @@ import report from '../api/_lib/agent/report'
 import heartbeat from '../api/_lib/agent/heartbeat'
 import agentToken from '../api/_lib/agent/token'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
-import { issueToken, issueAgentToken } from '../api/_lib/auth'
+import { issueToken, issueAgentToken, reseed, TEAM } from './fixtures'
 import { runTick } from '../api/_lib/tickrun'
 import { verifyChain } from '../api/_lib/ledger'
 
@@ -22,7 +22,7 @@ const session = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
 const agent = (o: string) => ({ authorization: 'Bearer ' + issueAgentToken(o).token })
 const SHA_A = 'a'.repeat(40), SHA_B = 'b'.repeat(40)
 
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
+beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GITHUB_TOKEN', 'GITHUB_REPO', 'DEFAULT_WORKER']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed() })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); delete process.env.GEMINI_KEY_1 })
 
 const handOver = (o: string, taskIds: string[], extra: Record<string, unknown> = {}) => call(handover, 'POST', { taskIds, capCents: 600, worker: 'agent', ...extra }, session(o))
@@ -31,8 +31,7 @@ describe('agent API', () => {
   it('two owners on two machines each report a real branch; Approve merges once; chain verifies', async () => {
     // Tom and Rui have no proposed tasks in the seed: give each one.
     const store = getStore()
-    await call(handbacksSeed, 'GET') // no-op: ensures seed
-    const mk = (id: string, owner: string, claims: string[]) => (store as any).t.push({ task_id: id, owner, agent: 'own', task_kind: 'feature', title: id, branch: `feat/${id}`, claims, est_cents: 100, status: 'proposed', proposed_at: new Date().toISOString(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] })
+    const mk = (id: string, owner: string, claims: string[]) => (store as any).t.push({ project_id: TEAM, task_id: id, owner, agent: 'own', task_kind: 'feature', title: id, branch: `feat/${id}`, claims, est_cents: 100, status: 'proposed', proposed_at: new Date().toISOString(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] })
     mk('t-own-asha', 'asha', ['src/invoices']); mk('t-own-tom', 'tom', ['src/charge/limits'])
     expect((await handOver('asha', ['t-own-asha'])).status).toBe(201)
     expect((await handOver('tom', ['t-own-tom'])).status).toBe(201)
@@ -75,7 +74,7 @@ describe('agent API', () => {
     await handOver('asha', ['t-invoice-pdf'])
     const r = await call(report, 'POST', { taskId: 't-invoice-pdf', branch: 'feat/invoice-pdf', headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'not-tested' }, agent('asha'))
     expect(r.json.verdict).toBe('blocked'); expect(r.json.task.checks).toBe('not-tested')
-    resetStoreForTests()
+    await reseed()
     await handOver('asha', ['t-invoice-pdf'])
     expect((await call(report, 'POST', { taskId: 't-invoice-pdf', branch: 'feat/invoice-pdf', headSha: SHA_A, changedFiles: [], testResult: 'passed' }, agent('asha'))).json.verdict).toBe('failed')
   })
@@ -128,12 +127,13 @@ describe('agent API', () => {
 })
 
 describe('real Approve (GitHub)', () => {
-  // Real merges are for real teams only (the demo team is blocked, see the demo tests below), so these use a real team.
+  // Real merges are for real teams only (a team that linked the server's repo), so these use a real team.
   let who: Record<string, string>, taskId: string, branch: string
   const setup = async () => {
     process.env.GITHUB_TOKEN = 'ghp_TESTTOKEN'; process.env.GITHUB_REPO = 'acme/app'
     const made = (await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })).json
     who = { authorization: 'Bearer ' + made.token }
+    expect((await call(team, 'POST', { url: 'https://github.com/acme/app' }, who, { action: 'repo' })).status).toBe(200) // the merge goes only to a repo the team linked
     const t = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, who)).json.task
     taskId = t.id; branch = t.branch
     await call(handover, 'POST', { taskIds: [taskId], capCents: 500, worker: 'agent' }, who)
@@ -177,7 +177,6 @@ describe('real Approve (GitHub)', () => {
     await call(report, 'POST', { taskId: 't-invoice-pdf', branch: 'feat/invoice-pdf', headSha: SHA_A, changedFiles: ['src/invoices/pdf.js'], changedLines: 5, testResult: 'passed' }, agent('asha'))
     const f = vi.fn(); vi.stubGlobal('fetch', f)
     const r = await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: SHA_A }, session('asha'))
-    expect(r.status).toBe(200); expect(r.json.message).toContain('ledger only'); expect(f).not.toHaveBeenCalled()
+    expect(r.status).toBe(200); expect(r.json.message).toContain('Recorded in ledger only, GitHub not linked'); expect(f).not.toHaveBeenCalled()
   })
 })
-import handbacksSeed from '../api/handbacks'

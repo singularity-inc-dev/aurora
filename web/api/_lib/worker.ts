@@ -5,7 +5,7 @@ import { normalizeClaim, runGate, runReportGate, sha256, type CommitFile } from 
 import type { Store } from './store.js'
 import { projectOf, type Run, type Task } from './types.js'
 
-/** Demo price of one worker step, in cents. Set WORKER_STEP_CENTS in Vercel to make the cap easy to hit in a demo. */
+/** Price of one worker step, in cents. Set WORKER_STEP_CENTS in Vercel to change it. */
 export const workerStepCents = () => { const n = parseInt(process.env.WORKER_STEP_CENTS ?? '25', 10); return Number.isFinite(n) && n >= 0 ? n : 25 }
 
 const SYSTEM = `You are a coding agent working one ticket for a developer. Reply with JSON only, in this shape:

@@ -1,18 +1,18 @@
 import { HttpError, bodyOf, q1, route } from './_lib/http.js'
-import { LOCK_AFTER, LOCK_MS, PIN_MIN, checkPin, demoPrincipal, fakeCheck, hashPin, issueToken, pinValid, principalOf, requireOwner, viewer } from './_lib/auth.js'
+import { LOCK_AFTER, LOCK_MS, PIN_MIN, checkPin, fakeCheck, hashPin, issueToken, pinValid, principalOf, requireOwner } from './_lib/auth.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
-import { DEMO, type Member } from './_lib/types.js'
-import { DEMO_MEMBERS } from './_lib/seed.js'
-import { DEMO_REPO, parseRepoUrl } from './_lib/repo.js'
+import type { AgentTool, Member, OnboardingState } from './_lib/types.js'
+import { parseRepoUrl } from './_lib/repo.js'
+import { onboardingSteps } from './_lib/onboarding.js'
 import { limit } from './_lib/ratelimit.js'
 
 /** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
-const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, demo: 40, waitlist: 5 }
+const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, onboarding: 30, waitlist: 5 }
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
- *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/auth/demo  /api/waitlist   to this file with ?action=...
+ *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/team/onboarding  /api/waitlist   to this file with ?action=...
  * GET /api/team: names and roles only. Nothing here ever returns a PIN, a hash or a salt.
  */
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
@@ -20,33 +20,40 @@ const PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,39}$/
 const DEFAULT_CAP = () => { const n = parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10); return Number.isFinite(n) && n >= 0 ? n : 1000 }
 const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
-const view = (m: Pick<Member, 'name' | 'role'>) => ({ name: m.name, role: m.role }) // the only shape members leave in
+const view = (m: Pick<Member, 'name' | 'role' | 'agent_tool'>) => ({ name: m.name, role: m.role, agentTool: m.agent_tool ?? null }) // the only shape members leave in
 const BAD_SIGNIN = new HttpError(401, 'bad_signin', 'The team, name or PIN is not right.')
 
 const session = (m: { id: string; project_id: string; name: string; role: 'admin' | 'member' }, projectName: string) => {
   const p = principalOf(m)
-  return { token: issueToken(p), me: { name: m.name, role: m.role, owner: p.owner, projectId: p.projectId, project: projectName, demo: p.demo } }
+  return { token: issueToken(p), me: { name: m.name, role: m.role, owner: p.owner, projectId: p.projectId, project: projectName } }
 }
 
-async function addMember(projectId: string, name: string, pin: string, role: 'admin' | 'member'): Promise<Member> {
+const TOOLS: AgentTool[] = ['hardy', 'own']
+async function addMember(projectId: string, name: string, pin: string, role: 'admin' | 'member', agentTool: AgentTool | null = null): Promise<Member> {
   if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
   if (!pinValid(pin)) throw new HttpError(400, 'bad_pin', `The PIN must be at least ${PIN_MIN} characters.`)
   const store = getStore()
-  const m: Member = { id: crypto.randomUUID(), project_id: projectId, name, role, ...(await hashPin(pin)), failed_attempts: 0, locked_until: null, created_at: new Date().toISOString() }
+  const m: Member = { id: crypto.randomUUID(), project_id: projectId, name, role, ...(agentTool ? { agent_tool: agentTool } : {}), ...(await hashPin(pin)), failed_attempts: 0, locked_until: null, created_at: new Date().toISOString() }
   if (!(await store.insertMember(m))) throw new HttpError(409, 'name_taken', 'That name is already used in this team.')
   await store.insertCap({ project_id: projectId, owner: name.toLowerCase(), cap_cents: DEFAULT_CAP(), spent_cents: 0 })
   return m
+}
+
+/** Where the team is in setup, worked out from what really exists (members, repo link, tasks, runs, decisions) plus which optional steps were skipped. */
+async function onboardingState(projectId: string, proj: Awaited<ReturnType<ReturnType<typeof getStore>['project']>>, memberCount: number) {
+  const tasks = await getStore().tasks(projectId)
+  return onboardingSteps({ repoLinked: !!proj?.repo_url, skipped: proj?.onboarding?.skipped ?? [], memberCount, tasks })
 }
 
 export default route(['GET', 'POST'], async req => {
   const action = q1(req.query.action)
   const store = getStore()
   if (req.method === 'GET') {
-    const me = viewer(req)
-    // repoUrl is display-only. The demo's is a fixed example (repoDemo: true), never stored and never settable.
-    if (!me || me.demo) return { body: { project: 'Demo', demo: true, members: DEMO_MEMBERS.map(view), me: me && { name: me.name, role: me.role }, repoUrl: DEMO_REPO.url, repoDemo: true, repoProject: DEMO_REPO.project } }
+    const me = requireOwner(req)
     const proj = await store.project(me.projectId)
-    return { body: { demo: false, members: (await store.members(me.projectId)).map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, repoDemo: false } }
+    const members = await store.members(me.projectId)
+    if (action === 'onboarding') return { body: await onboardingState(me.projectId, proj, members.length) }
+    return { body: { project: proj?.name ?? null, members: members.map(view), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null } }
   }
   if (action && LIMITS[action]) limit(req, 'auth:' + action, LIMITS[action])
   const b = bodyOf(req)
@@ -64,16 +71,9 @@ export default route(['GET', 'POST'], async req => {
     return { body: { ok: true, status: await store.addWaitlist({ email, team_size: teamSize, answer: answer || null }) } }
   }
 
-  if (action === 'demo') {
-    const name = text(b.name, 24).toLowerCase()
-    if (!DEMO_MEMBERS.some(m => m.name === name)) throw new HttpError(400, 'bad_name', 'Pick Asha, Tom or Rui.')
-    const p = demoPrincipal(name)
-    return { body: { token: issueToken(p), me: { name: p.name, role: p.role, owner: p.owner, projectId: DEMO, project: 'Demo', demo: true } } }
-  }
-
   if (action === 'create') {
     const project = text(b.project, 40), name = text(b.name, 24)
-    if (!PROJECT.test(project) || project.toLowerCase() === DEMO) throw new HttpError(400, 'bad_project', 'A team name is 2 to 40 letters, numbers, spaces, - or _. "demo" is reserved.')
+    if (!PROJECT.test(project)) throw new HttpError(400, 'bad_project', 'A team name is 2 to 40 letters, numbers, spaces, - or _.')
     if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
     if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', `The PIN must be at least ${PIN_MIN} characters.`)
     const proj = await store.createProject(project)
@@ -85,23 +85,35 @@ export default route(['GET', 'POST'], async req => {
 
   if (action === 'member') {
     const me = requireOwner(req)
-    if (me.demo) throw new HttpError(403, 'demo', 'The demo team is fixed. Create your own team to add people.')
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can add people.')
     const role = b.role === 'admin' ? 'admin' : 'member'
-    const m = await addMember(me.projectId, text(b.name, 24), b.pin as string, role)
-    await appendLedger(store, { who: me.name, what: `Added ${m.name} to the team as ${role}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
+    const tool = TOOLS.find(t => t === b.agentTool) ?? null
+    const m = await addMember(me.projectId, text(b.name, 24), b.pin as string, role, tool)
+    await appendLedger(store, { who: me.name, what: `Added ${m.name} to the team as ${role}${tool ? ` (agent: ${tool === 'own' ? 'their own' : "Hardy's built-in"})` : ''}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { status: 201, body: { member: view(m) } }
   }
 
   if (action === 'repo') {
     const me = requireOwner(req)
-    if (me.demo) throw new HttpError(403, 'demo', 'The demo team\'s example repo is fixed. Create your own team to link a repo.')
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can link the project repo.')
     const url = parseRepoUrl(b.url)
     if (!url) throw new HttpError(400, 'bad_repo_url', 'Use exactly https://github.com/<owner>/<repo> (letters, numbers, - _ .), with nothing before or after it.')
     if (!(await store.setRepoUrl(me.projectId, url))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
     await appendLedger(store, { who: me.name, what: `repo linked: ${url.slice('https://'.length)}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { body: { repoUrl: url } }
+  }
+
+  if (action === 'onboarding') {
+    // Optional steps (repo link, teammates) can be skipped. Nothing else is recorded here: the other steps finish only when the real action happened.
+    const me = requireOwner(req)
+    if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can change the setup.')
+    const step = text(b.skip, 20)
+    if (step !== 'repo' && step !== 'people') throw new HttpError(400, 'bad_step', 'Only the repo and teammates steps can be skipped.')
+    const proj = await store.project(me.projectId)
+    if (!proj) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    const state: OnboardingState = { skipped: [...new Set([...(proj.onboarding?.skipped ?? []), step])] }
+    if (!(await store.setOnboarding(me.projectId, state))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    return { body: await onboardingState(me.projectId, { ...proj, onboarding: state }, (await store.members(me.projectId)).length) }
   }
 
   if (action === 'signin') {

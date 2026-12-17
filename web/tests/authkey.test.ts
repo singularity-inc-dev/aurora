@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { authConfigured, issueToken, verifyToken } from '../api/_lib/auth'
+import { authConfigured, verifyToken } from '../api/_lib/auth'
+import { issueToken } from './fixtures'
 import health from '../api/health'
 import { resetStoreForTests } from '../api/_lib/store'
 

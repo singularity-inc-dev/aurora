@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useSession } from '../auth'
-import { Bar, Example, Title } from '../components/ui'
+import { Bar, Title } from '../components/ui'
 
 type Status = { configured: boolean; credits: number; seats: number; seatStatus: string | null; pack: { credits: number; cents: number }; seatCents: number; lastEvent: { type: string; at: string; summary: string } | null }
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`
@@ -71,7 +71,7 @@ export default function Credits() {
           {s && !s.configured && <p className="cap" style={{ marginTop: 12 }}>Stripe is not connected on the server yet (STRIPE_SECRET_KEY missing).</p>}
           {msg && <p role="alert" style={{ marginTop: 12, color: 'var(--warn)' }}>{msg}</p>}
           <p className="cap" style={{ marginTop: 14 }}>Test card <span className="mono">4242 4242 4242 4242</span>, any future date, any CVC, any postcode.</p></div>
-        <Example>Test mode only: no real money moves. Prices are not decided. Seats are a Stripe subscription and credits a one-time Stripe pack.</Example>
+        <span className="cap">Test mode only: no real money moves. Prices are not decided. Seats are a Stripe subscription and credits a one-time Stripe pack.</span>
       </aside>
     </div>
   </>)

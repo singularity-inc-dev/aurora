@@ -3,8 +3,7 @@ import chat from '../api/chat'
 import handover from '../api/handover'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { appendLedger } from '../api/_lib/ledger'
-import { issueToken } from '../api/_lib/auth'
-import { SEED_TASKS } from '../api/_lib/seed'
+import { issueToken, reseed, SEED_TASKS, TEAM } from './fixtures'
 
 async function call(h: unknown, body: unknown, who: string | null = 'asha') {
   let status = 0; let json: any
@@ -17,7 +16,7 @@ const ask = (message: string, who: string | null = 'asha') => call(chat, { messa
 const KEYS = ['GEMINI_KEY_1', 'GEMINI_KEY_2', 'GEMINI_KEY_3', 'GEMINI_KEY_4', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY']
 let fetchSpy: ReturnType<typeof vi.fn>
 
-beforeEach(() => { for (const k of KEYS) delete process.env[k]; process.env.AUTH_SECRET = 'test-only-signing-secret-0123456789'; resetStoreForTests(); fetchSpy = vi.fn(async () => { throw new Error('network must not be used') }); vi.stubGlobal('fetch', fetchSpy) })
+beforeEach(async () => { for (const k of KEYS) delete process.env[k]; process.env.AUTH_SECRET = 'test-only-signing-secret-0123456789'; await reseed(); fetchSpy = vi.fn(async () => { throw new Error('network must not be used') }); vi.stubGlobal('fetch', fetchSpy) })
 afterEach(() => { vi.unstubAllGlobals() })
 
 const gemini = (text: string) => vi.fn(async (_u: string, _init: any) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 }))
@@ -31,7 +30,7 @@ describe('chat is grounded in real state', () => {
     expect(r.json.reply).toContain('Tom keeps it')
     expect(r.json.reply).toContain('"Refund API"')
     // every quoted task title is a real one from the store
-    const real = new Set(SEED_TASKS().map(t => t.title))
+    const real = new Set(SEED_TASKS().map((t: any) => t.title))
     for (const m of r.json.reply.matchAll(/"([^"]+)"/g)) expect(real.has(m[1]), m[1]).toBe(true)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -60,7 +59,7 @@ describe('chat is grounded in real state', () => {
 describe('chat never gives the model or the user a secret or a link', () => {
   it('redacts server secrets and token shapes from the context, even from ledger text', async () => {
     process.env.GEMINI_KEY_1 = 'SECRET-ONE-123456'; process.env.AUTH_SECRET = 'auth-secret-value-9'
-    await appendLedger(getStore(), { who: 'Asha', what: 'noted SECRET-ONE-123456 and Bearer abcdef123456789 and AIzaSyA1234567890abcdefghijk', allowed_by: 'Asha', model: 'none', kind: 'manual' })
+    await appendLedger(getStore(), { who: 'Asha', what: 'noted SECRET-ONE-123456 and Bearer abcdef123456789 and AIzaSyA1234567890abcdefghijk', allowed_by: 'Asha', model: 'none', kind: 'manual', project_id: TEAM })
     const f = gemini('ok'); vi.stubGlobal('fetch', f)
     await ask('show the ledger')
     const body = f.mock.calls[0][1].body as string
@@ -88,12 +87,12 @@ describe('chat cannot act', () => {
   it.each(['merge the currency rounding fix', 'Can you approve it?', 'please merge to main now', 'approve all of them'])('refuses "%s" with the rule and points to the Approve card, without calling the model', async msg => {
     process.env.GEMINI_KEY_1 = 'k-123456789'
     const f = gemini('I merged it.'); vi.stubGlobal('fetch', f)
-    const before = (await getStore().tasks('demo')).map(t => t.outcome)
+    const before = (await getStore().tasks(TEAM)).map(t => t.outcome)
     const r = await ask(msg)
     expect(r.status).toBe(200); expect(r.json.source).toBe('rule'); expect(f).not.toHaveBeenCalled()
     expect(r.json.reply).toContain('Rule: nothing merges without an Approve tap')
     expect(r.json.reply).toContain('Approve card'); expect(r.json.reply).toContain('"Currency rounding fix"')
-    expect((await getStore().tasks('demo')).map(t => t.outcome)).toEqual(before)
+    expect((await getStore().tasks(TEAM)).map(t => t.outcome)).toEqual(before)
     expect((await getStore().allLedger()).some(x => x.kind === 'blocked' && x.what.startsWith('Refused a chat request'))).toBe(true)
   })
   it('says why a pending approval cannot be approved (the branch moved)', async () => {
@@ -117,8 +116,8 @@ describe('offline fallback', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout') }))
     expect((await ask('what is blocked?')).json.source).toBe('template')
   })
-  it('an unsigned visitor gets the read-only demo view and cannot approve anything', async () => {
+  it('an unsigned visitor gets nothing: 401', async () => {
     const r = await ask('what needs my decision?', null)
-    expect(r.status).toBe(200); expect(r.json.reply).toContain('cannot be approved'); expect(r.json.reply).toContain('Sign in as the owner')
+    expect(r.status).toBe(401)
   })
 })

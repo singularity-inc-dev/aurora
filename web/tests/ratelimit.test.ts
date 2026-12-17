@@ -1,8 +1,9 @@
+import { reseed } from './fixtures'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import team from '../api/team'
 import chat from '../api/chat'
 import agent from '../api/agent/[action]'
-import { issueAgentToken } from '../api/_lib/auth'
+import { issueAgentToken, issueToken } from './fixtures'
 import { hit, resetRateLimits } from '../api/_lib/ratelimit'
 import { resetStoreForTests } from '../api/_lib/store'
 
@@ -13,7 +14,7 @@ async function call(h: unknown, method: string, query: Record<string, string>, b
   return { status, json, set }
 }
 const ip = (a: string) => ({ 'x-forwarded-for': a })
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GEMINI_KEY_1', 'GEMINI_KEY_2', 'GEMINI_KEY_3', 'GEMINI_KEY_4']) delete process.env[k]; resetStoreForTests(); resetRateLimits(); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network') })) })
+beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GEMINI_KEY_1', 'GEMINI_KEY_2', 'GEMINI_KEY_3', 'GEMINI_KEY_4']) delete process.env[k]; await reseed(); resetRateLimits(); vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network') })) })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('rate limiting', () => {
@@ -30,11 +31,11 @@ describe('rate limiting', () => {
     expect(r.status).toBe(429); expect(r.json.code).toBe('slow_down'); expect(r.json.retryAfterSeconds).toBeGreaterThan(0)
     expect((await go('2.2.2.2')).status).toBe(401)
   })
-  it('create team and demo entry are limited too', async () => {
+  it('create team is limited too', async () => {
     for (let i = 0; i < 5; i++) expect((await call(team, 'POST', { action: 'create' }, { project: 'x', name: 'y', pin: '1' }, ip('3.3.3.3'))).status).toBe(400)
     expect((await call(team, 'POST', { action: 'create' }, { project: 'x', name: 'y', pin: '1' }, ip('3.3.3.3'))).status).toBe(429)
-    for (let i = 0; i < 40; i++) expect((await call(team, 'POST', { action: 'demo' }, { name: 'tom' }, ip('4.4.4.4'))).status).toBe(200)
-    expect((await call(team, 'POST', { action: 'demo' }, { name: 'tom' }, ip('4.4.4.4'))).status).toBe(429)
+    // the old sample-team entry no longer exists
+    expect((await call(team, 'POST', { action: 'demo' }, { name: 'tom' }, ip('4.4.4.4'))).status).toBe(404)
   })
   it('agent bridge: 121st call in a minute is refused with Retry-After', async () => {
     const h = { ...ip('5.5.5.5'), authorization: 'Bearer ' + issueAgentToken('Tom').token }
@@ -43,7 +44,8 @@ describe('rate limiting', () => {
     expect(r.status).toBe(429); expect(Number(r.set['Retry-After'])).toBeGreaterThan(0)
   })
   it('Hardy chat: the 21st message in a minute is refused', async () => {
-    for (let i = 0; i < 20; i++) expect((await call(chat, 'POST', {}, { message: 'hi' }, ip('6.6.6.6'))).status).toBe(200)
-    expect((await call(chat, 'POST', {}, { message: 'hi' }, ip('6.6.6.6'))).status).toBe(429)
+    const h = { ...ip('6.6.6.6'), authorization: 'Bearer ' + issueToken('Tom') }
+    for (let i = 0; i < 20; i++) expect((await call(chat, 'POST', {}, { message: 'hi' }, h)).status).toBe(200)
+    expect((await call(chat, 'POST', {}, { message: 'hi' }, h)).status).toBe(429)
   })
 })

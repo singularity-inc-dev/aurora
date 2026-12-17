@@ -1,8 +1,10 @@
 import { HttpError } from './http.js'
-import { DEMO } from './types.js'
 
 /** Real Approve needs both variables. Without them Approve is ledger-only, as before. */
 export const githubOn = () => !!(process.env.GITHUB_TOKEN?.trim() && /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPO?.trim() ?? ''))
+
+/** "owner/repo" from a stored https://github.com/owner/repo link, or null. */
+export const repoSlug = (url: string | null | undefined) => { const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)$/.exec(url ?? ''); return m ? `${m[1]}/${m[2]}` : null }
 
 async function gh<T>(path: string, init: RequestInit = {}): Promise<{ status: number; body: T }> {
   const repo = process.env.GITHUB_REPO!.trim()
@@ -22,8 +24,6 @@ const fail = (step: string, status: number): never => { throw new HttpError(502,
  * GitHub itself refuses the merge if the PR head differs from `headSha`, so a push after the check still cannot slip in.
  */
 export async function mergeBranch(projectId: string, branch: string, headSha: string, title: string): Promise<{ pr: number; mergeSha: string }> {
-  // Last line of defence: the demo team can never reach GitHub, whatever calls this and whatever is configured.
-  if (projectId === DEMO) throw new HttpError(403, 'demo_no_merge', 'The demo team never merges to GitHub.')
   const repo = process.env.GITHUB_REPO!.trim(), base = process.env.GITHUB_BASE?.trim() || 'main'
   const ref = await gh<{ object?: { sha?: string } }>(`/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`)
   if (ref.status !== 200) fail('branch lookup', ref.status)

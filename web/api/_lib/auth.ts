@@ -1,7 +1,6 @@
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { HttpError, type Req } from './http.js'
-import { DEMO } from './types.js'
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 const TTL_MS = 8 * 3_600_000
@@ -9,14 +8,11 @@ const AGENT_TTL_MS = 7 * 24 * 3_600_000
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 
 /** Who is calling. `owner` is the member's name in lower case: unique inside a project, used as the task owner. */
-export interface Principal { memberId: string; projectId: string; name: string; owner: string; role: 'admin' | 'member'; demo: boolean; agent: boolean }
+export interface Principal { memberId: string; projectId: string; name: string; owner: string; role: 'admin' | 'member'; agent: boolean }
 export const principalOf = (m: { id: string; project_id?: string; projectId?: string; name: string; role: 'admin' | 'member' }): Principal => {
   const projectId = m.projectId ?? m.project_id!
-  return { memberId: m.id, projectId, name: m.name, owner: m.name.toLowerCase(), role: m.role, demo: projectId === DEMO, agent: false }
+  return { memberId: m.id, projectId, name: m.name, owner: m.name.toLowerCase(), role: m.role, agent: false }
 }
-/** Sample members of the demo project. They need no PIN and exist only in the demo. */
-export const demoPrincipal = (name: string): Principal => principalOf({ id: 'demo-' + name.toLowerCase(), projectId: DEMO, name: name[0].toUpperCase() + name.slice(1).toLowerCase(), role: name.toLowerCase() === 'asha' ? 'admin' : 'member' })
-
 export const AUTH_SECRET_MIN = 16
 /** True when the server has a usable signing secret. Health reports this; it never reports the value. */
 export const authConfigured = () => (process.env.AUTH_SECRET?.trim().length ?? 0) >= AUTH_SECRET_MIN
@@ -33,12 +29,12 @@ function key(): Buffer {
 const sign = (body: string) => createHmac('sha256', key()).update(body).digest()
 const pack = (p: Principal, exp: number, agent: boolean) => { const body = b64(JSON.stringify({ m: p.memberId, p: p.projectId, n: p.name, r: p.role, exp, ...(agent ? { k: 'agent' } : {}) })); return `${body}.${b64(sign(body))}` }
 
-/** A session token carrying the member id and project id. A plain name means a demo member. */
-export function issueToken(who: Principal | string, now = Date.now()): string { return pack(typeof who === 'string' ? demoPrincipal(who) : who, now + TTL_MS, false) }
+/** A session token carrying the member id and project id. */
+export function issueToken(who: Principal, now = Date.now()): string { return pack(who, now + TTL_MS, false) }
 /** A per-member agent token: works only on /api/agent/*, never on Approve, Reject, Hand over or Tick. */
-export function issueAgentToken(who: Principal | string, now = Date.now()): { token: string; expiresAt: string } {
+export function issueAgentToken(who: Principal, now = Date.now()): { token: string; expiresAt: string } {
   const exp = now + AGENT_TTL_MS
-  return { token: pack(typeof who === 'string' ? demoPrincipal(who) : who, exp, true), expiresAt: new Date(exp).toISOString() }
+  return { token: pack(who, exp, true), expiresAt: new Date(exp).toISOString() }
 }
 export function verifyToken(token: string | undefined, now = Date.now(), allowAgent = false): Principal | null {
   if (!token) return null
@@ -66,12 +62,8 @@ export function requireAgentOwner(req: Req): Principal {
   if (!p) throw new HttpError(401, 'sign_in', 'Send a valid agent token or session in the Authorization header.')
   return p
 }
-/** For read routes: no token = the demo project; a token that fails = 401 (so the screen asks to sign in again). */
-export function viewer(req: Req): Principal | null {
-  if (!bearer(req)) return null
-  return requireOwner(req)
-}
-export const viewerProject = (req: Req) => viewer(req)?.projectId ?? DEMO
+/** For read routes: the signed-in member's project. Nothing is served without signing in (401). */
+export const viewerProject = (req: Req) => requireOwner(req).projectId
 
 // ---- PINs: scrypt with a random salt per member. The plain PIN and the hash never leave this file's callers' stores.
 export const PIN_MIN = 6, PIN_MAX = 64, LOCK_AFTER = 5, LOCK_MS = 10 * 60_000

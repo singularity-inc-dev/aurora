@@ -20,7 +20,7 @@ export default route(['GET'], async req => {
   const minutesLeft = Math.max(0, Math.floor(run.task_minutes - (Date.now() - Date.parse(run.started_at)) / 60_000))
   return { body: { task: {
     taskId: task.task_id, title: task.title, branch: task.branch,
-    scope: task.claims, acceptance: task.acceptance,
+    scope: task.claims, acceptance: task.acceptance, doneWhen: task.done_when ?? null,
     minutes: minutesLeft, cents: run.task_cap_cents - run.task_spent_cents, spentCents: run.task_spent_cents,
     idleMinutes: run.step_timeout_minutes,
     rules: ['Change only files inside scope.', 'Push your branch yourself; Hardy never gets your keys.', 'Send a heartbeat at least every idleMinutes/2 minutes or the task is stopped.', 'Report the branch, the full head sha, the changed files and the test result. You can never merge: only your owner can, with Approve.'],

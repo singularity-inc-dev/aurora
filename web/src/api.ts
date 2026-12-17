@@ -10,11 +10,10 @@ export type ApiResult<T> =
 
 /**
  * down=true means the backend could not be reached or did not answer JSON (network, 404 page, 5xx):
- * screens then show their placeholder data. down=false is a real answer from the server, such as a refused rule,
- * and must be shown to the person, never hidden behind placeholders.
+ * screens then say so plainly and offer a retry. down=false is a real answer from the server, such as a refused rule,
+ * and must be shown to the person.
  */
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }, timeoutMs = 15000): Promise<ApiResult<T>> {
-  if (getSession()?.offline) return { ok: false, down: true, code: 'down', message: 'Offline demo: example data, nothing is saved.' }
   try {
     const r = await fetch(API_BASE + path, {
       method: init?.method ?? 'GET',
@@ -40,4 +39,4 @@ export type LedgerRowDto = { seq: number; ts: string; who: string; what: string;
 export type LedgerDto = { rows: LedgerRowDto[]; total: number; blocked: number; chain: { ok: boolean; brokenAt: number | null }; storage: 'supabase' | 'memory' }
 export type Evidence = { check: string; ok: boolean | null; detail: string }
 export type Untrusted = { kind: 'untrusted'; label: string; source: string; text: string }
-export type TaskDto = { id: string; owner: string; title: string; branch: string; estCents: number; handedOffTo: string | null; status: string; checks: string | null; headSha: string | null; prRef: string | null; branchChanged: boolean; readyState?: 'ready' | 'blocked' | 'failed' | null; evidence?: Evidence[] | null; agentNote?: Untrusted | null }
+export type TaskDto = { id: string; owner: string; title: string; branch: string; estCents: number; handedOffTo: string | null; status: string; checks: string | null; headSha: string | null; prRef: string | null; branchChanged: boolean; doneWhen?: string | null; readyState?: 'ready' | 'blocked' | 'failed' | null; evidence?: Evidence[] | null; agentNote?: Untrusted | null }
