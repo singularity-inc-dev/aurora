@@ -36,8 +36,8 @@ const TRUST = [
     body: "When there are no tests, the handback says “not tested”. It never reports a pass it didn't run.",
   },
   {
-    title: "Self-hosted and open source",
-    body: "Aurora runs on your own small Linux server, and you can read the code.",
+    title: "Runs on your own server",
+    body: "Aurora runs on your own small Linux server, so your code stays where it already lives.",
   },
 ] as const;
 
