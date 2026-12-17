@@ -5,6 +5,15 @@ import { SEED_CAPS, SEED_TASKS } from './seed.js'
 import { TEAM_ID } from './billing/stripe.js'
 
 export class ConflictError extends Error {}
+
+/** Why storage failed, as a fixed code. Never the storage address, a key or a response body. */
+export type StorageReason = 'unreachable' | 'timeout' | 'auth_rejected' | 'schema_missing' | 'bad_request' | 'upstream_error' | 'unknown'
+export const reasonForStatus = (status: number): StorageReason =>
+  status === 401 || status === 403 ? 'auth_rejected' : status === 404 ? 'schema_missing' : status >= 500 ? 'upstream_error' : status >= 400 ? 'bad_request' : 'unknown'
+export const storageReason = (e: unknown): StorageReason => {
+  const r = e instanceof HttpError ? e.extra?.reason : undefined
+  return typeof r === 'string' && ['unreachable', 'timeout', 'auth_rejected', 'schema_missing', 'bad_request', 'upstream_error'].includes(r) ? (r as StorageReason) : 'unknown'
+}
 /** guard: column -> required current value (null means "is null"). Used for compare-and-set updates. */
 export type Guard = Record<string, string | number | null>
 export type RunGuard = { state: Run['state'] } & Partial<Record<keyof Run, string | number | boolean | null>>
@@ -119,12 +128,18 @@ class MemoryStore implements Store {
 class SupabaseStore implements Store {
   constructor(private url: string, private key: string) {}
   private async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const r = await fetch(`${this.url}/rest/v1/${path}`, {
-      ...init, signal: AbortSignal.timeout(8000),
-      headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
-    })
+    let r: Response
+    try {
+      r = await fetch(`${this.url}/rest/v1/${path}`, {
+        ...init, signal: AbortSignal.timeout(8000),
+        headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
+      })
+    } catch (e) {
+      // Only the kind of failure is kept: the error text can contain the storage address.
+      throw new HttpError(502, 'storage', 'Storage did not answer.', { reason: e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'unreachable' })
+    }
     if (r.status === 409) throw new ConflictError()
-    if (!r.ok) throw new HttpError(502, 'storage', `Storage error (${r.status}).`)
+    if (!r.ok) throw new HttpError(502, 'storage', `Storage error (${r.status}).`, { reason: reasonForStatus(r.status) })
     return (r.status === 204 ? [] : await r.json()) as T
   }
   tasks(project: string) { return this.rest<Task[]>(`task_events?project_id=eq.${encodeURIComponent(project)}&select=*&order=proposed_at.asc.nullslast&limit=500`) }
