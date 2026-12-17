@@ -1,0 +1,358 @@
+/*
+ * The Aurora landing page, ported from the standalone Next.js page (Tailwind 4 + Geist).
+ * Everything here is scoped to the .lp wrapper by the PostCSS step in vite.config.ts, so none of it reaches the app screens.
+ * Only `html.lp-mode` (set while the landing page is on screen) touches the page itself.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-ink: #05070a;
+  --color-ink-2: #0a0e13;
+  --color-paper: #f2f4f1;
+  --color-aurora-green: #2be37a;
+  --color-aurora-cyan: #22d3ee;
+  --color-aurora-blue: #3b82f6;
+  --color-aurora-violet: #a855f7;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.lp {
+  --font-geist-sans: "Geist";
+  --font-geist-mono: "Geist Mono";
+  font-family: var(--font-sans);
+  font-size: 1rem; /* the app sets its own body size; the landing page starts from the browser default, as the original did */
+  color: #f2f4f1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  /* The app screens lock the page to one screen on desktop; the landing page scrolls like a normal web page. */
+  html.lp-mode,
+  html.lp-mode body {
+    height: auto;
+    overflow: visible;
+  }
+  html.lp-mode {
+    background: #05070a;
+    color: #f2f4f1;
+    color-scheme: dark;
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html.lp-mode {
+      scroll-behavior: smooth;
+    }
+  }
+  html.lp-mode body {
+    background: #05070a;
+    color: #f2f4f1;
+    min-height: 100vh;
+    min-height: 100svh;
+    overflow-x: clip;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-aurora-cyan);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: rgb(43 227 122 / 0.35);
+  }
+}
+
+@layer components {
+  .lp-wrap {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1480px;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .lp-wrap {
+      padding-inline: 2rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .lp-wrap {
+      padding-inline: 3rem;
+    }
+  }
+
+  .lp-label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgb(242 244 241 / 0.66);
+  }
+
+  .lp-display {
+    font-weight: 200;
+    letter-spacing: -0.045em;
+    line-height: 0.98;
+  }
+
+  .lp-panel {
+    background: rgb(10 14 19 / 0.86);
+    border: 1px solid rgb(242 244 241 / 0.1);
+    border-radius: 1.5rem;
+  }
+  .lp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    font-weight: 500;
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: box-shadow 0.3s ease, transform 0.3s ease, background-color 0.3s ease;
+  }
+  .lp-btn-primary {
+    background: var(--color-aurora-green);
+    color: #05070a;
+  }
+  .lp-btn-primary:hover:not(:disabled) {
+    box-shadow: 0 0 28px rgb(43 227 122 / 0.35);
+  }
+  .lp-btn-primary:disabled {
+    opacity: 0.7;
+    cursor: progress;
+  }
+  .lp-btn-ghost {
+    border: 1px solid rgb(242 244 241 / 0.16);
+    color: #f2f4f1;
+  }
+  .lp-btn-ghost:hover {
+    background: rgb(242 244 241 / 0.06);
+  }
+
+  .lp-field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border-radius: 0.875rem;
+    background: rgb(242 244 241 / 0.05);
+    border: 1px solid rgb(242 244 241 / 0.16);
+    color: #f2f4f1;
+    font-size: 1rem;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+  .lp-field::placeholder {
+    color: rgb(242 244 241 / 0.45);
+  }
+  .lp-field:hover {
+    border-color: rgb(242 244 241 / 0.3);
+  }
+  .lp-field[aria-invalid="true"] {
+    border-color: #ff8a8a;
+  }
+
+  .lp-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    min-width: 4rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    border: 1px solid rgb(242 244 241 / 0.16);
+    font-size: 0.9375rem;
+    color: rgb(242 244 241 / 0.82);
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .lp-chip:hover {
+    border-color: rgb(242 244 241 / 0.34);
+  }
+  input:checked + .lp-chip {
+    background: rgb(43 227 122 / 0.14);
+    border-color: var(--color-aurora-green);
+    color: #f2f4f1;
+  }
+  input:focus-visible + .lp-chip {
+    outline: 2px solid var(--color-aurora-cyan);
+    outline-offset: 3px;
+  }
+
+  .lp-hp {
+    position: absolute;
+    left: -10000px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .lp-skip {
+    position: fixed;
+    left: 1rem;
+    top: -4rem;
+    z-index: 100;
+    padding: 0.625rem 1rem;
+    border-radius: 999px;
+    background: #f2f4f1;
+    color: #05070a;
+    font-weight: 500;
+  }
+  .lp-skip:focus {
+    top: 1rem;
+  }
+
+  .lp-digit {
+    display: inline-block;
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .lp-digit-skeleton {
+    display: inline-block;
+    height: 0.9em;
+    width: 1.7ch;
+    border-radius: 0.2em;
+    background: rgb(242 244 241 / 0.09);
+    vertical-align: -0.05em;
+  }
+  .lp-skeleton-pulse {
+    animation: lp-pulse 1.8s ease-in-out infinite;
+  }
+
+  .lp-aurora-fallback {
+    position: absolute;
+    inset: -12%;
+    background:
+      radial-gradient(60% 45% at 22% 32%, rgb(43 227 122 / 0.3), transparent 70%),
+      radial-gradient(55% 40% at 62% 20%, rgb(34 211 238 / 0.22), transparent 70%),
+      radial-gradient(50% 42% at 88% 42%, rgb(59 130 246 / 0.22), transparent 70%),
+      radial-gradient(48% 38% at 58% 62%, rgb(168 85 247 / 0.22), transparent 70%);
+    animation: lp-aurora-drift 26s ease-in-out infinite alternate;
+  }
+
+  .lp-step-panel {
+    transition: opacity 0.6s ease;
+  }
+  [data-steps="live"] .lp-step[data-active="false"] .lp-step-panel {
+    opacity: 0.74;
+  }
+
+  details > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+  details[open] .lp-faq-plus {
+    transform: rotate(45deg);
+  }
+  .lp-faq-plus {
+    transition: transform 0.25s ease;
+  }
+
+  .lp-check-circle {
+    stroke-dasharray: 164;
+    stroke-dashoffset: 164;
+    animation: lp-draw 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.05s forwards;
+  }
+  .lp-check-tick {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: lp-draw 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.55s forwards;
+  }
+}
+
+@keyframes lp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lp-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes lp-aurora-drift {
+  from {
+    transform: translate3d(-2%, 1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0) scale(1.06);
+  }
+}
+@keyframes lp-tick {
+  from {
+    opacity: 0;
+    transform: translateY(-28%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lp-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-digit-tick {
+    animation: lp-tick 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @supports (animation-timeline: view()) {
+    .lp-reveal {
+      animation: lp-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .lp-skeleton-pulse {
+    animation: none;
+  }
+}

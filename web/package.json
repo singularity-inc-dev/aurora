@@ -11,15 +11,22 @@
     "sync-core": "node scripts/sync-core.mjs"
   },
   "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "geist": "1.9.0",
+    "gsap": "3.15.0",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.3.4",
     "@types/node": "22.15.21",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "4.6.0",
     "happy-dom": "21.0.4",
+    "tailwindcss": "4.3.4",
     "typescript": "5.8.3",
     "vite": "7.0.4",
     "vitest": "4.1.12"
