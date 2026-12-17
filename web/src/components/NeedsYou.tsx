@@ -49,8 +49,10 @@ export default function NeedsYou() {
       {done.map(d => <div key={d.id} role="status" style={{ padding: '10px 18px', borderBottom: '1px solid var(--line)', color: 'var(--atext)', fontSize: 14, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{d.text}</span><button className="chip" style={{ minHeight: 28, padding: '0 10px' }} aria-label="Dismiss" onClick={() => setDone(x => x.filter(y => y.id !== d.id))}>✕</button></div>)}
       <div className="scroll">
       {cards && cards.length === 0 && <div className="cap" style={{ padding: 18 }}>Nothing waiting. Nothing merges on its own.</div>}
-      {cards && [...cards].sort((a, b) => Number(b.owner === viewer) - Number(a.owner === viewer)).map((t, i) => { // your own cards first
+      {cards && [...cards].sort((a, b) => Number(b.owner === viewer) - Number(a.owner === viewer)).map((t, i, all) => { // your own cards first
         const mine = t.owner === viewer, n = note[t.id]
+        // One primary button on the screen: Approve on the first card you can approve. Every other button is plain.
+        const first = all.find(x => x.owner === viewer && (!x.readyState || x.readyState === 'ready'))?.id === t.id
         const ready = !t.readyState || t.readyState === 'ready'
         return (
           <div key={t.id} className="row" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 8, borderTop: i ? '1px solid var(--line)' : 0 }}>
@@ -72,7 +74,7 @@ export default function NeedsYou() {
                   {t.evidence.map((e, k) => <li key={k}><span style={{ color: e.ok === null ? 'var(--mute)' : e.ok ? 'var(--atext)' : 'var(--warn)' }}>{e.ok === null ? '–' : e.ok ? '✓' : '✗'}</span> {e.check}: {e.detail}</li>)}
                 </ul></details>)}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button className="btn p" disabled={!mine || !ready || busy === t.id} onClick={() => decide(t, 'approve')} title={!mine ? `Only ${cap(t.owner)} can approve this` : !ready ? 'Only a Ready task can be approved' : undefined}>Approve and merge</button>
+              <button className={'btn' + (first ? ' p' : '')} disabled={!mine || !ready || busy === t.id} onClick={() => decide(t, 'approve')} title={!mine ? `Only ${cap(t.owner)} can approve this` : !ready ? 'Only a Ready task can be approved' : undefined}>Approve and merge</button>
               <button className="btn" disabled={!mine || busy === t.id} onClick={() => decide(t, 'reject')}>Decline</button>
             </div>
             {!mine && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>

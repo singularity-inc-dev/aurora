@@ -3,17 +3,11 @@ import { viewer } from './_lib/auth.js'
 import { HARDY_SYSTEM, generate } from './_lib/gemini.js'
 import { appendLedger, ensureSeed } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
+import { limit } from './_lib/ratelimit.js'
 import { toLike } from './_lib/rules.js'
 import { AREAS } from './_lib/seed.js'
 import { DEMO, projectOf } from './_lib/types.js'
 import { AGENT_LABEL, actionAsked, buildContext, claimsAction, modelFacts, redact, refuseAction, stripLinks, templateAnswer, type HardyContext } from './_lib/core/index.js'
-
-const hits = new Map<string, number[]>()
-function limited(ip: string) { // 20 messages a minute per IP, per server instance: protects the Gemini quota
-  const now = Date.now(); const w = (hits.get(ip) ?? []).filter(t => now - t < 60_000)
-  w.push(now); hits.set(ip, w); if (hits.size > 500) hits.clear()
-  return w.length > 20
-}
 
 /** Every secret value on this server, so none can reach the model or the reply. Names only decide what counts as a secret. */
 const serverSecrets = () => Object.entries(process.env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|PASS|PIN/i.test(k) && typeof v === 'string' && v.trim().length >= 6).map(([, v]) => v!.trim())
@@ -35,8 +29,7 @@ async function contextFor(req: Parameters<typeof viewer>[0]): Promise<HardyConte
 }
 
 export default route(['POST'], async req => {
-  const ip = String(req.headers['x-forwarded-for'] ?? 'local').split(',')[0].trim()
-  if (limited(ip)) throw new HttpError(429, 'slow_down', 'Too many messages. Wait a moment.')
+  limit(req, 'chat', 20) // 20 messages a minute per caller address: protects the Gemini quota
   const b = bodyOf(req)
   const message = str(b.message, 2000)
   if (!message) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')

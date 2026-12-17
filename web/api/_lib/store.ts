@@ -5,6 +5,15 @@ import { SEED_CAPS, SEED_TASKS } from './seed.js'
 import { TEAM_ID } from './billing/stripe.js'
 
 export class ConflictError extends Error {}
+
+/** Why storage failed, as a fixed code. Never the storage address, a key or a response body. */
+export type StorageReason = 'unreachable' | 'timeout' | 'auth_rejected' | 'schema_missing' | 'bad_request' | 'upstream_error' | 'unknown'
+export const reasonForStatus = (status: number): StorageReason =>
+  status === 401 || status === 403 ? 'auth_rejected' : status === 404 ? 'schema_missing' : status >= 500 ? 'upstream_error' : status >= 400 ? 'bad_request' : 'unknown'
+export const storageReason = (e: unknown): StorageReason => {
+  const r = e instanceof HttpError ? e.extra?.reason : undefined
+  return typeof r === 'string' && ['unreachable', 'timeout', 'auth_rejected', 'schema_missing', 'bad_request', 'upstream_error'].includes(r) ? (r as StorageReason) : 'unknown'
+}
 /** guard: column -> required current value (null means "is null"). Used for compare-and-set updates. */
 export type Guard = Record<string, string | number | null>
 export type RunGuard = { state: Run['state'] } & Partial<Record<keyof Run, string | number | boolean | null>>
@@ -37,7 +46,8 @@ export interface Store {
   putCommit(c: Commit): Promise<void>
   getCommit(taskId: string): Promise<Commit | null>
   insertNote(n: HandoverNote): Promise<void>
-  lastLedger(): Promise<LedgerRow | null>
+  /** The newest row of the whole table (no argument: it carries the seq counter) or of one team's chain. */
+  lastLedger(project?: string): Promise<LedgerRow | null>
   insertLedger(r: LedgerRow): Promise<void>
   allLedger(): Promise<LedgerRow[]>
   // Billing (migration 005)
@@ -90,7 +100,7 @@ class MemoryStore implements Store {
   async putCommit(c: Commit) { this.cm = this.cm.filter(x => x.task_id !== c.task_id).concat({ ...c }) }
   async getCommit(id: string) { const x = this.cm.find(y => y.task_id === id); return x ? { ...x } : null }
   async insertNote(n: HandoverNote) { this.n.push(n) }
-  async lastLedger() { const x = this.l[this.l.length - 1]; return x ? { ...x } : null }
+  async lastLedger(project?: string) { const rows = project === undefined ? this.l : this.l.filter(r => projectOf(r) === project); const x = rows[rows.length - 1]; return x ? { ...x } : null }
   async insertLedger(r: LedgerRow) { if (this.l.some(x => x.seq === r.seq)) throw new ConflictError(); this.l.push({ ...r }) }
   async allLedger() { return this.l.map(x => ({ ...x })) }
   tc: TeamCredits[] = [{ team_id: TEAM_ID, credits: STARTER_CREDITS, seats: 0, seat_status: null, seats_event_at: null }]; se: StripeEventRow[] = []; sc: StripeCustomer[] = []
@@ -119,12 +129,18 @@ class MemoryStore implements Store {
 class SupabaseStore implements Store {
   constructor(private url: string, private key: string) {}
   private async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const r = await fetch(`${this.url}/rest/v1/${path}`, {
-      ...init, signal: AbortSignal.timeout(8000),
-      headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
-    })
+    let r: Response
+    try {
+      r = await fetch(`${this.url}/rest/v1/${path}`, {
+        ...init, signal: AbortSignal.timeout(8000),
+        headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
+      })
+    } catch (e) {
+      // Only the kind of failure is kept: the error text can contain the storage address.
+      throw new HttpError(502, 'storage', 'Storage did not answer.', { reason: e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'unreachable' })
+    }
     if (r.status === 409) throw new ConflictError()
-    if (!r.ok) throw new HttpError(502, 'storage', `Storage error (${r.status}).`)
+    if (!r.ok) throw new HttpError(502, 'storage', `Storage error (${r.status}).`, { reason: reasonForStatus(r.status) })
     return (r.status === 204 ? [] : await r.json()) as T
   }
   tasks(project: string) { return this.rest<Task[]>(`task_events?project_id=eq.${encodeURIComponent(project)}&select=*&order=proposed_at.asc.nullslast&limit=500`) }
@@ -182,7 +198,7 @@ class SupabaseStore implements Store {
   async putCommit(c: Commit) { await this.rest('branch_commits?on_conflict=task_id', { method: 'POST', body: JSON.stringify(c), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
   async getCommit(id: string) { return (await this.rest<Commit[]>(`branch_commits?task_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
   async insertNote(n: HandoverNote) { await this.rest('handover_notes', { method: 'POST', body: JSON.stringify(n) }) }
-  async lastLedger() { return (await this.rest<LedgerRow[]>('ledger?select=*&order=seq.desc&limit=1'))[0] ?? null }
+  async lastLedger(project?: string) { return (await this.rest<LedgerRow[]>(`ledger?select=*${project === undefined ? '' : `&project_id=eq.${encodeURIComponent(project)}`}&order=seq.desc&limit=1`))[0] ?? null }
   async insertLedger(r: LedgerRow) { await this.rest('ledger', { method: 'POST', body: JSON.stringify(r) }) }
   allLedger() { return this.rest<LedgerRow[]>('ledger?select=*&order=seq.asc&limit=1000') }
   async credits(team: string) { return (await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }

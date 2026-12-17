@@ -10,7 +10,7 @@
 
 ## Words used below
 
-- **Paperclip**: the open-source app Aurora runs inside. It holds companies, people, agents, tickets ("issues"), budgets and the web pages.
+- **Paperclip**: the app Aurora runs inside. It holds companies, people, agents, tickets ("issues"), budgets and the web pages.
 - **Plugin**: code Paperclip loads and runs in a separate process (the **worker**). It can only do what its **manifest** (a list of permissions, called **capabilities**) allows.
 - **SDK**: Paperclip's toolkit for writing plugins; its type files say exactly which calls exist.
 - **Route**: a web address that runs code. **Board route**: one Paperclip only lets signed-in humans or human API keys call, never agents.

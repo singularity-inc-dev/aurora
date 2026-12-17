@@ -48,7 +48,7 @@ export default function Cockpit() {
         <form onSubmit={send} style={{ padding: '10px 14px', borderTop: '1px solid var(--line)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <label htmlFor="msg" style={{ position: 'absolute', left: -9999 }}>Tell Hardy what you need</label>
           <input id="msg" className="in" placeholder="Tell Hardy what you need" maxLength={2000} value={text} onChange={e => setText(e.target.value)} style={{ flex: '1 1 260px', minWidth: 0 }} />
-          <span className="pill">auto model</span><button className="btn p" type="submit" disabled={busy}>Send</button>
+          <span className="pill">auto model</span><button className="btn" type="submit" disabled={busy}>Send</button>
         </form>
       </section>
       <aside aria-label="Decisions" className="col">

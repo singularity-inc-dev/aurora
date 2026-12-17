@@ -14,10 +14,10 @@ async function call(h: unknown, body: unknown, who: string | null = 'asha') {
   return { status, json }
 }
 const ask = (message: string, who: string | null = 'asha') => call(chat, { message }, who)
-const KEYS = ['GEMINI_KEY_1', 'GEMINI_KEY_2', 'GEMINI_KEY_3', 'GEMINI_KEY_4', 'AUTH_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY']
+const KEYS = ['GEMINI_KEY_1', 'GEMINI_KEY_2', 'GEMINI_KEY_3', 'GEMINI_KEY_4', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY']
 let fetchSpy: ReturnType<typeof vi.fn>
 
-beforeEach(() => { for (const k of KEYS) delete process.env[k]; resetStoreForTests(); fetchSpy = vi.fn(async () => { throw new Error('network must not be used') }); vi.stubGlobal('fetch', fetchSpy) })
+beforeEach(() => { for (const k of KEYS) delete process.env[k]; process.env.AUTH_SECRET = 'test-only-signing-secret-0123456789'; resetStoreForTests(); fetchSpy = vi.fn(async () => { throw new Error('network must not be used') }); vi.stubGlobal('fetch', fetchSpy) })
 afterEach(() => { vi.unstubAllGlobals() })
 
 const gemini = (text: string) => vi.fn(async (_u: string, _init: any) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 }))

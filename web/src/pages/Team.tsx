@@ -31,7 +31,7 @@ export default function Team() {
         <form onSubmit={saveRepo} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div><label htmlFor="tm-repo" className="cap" style={{ display: 'block', marginBottom: 6 }}>GitHub address (https://github.com/owner/repo)</label><input id="tm-repo" className="in" value={url} onChange={e => setUrl(e.target.value)} autoComplete="off" spellCheck={false} placeholder="https://github.com/owner/repo" /></div>
           {rmsg && <div role={rmsg.bad ? 'alert' : 'status'} style={{ color: rmsg.bad ? 'var(--warn)' : 'var(--atext)' }}>{rmsg.text}</div>}
-          <div><button className="btn p" type="submit" disabled={!url}>{repo?.repoUrl ? 'Change repo link' : 'Link repo'}</button></div>
+          <div><button className="btn" type="submit" disabled={!url}>{repo?.repoUrl ? 'Change repo link' : 'Link repo'}</button></div>
         </form></section>
       <section className="panel" aria-label="Add a person" style={{ alignSelf: 'start' }}><div className="ph"><strong>Add a person</strong></div>
         <form onSubmit={add} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>

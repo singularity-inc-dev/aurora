@@ -7,25 +7,34 @@ import { RepoLink, useRepo } from './RepoLink'
 
 export const TABS = ['Cockpit', 'Board', 'Agents', 'Handover', 'Ledger', 'Credits', 'Team'] as const
 export type Tab = (typeof TABS)[number]
+/** The top bar has four tabs. Screens that belong together share one tab and switch with the small bar under the header. */
+export const GROUPS: Array<{ label: string; tabs: Tab[] }> = [
+  { label: 'Cockpit', tabs: ['Cockpit'] },
+  { label: 'Work', tabs: ['Handover', 'Board', 'Agents'] },
+  { label: 'Ledger', tabs: ['Ledger'] },
+  { label: 'Team', tabs: ['Team', 'Credits'] },
+]
 
 export default function Shell({ tab, theme, setTheme, children }: {
   tab: Tab | null; theme: 'dark' | 'light'; setTheme: (t: 'dark' | 'light') => void; children: ReactNode
 }) {
   const s = useSession(), repo = useRepo()
-  const tabs = TABS.filter(t => t !== 'Team' || (s && s.role === 'admin' && !s.demo))
+  const shown = (t: Tab) => t !== 'Team' || !!(s && s.role === 'admin' && !s.demo)
+  const groups = GROUPS.map(g => ({ ...g, tabs: g.tabs.filter(shown) })).filter(g => g.tabs.length > 0)
+  const here = groups.find(g => tab && g.tabs.includes(tab))
   return (
     <div className="app">
       <header style={{ borderBottom: '1px solid var(--line)', background: 'var(--panel)' }}>
         <div className="wrap hdr">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <a href="#/" aria-label="Aurora home" style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
             <Logo />
             <span style={{ fontFamily: "'Space Grotesk',Inter,sans-serif", fontWeight: 700, fontSize: 20 }}>aurora</span>
-          </div>
+          </a>
           {s && <span className="pill">{s.demo ? 'DEMO · checkout-service' : s.project}{s.offline ? ' · offline demo' : ''}</span>}
           {s && <RepoLink info={repo} compact />}
           <nav aria-label="Aurora" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', fontSize: 14 }}>
-            {s && tabs.map(t => (
-              <a key={t} className={'l' + (t === tab ? ' a' : '')} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>
+            {s && groups.map(g => (
+              <a key={g.label} className={'l' + (g === here ? ' a' : '')} href={'#/' + g.tabs[0].toLowerCase()} aria-current={g === here ? 'page' : undefined}>{g.label}</a>
             ))}
           </nav>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -33,7 +42,6 @@ export default function Shell({ tab, theme, setTheme, children }: {
               {theme === 'dark' ? '☀ Light' : '☾ Dark'}
             </button>
             <Account />
-            {s && <span className="av" title={s.name}>{s.name.slice(0, 2).toUpperCase()}</span>}
           </div>
         </div>
       </header>
@@ -46,7 +54,10 @@ export default function Shell({ tab, theme, setTheme, children }: {
           {s && <TickStatus />}
         </div>
       </div>
-      <main className="wrap page">{children}</main>
+      <main className="wrap page">
+        {here && here.tabs.length > 1 && <nav className="sub" aria-label={`${here.label} sections`}>{here.tabs.map(t => <a key={t} className={t === tab ? 'a' : ''} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>)}</nav>}
+        {children}
+      </main>
     </div>
   )
 }

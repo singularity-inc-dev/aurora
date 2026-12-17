@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { offlineDemo, setSession, type Session } from '../auth'
+import { enterDemo } from '../demo'
+import { setSession, type Session } from '../auth'
 
 type Reply = { token: string; me: NonNullable<Session> extends infer S ? Omit<S & object, 'token'> : never }
 const finish = (r: Reply) => setSession({ token: r.token, ...(r.me as object) } as NonNullable<Session>)
@@ -15,7 +16,7 @@ export default function Welcome() {
     setBusy(false)
     if (r.ok) finish(r.data); else setErr({ [key]: r.down ? 'The server is not reachable. Try again in a moment.' : r.message })
   }
-  const demo = async (name: string) => { setBusy(true); const r = await api<Reply>('/auth/demo', { method: 'POST', body: { name } }); setBusy(false); if (r.ok) finish(r.data); else setSession(offlineDemo(name)) }
+  const demo = async (name: string) => { setBusy(true); await enterDemo(name); setBusy(false) }
   const field = (id: string, label: string, v: string, set: (s: string) => void, type = 'text', hint?: string) => (
     <div style={{ flex: '1 1 180px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 6 }}>{label}</label>
       <input id={id} className="in" type={type} value={v} autoComplete={type === 'password' ? 'current-password' : 'off'} onChange={e => set(e.target.value)} />{hint && <div className="cap" style={{ marginTop: 4 }}>{hint}</div>}</div>)
@@ -34,7 +35,7 @@ export default function Welcome() {
         <form onSubmit={e => { e.preventDefault(); run('cr', '/team/create', cr) }} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>{field('cr-p', 'Team name', cr.project, v => setCr({ ...cr, project: v }))}{field('cr-n', 'Your name', cr.name, v => setCr({ ...cr, name: v }), 'text', 'Letters, numbers, - or _')}{field('cr-k', 'PIN', cr.pin, v => setCr({ ...cr, pin: v }), 'password', 'At least 6 characters')}</div>
           {err.cr && <div role="alert" style={{ color: 'var(--warn)' }}>{err.cr}</div>}
-          <div><button className="btn p" type="submit" disabled={busy || !cr.project || !cr.name || cr.pin.length < 6}>Create team</button></div>
+          <div><button className="btn" type="submit" disabled={busy || !cr.project || !cr.name || cr.pin.length < 6}>Create team</button></div>
         </form>
       </section>
       <section className="hero" aria-label="Try the demo" style={{ flex: '1 1 100%', padding: '16px 20px', display: 'flex', flexWrap: 'wrap', gap: '10px 16px', alignItems: 'center' }}>
