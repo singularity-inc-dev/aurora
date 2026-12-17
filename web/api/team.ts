@@ -8,11 +8,11 @@ import { DEMO_REPO, parseRepoUrl } from './_lib/repo.js'
 import { limit } from './_lib/ratelimit.js'
 
 /** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
-const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, demo: 40 }
+const LIMITS: Record<string, number> = { signin: 10, create: 5, member: 20, repo: 20, demo: 40, waitlist: 5 }
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
- *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/auth/demo   to this file with ?action=...
+ *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/auth/demo  /api/waitlist   to this file with ?action=...
  * GET /api/team: names and roles only. Nothing here ever returns a PIN, a hash or a salt.
  */
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
@@ -50,6 +50,19 @@ export default route(['GET', 'POST'], async req => {
   }
   if (action && LIMITS[action]) limit(req, 'auth:' + action, LIMITS[action])
   const b = bodyOf(req)
+
+  if (action === 'waitlist') {
+    // The landing page's "Join a pilot" form. Public by design (no account); it only ever adds one row and never returns anyone's data.
+    const email = text(b.email, 254).toLowerCase(), teamSize = text(b.teamSize, 10), answer = text(b.answer, 301)
+    const fields: Record<string, string> = {}
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fields.email = 'Enter a valid email address.'
+    if (!['solo', '2-4', '5-10', '11+'].includes(teamSize)) fields.teamSize = 'Pick your team size.'
+    if (answer.length > 300) fields.answer = 'Keep it to 300 characters.'
+    if (Object.keys(fields).length) throw new HttpError(400, 'invalid', 'Please check the form and try again.', { fields })
+    // Honeypot: a filled hidden field gets a normal-looking success and nothing is stored.
+    if (text(b.website, 500)) return { body: { ok: true, status: 'created' } }
+    return { body: { ok: true, status: await store.addWaitlist({ email, team_size: teamSize, answer: answer || null }) } }
+  }
 
   if (action === 'demo') {
     const name = text(b.name, 24).toLowerCase()
