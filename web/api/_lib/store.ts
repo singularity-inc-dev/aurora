@@ -46,7 +46,8 @@ export interface Store {
   putCommit(c: Commit): Promise<void>
   getCommit(taskId: string): Promise<Commit | null>
   insertNote(n: HandoverNote): Promise<void>
-  lastLedger(): Promise<LedgerRow | null>
+  /** The newest row of the whole table (no argument: it carries the seq counter) or of one team's chain. */
+  lastLedger(project?: string): Promise<LedgerRow | null>
   insertLedger(r: LedgerRow): Promise<void>
   allLedger(): Promise<LedgerRow[]>
   // Billing (migration 005)
@@ -99,7 +100,7 @@ class MemoryStore implements Store {
   async putCommit(c: Commit) { this.cm = this.cm.filter(x => x.task_id !== c.task_id).concat({ ...c }) }
   async getCommit(id: string) { const x = this.cm.find(y => y.task_id === id); return x ? { ...x } : null }
   async insertNote(n: HandoverNote) { this.n.push(n) }
-  async lastLedger() { const x = this.l[this.l.length - 1]; return x ? { ...x } : null }
+  async lastLedger(project?: string) { const rows = project === undefined ? this.l : this.l.filter(r => projectOf(r) === project); const x = rows[rows.length - 1]; return x ? { ...x } : null }
   async insertLedger(r: LedgerRow) { if (this.l.some(x => x.seq === r.seq)) throw new ConflictError(); this.l.push({ ...r }) }
   async allLedger() { return this.l.map(x => ({ ...x })) }
   tc: TeamCredits[] = [{ team_id: TEAM_ID, credits: STARTER_CREDITS, seats: 0, seat_status: null, seats_event_at: null }]; se: StripeEventRow[] = []; sc: StripeCustomer[] = []
@@ -197,7 +198,7 @@ class SupabaseStore implements Store {
   async putCommit(c: Commit) { await this.rest('branch_commits?on_conflict=task_id', { method: 'POST', body: JSON.stringify(c), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
   async getCommit(id: string) { return (await this.rest<Commit[]>(`branch_commits?task_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
   async insertNote(n: HandoverNote) { await this.rest('handover_notes', { method: 'POST', body: JSON.stringify(n) }) }
-  async lastLedger() { return (await this.rest<LedgerRow[]>('ledger?select=*&order=seq.desc&limit=1'))[0] ?? null }
+  async lastLedger(project?: string) { return (await this.rest<LedgerRow[]>(`ledger?select=*${project === undefined ? '' : `&project_id=eq.${encodeURIComponent(project)}`}&order=seq.desc&limit=1`))[0] ?? null }
   async insertLedger(r: LedgerRow) { await this.rest('ledger', { method: 'POST', body: JSON.stringify(r) }) }
   allLedger() { return this.rest<LedgerRow[]>('ledger?select=*&order=seq.asc&limit=1000') }
   async credits(team: string) { return (await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }

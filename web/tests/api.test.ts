@@ -107,3 +107,27 @@ describe('gemini', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('one ledger chain per team', () => {
+  it('each team verifies on its own; a tampered row shows red for its own team only', async () => {
+    const { appendLedger, verifyChainFor } = await import('../api/_lib/ledger')
+    const st = getStore()
+    for (const [t, w] of [['team-a', 'a1'], ['team-b', 'b1'], ['team-a', 'a2'], ['team-b', 'b2'], ['team-a', 'a3']] as const) await appendLedger(st, { who: w, what: w, allowed_by: 'x', model: 'none', kind: 'manual', project_id: t })
+    const rows = await st.allLedger()
+    const a = rows.filter(r => r.project_id === 'team-a'), b = rows.filter(r => r.project_id === 'team-b')
+    expect(a[0].prev_hash).toBe('0'.repeat(64)); expect(b[0].prev_hash).toBe('0'.repeat(64)) // each team starts its own chain
+    expect(a[1].prev_hash).toBe(a[0].hash)
+    expect(verifyChain(rows).ok).toBe(true)
+    expect(rows.map(r => r.seq)).toEqual(rows.map((_, i) => i + 1)) // seq is still one counter
+    const bad = rows.map(r => (r.who === 'a2' ? { ...r, what: 'edited' } : r))
+    expect(verifyChainFor(bad, 'team-a')).toEqual({ ok: false, brokenAt: a[1].seq })
+    expect(verifyChainFor(bad, 'team-b')).toEqual({ ok: true, brokenAt: null })
+    expect(verifyChain(bad).ok).toBe(false)
+  })
+  it('simultaneous writes from two teams never fork a chain', async () => {
+    const { appendLedger } = await import('../api/_lib/ledger')
+    const st = getStore()
+    await Promise.all(Array.from({ length: 12 }, (_, i) => appendLedger(st, { who: 'w', what: 'n' + i, allowed_by: 'x', model: 'none', kind: 'manual', project_id: i % 2 ? 'team-a' : 'team-b' })))
+    expect(verifyChain(await st.allLedger()).ok).toBe(true)
+  })
+})

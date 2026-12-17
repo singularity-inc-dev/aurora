@@ -22,7 +22,36 @@ export function verifyChain(rows: LedgerRow[]): { ok: boolean; brokenAt: number 
 }
 /** Next row for the chain: callers store it, and retry on a seq conflict. */
 export function nextRow(last: LedgerRow | null, e: Omit<Core, 'seq'>): LedgerRow {
-  const core: Core = { seq: (last?.seq ?? 0) + 1, ...e }
-  const prev = last?.hash ?? GENESIS
+  return nextRowIn(last?.seq ?? 0, last?.hash ?? null, e)
+}
+/**
+ * Next row when every team has its own chain but seq stays one counter for the whole table.
+ * `lastSeq` is the newest seq of ANY team (read first), `prevHash` is the newest hash of THIS team's chain (read second), null for a team's first row.
+ * Two writers that pick the same seq collide on the primary key, and the loser re-reads.
+ */
+export function nextRowIn(lastSeq: number, prevHash: string | null, e: Omit<Core, 'seq'>): LedgerRow {
+  const core: Core = { seq: lastSeq + 1, ...e }
+  const prev = prevHash ?? GENESIS
   return { ...core, prev_hash: prev, hash: hashRow(core, prev) }
+}
+
+/**
+ * Verifies a ledger kept as one chain per team. Rows ascending by seq.
+ * Rows written before per-team chains were one chain for everyone: while each row still links to the row just before it
+ * (any team), it is checked that way. From the first row that links to its own team's previous row instead, every row is
+ * checked against its team's chain. Every row's own hash is always checked. A broken row does not hide later ones: the
+ * damage is reported per team, so one team's problem never marks another team's rows.
+ */
+export function verifyLedger<R extends LedgerRow & { project_id?: string | null }>(rows: R[], defaultTeam = 'demo'): { ok: boolean; brokenAt: number | null; brokenTeams: string[]; firstBrokenByTeam: Record<string, number> } {
+  let prevAny = GENESIS, legacy = true, brokenAt: number | null = null
+  const lastBy = new Map<string, string>(), first: Record<string, number> = {}
+  for (const r of rows) {
+    const team = r.project_id ?? defaultTeam
+    let good = r.hash === hashRow(r, r.prev_hash)
+    if (good && legacy && r.prev_hash !== prevAny) legacy = false
+    if (good && !legacy && r.prev_hash !== (lastBy.get(team) ?? GENESIS)) good = false
+    if (!good) { first[team] ??= r.seq; if (brokenAt === null) brokenAt = r.seq }
+    prevAny = r.hash; lastBy.set(team, r.hash)
+  }
+  return { ok: brokenAt === null, brokenAt, brokenTeams: Object.keys(first), firstBrokenByTeam: first }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { classify, decideTick, hashRow, keeperOf, matrix, mergeOrder, planCheck, readiness, recommend, renderUntrusted, reserveStep, sha256, untrusted, verifyChain, nextRow, checkApprove, checkClaims, outsideClaims, type PlanTask, type TaskLike, type TickInput } from '../src/index.js'
+import { classify, decideTick, hashRow, keeperOf, matrix, mergeOrder, planCheck, readiness, recommend, renderUntrusted, reserveStep, sha256, untrusted, verifyChain, verifyLedger, nextRowIn, nextRow, checkApprove, checkClaims, outsideClaims, type PlanTask, type TaskLike, type TickInput } from '../src/index.js'
 
 const T = (id: string, owner: string, w: string[], r: string[] = [], at = 1): PlanTask => ({ id, owner, title: id, writes: w, reads: r, claimedAt: at })
 
@@ -148,5 +148,55 @@ describe('external agent', () => {
     expect(runReportGate({ ...ok, testResult: 'failed' }, ['src']).readiness.state).toBe('failed')
     expect(runReportGate({ ...ok, changedFiles: [] }, ['src']).readiness.state).toBe('failed')
     expect(runReportGate(ok, ['src']).evidence.find(e => e.check === 'secret scan')!.ok).toBeNull()
+  })
+})
+
+describe('per-team chains', () => {
+  type R = ReturnType<typeof nextRow> & { project_id: string }
+  // Build a ledger the way the server does: seq is one counter, prev_hash comes from the same team's last row.
+  const build = (order: string[]) => {
+    const rows: R[] = [], last = new Map<string, string>()
+    for (const [i, team] of order.entries()) {
+      const r = nextRowIn(rows.length, last.get(team) ?? null, { ts: `t${i}`, who: 'w', what: 'x' + i, allowed_by: 'a', model: 'none', kind: 'agents' })
+      rows.push({ ...r, project_id: team }); last.set(team, r.hash)
+    }
+    return rows
+  }
+  it('interleaved teams each verify; a team chain starts from the genesis', () => {
+    const rows = build(['a', 'b', 'a', 'a', 'b', 'c'])
+    expect(verifyLedger(rows)).toEqual({ ok: true, brokenAt: null, brokenTeams: [], firstBrokenByTeam: {} })
+    expect(rows[1].prev_hash).toBe('0'.repeat(64)) // team b's first row does not point at team a's row
+    expect(rows[2].prev_hash).toBe(rows[0].hash)
+  })
+  it('editing one team\'s row is reported against that team only', () => {
+    const rows = build(['a', 'b', 'a', 'b', 'a'])
+    rows[2] = { ...rows[2], what: 'changed' }
+    const v = verifyLedger(rows)
+    expect(v.ok).toBe(false); expect(v.brokenAt).toBe(rows[2].seq); expect(v.brokenTeams).toEqual(['a']); expect(v.firstBrokenByTeam).toEqual({ a: rows[2].seq })
+  })
+  it('removing a row breaks the next row of that team only', () => {
+    const rows = build(['a', 'b', 'a', 'b', 'a'])
+    rows.splice(2, 1)
+    const v = verifyLedger(rows)
+    expect(v.ok).toBe(false); expect(v.brokenTeams).toEqual(['a'])
+  })
+  it('rows written before per-team chains (one chain for all) still verify, followed by per-team rows', () => {
+    const legacy: R[] = []
+    let last: ReturnType<typeof nextRow> | null = null
+    for (const [i, team] of ['demo', 'acme', 'demo', 'acme'].entries()) { last = nextRow(last, { ts: `l${i}`, who: 'w', what: 'old' + i, allowed_by: 'a', model: 'none', kind: 'agents' }); legacy.push({ ...last, project_id: team }) }
+    const tail = new Map<string, string>([['demo', legacy[2].hash], ['acme', legacy[3].hash]])
+    const rows = [...legacy]
+    for (const [i, team] of ['acme', 'demo', 'acme'].entries()) {
+      const r = nextRowIn(rows.length, tail.get(team) ?? null, { ts: `n${i}`, who: 'w', what: 'new' + i, allowed_by: 'a', model: 'none', kind: 'agents' })
+      rows.push({ ...r, project_id: team }); tail.set(team, r.hash)
+    }
+    expect(verifyLedger(rows).ok).toBe(true)
+    rows[1] = { ...rows[1], what: 'edited' } // an edit inside the old part is still caught
+    expect(verifyLedger(rows)).toMatchObject({ ok: false, brokenAt: rows[1].seq, brokenTeams: ['acme'] })
+  })
+  it('two writers that pick the same seq produce the same seq (the primary key makes the second one lose)', () => {
+    const a = nextRowIn(4, null, { ts: 't', who: 'w', what: 'x', allowed_by: 'a', model: 'none', kind: 'agents' })
+    const b = nextRowIn(4, null, { ts: 't', who: 'w', what: 'y', allowed_by: 'a', model: 'none', kind: 'agents' })
+    expect(a.seq).toBe(5); expect(b.seq).toBe(5)
   })
 })
