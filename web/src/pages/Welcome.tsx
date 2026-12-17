@@ -35,7 +35,7 @@ export default function Welcome() {
         <form onSubmit={e => { e.preventDefault(); run('cr', '/team/create', cr) }} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>{field('cr-p', 'Team name', cr.project, v => setCr({ ...cr, project: v }))}{field('cr-n', 'Your name', cr.name, v => setCr({ ...cr, name: v }), 'text', 'Letters, numbers, - or _')}{field('cr-k', 'PIN', cr.pin, v => setCr({ ...cr, pin: v }), 'password', 'At least 6 characters')}</div>
           {err.cr && <div role="alert" style={{ color: 'var(--warn)' }}>{err.cr}</div>}
-          <div><button className="btn p" type="submit" disabled={busy || !cr.project || !cr.name || cr.pin.length < 6}>Create team</button></div>
+          <div><button className="btn" type="submit" disabled={busy || !cr.project || !cr.name || cr.pin.length < 6}>Create team</button></div>
         </form>
       </section>
       <section className="hero" aria-label="Try the demo" style={{ flex: '1 1 100%', padding: '16px 20px', display: 'flex', flexWrap: 'wrap', gap: '10px 16px', alignItems: 'center' }}>

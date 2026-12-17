@@ -21,6 +21,7 @@ function devApi(): Plugin {
           let file = `/api/${name}.ts`
           if (alias[name]) { file = `/api/${alias[name][0]}.ts`; url.searchParams.set('action', alias[name][1]) }
           else if (name.startsWith('agent/')) { file = '/api/agent/[action].ts'; url.searchParams.set('action', name.slice(6)) }
+          else if (name.startsWith('billing/')) { file = '/api/billing/[action].ts'; url.searchParams.set('action', name.slice(8)) }
           const mod = await server.ssrLoadModule(file)
           let raw = ''
           for await (const c of req) raw += c

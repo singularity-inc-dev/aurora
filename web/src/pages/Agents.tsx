@@ -35,7 +35,7 @@ export default function Agents() {
           <div style={{ flex: '1 1 220px', minWidth: 0 }}><div className="cap" style={{ marginBottom: 10 }}>Plan</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div><span style={{ color: 'var(--atext)' }}>✓</span> Read ledger schema</div><div><span style={{ color: 'var(--atext)' }}>✓</span> Add refund model</div>
-              <div><span style={{ color: 'var(--cyan)' }}>●</span> Write POST /refunds</div><div style={{ color: 'var(--mute)' }}>○ Check partial amounts</div><div style={{ color: 'var(--mute)' }}>○ Open pull request</div></div></div>
+              <div><span style={{ color: 'var(--atext)' }}>●</span> Write POST /refunds</div><div style={{ color: 'var(--mute)' }}>○ Check partial amounts</div><div style={{ color: 'var(--mute)' }}>○ Open pull request</div></div></div>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}><div className="cap" style={{ marginBottom: 10 }}>Changes so far</div>
             <div className="mono" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>src/refunds/model.py <span style={{ color: 'var(--atext)' }}>+42</span></div><div>src/refunds/api.py <span style={{ color: 'var(--atext)' }}>+31</span> <span className="cap">−2</span></div><div className="cap">tests/ waiting on this task</div></div></div>

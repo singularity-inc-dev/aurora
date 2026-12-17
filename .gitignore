@@ -165,3 +165,6 @@ email-service/.state/
 __pycache__/
 *.pyc
 packages/*/node_modules
+
+# Reference screenshots of other products (not committed)
+ui-refs/
