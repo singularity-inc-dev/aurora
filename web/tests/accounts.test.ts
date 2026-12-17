@@ -1,3 +1,4 @@
+import { reseed } from './fixtures'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import team from '../api/team'
 import handover from '../api/handover'
@@ -24,17 +25,16 @@ const SHA = 'a'.repeat(40)
 const seen: string[] = [] // every response body, to prove no PIN or hash ever leaves
 
 const mkTeam = async (project = 'Acme', name = 'Maya', pin = 'maya-pin-1') => (await act('create', { project, name, pin })).json
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests(); seen.length = 0 })
+beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed(); seen.length = 0 })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.GEMINI_KEY_1 })
 
 describe('accounts', () => {
   it('creating a team makes the admin and signs them in; the ledger records it', async () => {
     const r = await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })
-    expect(r.status).toBe(201); expect(r.json.me).toMatchObject({ name: 'Maya', role: 'admin', demo: false }); expect(r.json.token).toBeTruthy()
+    expect(r.status).toBe(201); expect(r.json.me).toMatchObject({ name: 'Maya', role: 'admin' }); expect(r.json.token).toBeTruthy()
     const l = await call(ledger, 'GET', undefined, bearer(r.json.token))
     expect(l.json.rows.some((x: any) => x.what.includes('Created the team "Acme"'))).toBe(true)
     expect((await act('create', { project: 'acme', name: 'Other', pin: 'other-pin-1' })).status).toBe(409) // team names are unique, any case
-    expect((await act('create', { project: 'Demo', name: 'Zed', pin: 'zed-pin-123' })).status).toBe(400) // reserved
   })
   it('PIN rules: at least 6 characters; stored as scrypt with a per-member salt', async () => {
     expect((await act('create', { project: 'Acme', name: 'Maya', pin: '12345' })).status).toBe(400)
@@ -71,7 +71,7 @@ describe('accounts', () => {
     expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' }, ben.token)).json.code).toBe('not_admin')
     expect((await act('member', { name: 'ben', pin: 'ben-pin-999', role: 'member' }, a.token)).status).toBe(409)
     expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' })).status).toBe(401) // no token
-    expect((await call(team, 'GET', undefined, bearer(a.token))).json.members).toEqual([{ name: 'Maya', role: 'admin' }, { name: 'Ben', role: 'member' }])
+    expect((await call(team, 'GET', undefined, bearer(a.token))).json.members).toEqual([{ name: 'Maya', role: 'admin', agentTool: null }, { name: 'Ben', role: 'member', agentTool: null }])
     const l = await call(ledger, 'GET', undefined, bearer(a.token)); expect(l.json.rows.some((x: any) => x.what.includes('Added Ben'))).toBe(true)
   })
   it('a member of project A cannot act in project B, and sees none of its data', async () => {
@@ -101,13 +101,12 @@ describe('accounts', () => {
     const all = JSON.stringify(rs); const m = (await getStore().members((await getStore().projectByName('Acme'))!.id))[0]
     for (const bad of [...pins, 'nope-nope', m.pin_hash, m.pin_salt, 'pin_hash', 'pin_salt']) expect(all).not.toContain(bad)
   })
-  it('the demo needs no PIN, is labelled, and never touches real projects', async () => {
+  it('there is no sample team: no sample entry route, nothing is served without signing in, and a real team never sees another team\'s rows', async () => {
     const real = await mkTeam()
-    const d = await act('demo', { name: 'tom' }); expect(d.json.me).toMatchObject({ name: 'Tom', demo: true, project: 'Demo' })
-    expect((await act('member', { name: 'Zed', pin: 'zed-pin-123', role: 'member' }, d.json.token)).status).toBe(403) // demo is fixed
-    expect((await call(handover, 'GET', undefined, bearer(d.json.token))).json.tasks).toEqual([]) // Tom has no proposed demo tasks; real team's tasks are not shown
-    expect((await call(ledger, 'GET', undefined, bearer(real.token))).json.rows.some((x: any) => x.what.includes('refund API'))).toBe(false)
-    expect((await call(ledger, 'GET')).json.rows.some((x: any) => x.what.includes('refund API'))).toBe(true) // demo ledger without a token
+    expect((await act('demo', { name: 'tom' })).status).toBe(404)
+    for (const [h, m] of [[ledger, 'GET'], [handbacks, 'GET'], [handover, 'GET'], [team, 'GET']] as const) expect((await call(h, m)).status).toBe(401)
+    expect((await call(ledger, 'GET', undefined, bearer(real.token))).json.rows.every((x: any) => !x.what.includes('refund API'))).toBe(true) // the fixture team's rows are not here
+    expect((await call(handover, 'GET', undefined, bearer(real.token))).json.tasks).toEqual([])
     expect((await getStore().projectByName('Demo'))).toBeNull()
   })
   it('end to end: create a team, add two people, hand over a task, only the right owner can approve it', async () => {

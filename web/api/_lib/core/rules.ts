@@ -2,7 +2,7 @@
 import { classify, type Area, type PlanTask } from './planCheck.js'
 import { normalizeClaim } from './claims.js'
 
-/** Demo exchange rate: 1 credit = 17 cents ($85 per 500 credits, from the Credits screen). */
+/** Exchange rate: 1 credit = 17 cents ($85 per 500 credits, from the Credits screen). */
 export const CENTS_PER_CREDIT = 17
 
 export type Refusal = { code: string; message: string; conflicts?: Array<{ task: string; with: string; owner: string; keeper: string; keeperOwner: string; reason: 'area_owner' | 'earlier_claim' }> }

@@ -7,7 +7,8 @@ import health from '../api/health'
 import handbacks from '../api/handbacks'
 import ledger from '../api/ledger'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
-import { issueToken, verifyToken } from '../api/_lib/auth'
+import { verifyToken } from '../api/_lib/auth'
+import { issueToken, reseed, TEAM } from './fixtures'
 import { runTick } from '../api/_lib/tickrun'
 import { verifyChain } from '../api/_lib/ledger'
 
@@ -20,7 +21,7 @@ async function call(h: unknown, method: string, body?: unknown, headers: Record<
 const as = (o: string) => ({ authorization: 'Bearer ' + issueToken(o) })
 const gemini = (obj: unknown) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] }), { status: 200 })
 
-beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'WORKER_STEP_CENTS']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; resetStoreForTests() })
+beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'WORKER_STEP_CENTS']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed() })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.GEMINI_KEY_1 })
 
 describe('spend race', () => {
@@ -31,14 +32,14 @@ describe('spend race', () => {
       call(handover, 'POST', { taskIds: ['t-invoice-pdf'], capCents: 200 }, as('asha')),
     ])
     expect([a.status, b.status].sort()).toEqual([201, 422])
-    const cap = await getStore().cap('demo', 'asha')
+    const cap = await getStore().cap(TEAM, 'asha')
     expect(cap!.spent_cents).toBeLessThanOrEqual(800)
     expect(cap!.spent_cents).toBe(a.status === 201 ? 650 : 200)
   })
   it('many at once never pass the cap', async () => {
-    const rs = await Promise.all(Array.from({ length: 12 }, () => getStore().reserveSpend('demo', 'asha', 100)))
+    const rs = await Promise.all(Array.from({ length: 12 }, () => getStore().reserveSpend(TEAM, 'asha', 100)))
     expect(rs.filter(Boolean).length).toBe(8)
-    expect((await getStore().cap('demo', 'asha'))!.spent_cents).toBe(800)
+    expect((await getStore().cap(TEAM, 'asha'))!.spent_cents).toBe(800)
   })
 })
 
@@ -63,9 +64,9 @@ describe('owner auth', () => {
 })
 
 describe('overlap names the keeper', () => {
-  it('Tom keeps payments/schema.sql because he owns the area', async () => {
+  it('Tom keeps payments/schema.sql because he claimed it first', async () => {
     const r = await call(handover, 'POST', { taskIds: ['t-schema-tweak'], capCents: 400 }, as('asha'))
-    expect(r.status).toBe(422); expect(r.json.message).toContain('Tom keeps it (Tom owns that area)')
+    expect(r.status).toBe(422); expect(r.json.message).toContain('Tom keeps it')
   })
 })
 
@@ -76,7 +77,7 @@ describe('end to end: two owners, tick, worker, approve', () => {
     expect((await call(tick, 'POST', {}, {})).status).toBe(401) // tick needs a signed-in owner too
     const t = await call(tick, 'POST', {}, as('tom'))
     expect(t.json.report.workerCalls).toBe(1)
-    const task = (await call(handbacks, 'GET')).json.handbacks.find((h: any) => h.id === 't-webhook-tests')
+    const task = (await call(handbacks, 'GET', undefined, as('asha'))).json.handbacks.find((h: any) => h.id === 't-webhook-tests')
     expect(task.readyState).toBe('ready'); expect(task.checks).toBe('passed')
     expect(task.agentNote).toMatchObject({ kind: 'untrusted', label: 'written by the agent' })
     expect(task.evidence.map((e: any) => e.check)).toContain('secret scan')
@@ -85,7 +86,7 @@ describe('end to end: two owners, tick, worker, approve', () => {
     const a1 = await call(approve, 'POST', { taskId: 't-webhook-tests', headSha: task.headSha }, as('asha'))
     expect(a1.status).toBe(200)
     expect((await call(approve, 'POST', { taskId: 't-webhook-tests', headSha: task.headSha }, as('asha'))).json.code).toBe('already_decided')
-    const l = await call(ledger, 'GET')
+    const l = await call(ledger, 'GET', undefined, as('asha'))
     expect(l.json.chain.ok).toBe(true)
     expect((await call(health, 'GET')).json.green).toBe(true)
   })
@@ -93,7 +94,7 @@ describe('end to end: two owners, tick, worker, approve', () => {
     vi.stubGlobal('fetch', vi.fn(async () => gemini({ summary: 'x', files: [{ path: 'src/payments/evil.js', content: 'export 1' }] })))
     await call(handover, 'POST', { taskIds: ['t-invoice-pdf'], capCents: 400 }, as('asha'))
     await call(tick, 'POST', {}, as('asha'))
-    const task = (await call(handbacks, 'GET')).json.handbacks.find((h: any) => h.id === 't-invoice-pdf')
+    const task = (await call(handbacks, 'GET', undefined, as('asha'))).json.handbacks.find((h: any) => h.id === 't-invoice-pdf')
     expect(task.readyState).toBe('failed')
     expect((await call(approve, 'POST', { taskId: 't-invoice-pdf', headSha: task.headSha }, as('asha'))).json.code).toBe('not_ready_state')
     expect((await call(reject, 'POST', { taskId: 't-invoice-pdf', reason: 'out of scope' }, as('asha'))).status).toBe(200)
@@ -102,13 +103,13 @@ describe('end to end: two owners, tick, worker, approve', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 429 })))
     await call(handover, 'POST', { taskIds: ['t-webhook-tests'], capCents: 400 }, as('asha'))
     await call(tick, 'POST', {}, as('asha'))
-    const task = (await call(handbacks, 'GET')).json.handbacks.find((h: any) => h.id === 't-webhook-tests')
+    const task = (await call(handbacks, 'GET', undefined, as('asha'))).json.handbacks.find((h: any) => h.id === 't-webhook-tests')
     expect(task.readyState).toBe('blocked')
   })
 })
 
 describe('tick: cap stops the run, window ends it, state changes are compare-and-swap', () => {
-  const run = (id: string, note: string, over: any = {}) => ({ task_id: id, note_id: note, owner: 'asha', state: 'running' as const, started_at: new Date().toISOString(), last_step_at: new Date().toISOString(), window_end: new Date(Date.now() + 3_600_000).toISOString(), handover_cap_cents: 100, task_cap_cents: 300, task_spent_cents: 0, task_minutes: 60, step_timeout_minutes: 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null, ...over })
+  const run = (id: string, note: string, over: any = {}) => ({ project_id: TEAM, task_id: id, note_id: note, owner: 'asha', state: 'running' as const, started_at: new Date().toISOString(), last_step_at: new Date().toISOString(), window_end: new Date(Date.now() + 3_600_000).toISOString(), handover_cap_cents: 100, task_cap_cents: 300, task_spent_cents: 0, task_minutes: 60, step_timeout_minutes: 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null, ...over })
   it('an over-cap spend stops the whole run and pauses', async () => {
     process.env.WORKER_STEP_CENTS = '60'
     vi.stubGlobal('fetch', vi.fn(async () => gemini({ summary: 's', files: [{ path: 'tests/webhooks/signature.test.js', content: 'signature' }] })))
@@ -144,14 +145,13 @@ describe('tick: cap stops the run, window ends it, state changes are compare-and
 
 import conflicts from '../api/conflicts'
 describe('conflict card', () => {
-  it('shows the matrix and recommends A for the example pair, owner decision when evidence is missing', async () => {
-    const r = (await call(conflicts, 'GET')).json.conflicts
+  it('lists two ready versions that write the same files, says there is no test evidence, and drops the card once one is decided', async () => {
+    const r = (await call(conflicts, 'GET', undefined, as('asha'))).json.conflicts
     expect(r).toHaveLength(1)
-    expect(r[0].recommendation).toMatchObject({ kind: 'recommend', pick: 'A' })
-    expect(r[0].matrix.rows.find((x: any) => x.test === 'fee_cap')).toEqual({ test: 'fee_cap', a: true, b: false, combined: false })
-    expect(r[0].example).toBe(true)
-    await getStore().patchTask('t-fee-b', { head_sha: 'zzz' }, {}) // pair key is by id, so evidence stays; remove it by deciding one side
+    expect(r[0].recommendation).toMatchObject({ kind: 'owner_decision' })
+    expect(r[0].matrix).toBeNull(); expect(r[0].example).toBeUndefined()
     await call(reject, 'POST', { taskId: 't-fee-a', reason: 'no' }, as('tom'))
-    expect((await call(conflicts, 'GET')).json.conflicts).toHaveLength(0)
+    expect((await call(conflicts, 'GET', undefined, as('asha'))).json.conflicts).toHaveLength(0)
   })
+  it('answers 401 without a session', async () => { expect((await call(conflicts, 'GET')).status).toBe(401) })
 })

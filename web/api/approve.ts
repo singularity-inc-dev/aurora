@@ -1,9 +1,9 @@
 import { HttpError, bodyOf, route, str } from './_lib/http.js'
 import { requireOwner } from './_lib/auth.js'
-import { DEMO, projectOf } from './_lib/types.js'
+import { projectOf } from './_lib/types.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
-import { githubOn, mergeBranch } from './_lib/github.js'
+import { githubOn, mergeBranch, repoSlug } from './_lib/github.js'
 import { getStore } from './_lib/store.js'
 import { taskView } from './_lib/view.js'
 
@@ -28,12 +28,13 @@ export default route(['POST'], async req => {
   const now = new Date().toISOString()
   const done = await store.patchTask(id, { outcome: 'accepted', merged_at: now }, { outcome: null, head_sha: sha })
   if (!done) throw new HttpError(409, 'already_decided', 'Already decided. Approve works once.')
-  // Real merge: only for a branch an own-machine agent reported, for a real team, and only when GITHUB_TOKEN and GITHUB_REPO are set.
+  // Real merge: only for a branch an own-machine agent reported, when the team has linked a repo, GITHUB_TOKEN is set and the
+  // team's linked repo is the very repo the server's GITHUB_REPO names (the token never touches any other repo).
   // The claim above already makes a second tap a 409. If GitHub refuses, the claim is released so the owner can retry or decline.
-  // Never for the demo team: its tasks (including ones an own-machine agent reported with a demo token) are ledger-only, even when GITHUB_TOKEN is set.
   let real = ''
-  const demoTask = me.demo || me.projectId === DEMO || projectOf(t) === DEMO
-  if (t.external && githubOn() && !demoTask) {
+  const linked = repoSlug((await store.project(me.projectId))?.repo_url)
+  const canMerge = t.external && githubOn() && linked !== null && linked.toLowerCase() === process.env.GITHUB_REPO!.trim().toLowerCase()
+  if (canMerge) {
     try {
       const m = await mergeBranch(me.projectId, t.branch, sha, t.title)
       real = ` as PR #${m.pr} on GitHub`
@@ -44,5 +45,6 @@ export default route(['POST'], async req => {
     }
   }
   await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval', project_id: me.projectId })
-  return { body: { task: taskView(done), message: real ? `Merged${real}. ${t.title} is in main.` : `Approved. ${t.title} is recorded as merged (ledger only: ${demoTask ? 'the demo never touches GitHub' : 'GitHub is not connected'}).` } }
+  const why = !linked || !process.env.GITHUB_TOKEN?.trim() ? 'GitHub not linked' : !t.external ? 'this task has no branch on GitHub' : 'the server is not set up to merge into your linked repo'
+  return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in main.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }
 })

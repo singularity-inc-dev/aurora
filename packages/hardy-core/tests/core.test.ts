@@ -183,16 +183,38 @@ describe('per-team chains', () => {
   it('rows written before per-team chains (one chain for all) still verify, followed by per-team rows', () => {
     const legacy: R[] = []
     let last: ReturnType<typeof nextRow> | null = null
-    for (const [i, team] of ['demo', 'acme', 'demo', 'acme'].entries()) { last = nextRow(last, { ts: `l${i}`, who: 'w', what: 'old' + i, allowed_by: 'a', model: 'none', kind: 'agents' }); legacy.push({ ...last, project_id: team }) }
-    const tail = new Map<string, string>([['demo', legacy[2].hash], ['acme', legacy[3].hash]])
+    for (const [i, team] of ['team-x', 'acme', 'team-x', 'acme'].entries()) { last = nextRow(last, { ts: `l${i}`, who: 'w', what: 'old' + i, allowed_by: 'a', model: 'none', kind: 'agents' }); legacy.push({ ...last, project_id: team }) }
+    const tail = new Map<string, string>([['team-x', legacy[2].hash], ['acme', legacy[3].hash]])
     const rows = [...legacy]
-    for (const [i, team] of ['acme', 'demo', 'acme'].entries()) {
+    for (const [i, team] of ['acme', 'team-x', 'acme'].entries()) {
       const r = nextRowIn(rows.length, tail.get(team) ?? null, { ts: `n${i}`, who: 'w', what: 'new' + i, allowed_by: 'a', model: 'none', kind: 'agents' })
       rows.push({ ...r, project_id: team }); tail.set(team, r.hash)
     }
     expect(verifyLedger(rows).ok).toBe(true)
     rows[1] = { ...rows[1], what: 'edited' } // an edit inside the old part is still caught
     expect(verifyLedger(rows)).toMatchObject({ ok: false, brokenAt: rows[1].seq, brokenTeams: ['acme'] })
+  })
+  it('after one team\'s rows are erased on purpose, every other team still verifies (links left behind keep the old shared chain intact)', () => {
+    const rows: R[] = []
+    let last: ReturnType<typeof nextRow> | null = null
+    // old shared chain: gone, acme, gone, acme, then per-team rows after it
+    for (const [i, team] of ['gone', 'acme', 'gone', 'acme'].entries()) { last = nextRow(last, { ts: `l${i}`, who: 'w', what: 'old' + i, allowed_by: 'a', model: 'none', kind: 'agents' }); rows.push({ ...last, project_id: team }) }
+    const tail = new Map<string, string>([['gone', rows[2].hash], ['acme', rows[3].hash]])
+    for (const [i, team] of ['acme', 'gone', 'acme', 'beta'].entries()) {
+      const r = nextRowIn(rows.length, tail.get(team) ?? null, { ts: `n${i}`, who: 'w', what: 'new' + i, allowed_by: 'a', model: 'none', kind: 'agents' })
+      rows.push({ ...r, project_id: team }); tail.set(team, r.hash)
+    }
+    expect(verifyLedger(rows).ok).toBe(true)
+    const kept = rows.filter(r => r.project_id !== 'gone')
+    const links = rows.filter(r => r.project_id === 'gone').map(r => ({ seq: r.seq, prev_hash: r.prev_hash, hash: r.hash, project_id: 'gone' }))
+    expect(verifyLedger(kept).ok).toBe(false)                       // without the links the old shared chain has holes
+    expect(verifyLedger(kept, '', links)).toEqual({ ok: true, brokenAt: null, brokenTeams: [], firstBrokenByTeam: {} })
+    const edited = kept.map(r => (r.seq === kept[0].seq ? { ...r, what: 'changed' } : r))
+    expect(verifyLedger(edited, '', links)).toMatchObject({ ok: false, brokenTeams: ['acme'] }) // an edit is still caught
+    // teams that only ever had their own chain never needed the links
+    const own: R[] = []; const t2 = new Map<string, string>()
+    for (const [i, team] of ['acme', 'gone', 'beta', 'acme'].entries()) { const r = nextRowIn(own.length, t2.get(team) ?? null, { ts: `o${i}`, who: 'w', what: 'o' + i, allowed_by: 'a', model: 'none', kind: 'agents' }); own.push({ ...r, project_id: team }); t2.set(team, r.hash) }
+    expect(verifyLedger(own.filter(r => r.project_id !== 'gone')).ok).toBe(true)
   })
   it('two writers that pick the same seq produce the same seq (the primary key makes the second one lose)', () => {
     const a = nextRowIn(4, null, { ts: 't', who: 'w', what: 'x', allowed_by: 'a', model: 'none', kind: 'agents' })

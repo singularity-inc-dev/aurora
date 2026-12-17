@@ -1,7 +1,6 @@
 import { HttpError } from './http.js'
-import { DEMO, projectOf, type Commit, type HandoverNote, type LedgerRow, type Member, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
-import { reserveStep } from './core/index.js'
-import { SEED_CAPS, SEED_TASKS } from './seed.js'
+import { projectOf, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { reserveStep, type ErasedLink } from './core/index.js'
 import { TEAM_ID } from './billing/stripe.js'
 
 export class ConflictError extends Error {}
@@ -38,6 +37,8 @@ export interface Store {
   project(id: string): Promise<Project | null>
   /** Display-only repo link (migration 006). Returns false if the project is gone; throws repo_unavailable if the column does not exist yet. */
   setRepoUrl(id: string, url: string): Promise<boolean>
+  /** Onboarding progress per team (migration 009). Throws onboarding_unavailable if the column does not exist yet. */
+  setOnboarding(id: string, state: OnboardingState): Promise<boolean>
   /** Landing page list (migration 007). 'duplicate' if the email is already there. Throws waitlist_unavailable if the table does not exist yet. */
   addWaitlist(e: WaitlistEntry): Promise<'created' | 'duplicate'>
   members(project: string): Promise<Member[]>
@@ -55,6 +56,10 @@ export interface Store {
   lastLedger(project?: string): Promise<LedgerRow | null>
   insertLedger(r: LedgerRow): Promise<void>
   allLedger(): Promise<LedgerRow[]>
+  /** Links left behind by ledger rows that were erased on purpose (migration 008). Empty when there are none or the table is not there. */
+  erasedLedger(): Promise<ErasedLink[]>
+  /** Highest sequence number among erased ledger rows (0 if none): a new row never reuses one. */
+  erasedMaxSeq(): Promise<number>
   // Billing (migration 005)
   credits(team: string): Promise<TeamCredits | null>
   /** Atomic: takes `n` credits only if the balance covers it. Never goes below zero. */
@@ -68,13 +73,13 @@ export interface Store {
   customerByStripeId(id: string): Promise<StripeCustomer | null>
   putCustomer(c: StripeCustomer): Promise<void>
 }
-/** Starter balance for the demo team (matches the 190 the Credits screen always showed). */
+/** Starting balance of the in-memory store (tests and local runs). */
 export const STARTER_CREDITS = 190
 
-/** No SUPABASE_URL: in-memory demo data (lost on a cold start). */
+/** No SUPABASE_URL: everything lives in memory (lost on a cold start). Used by tests and local runs; it starts empty. */
 class MemoryStore implements Store {
   r: Run[] = []; cm: Commit[] = []
-  t: Task[] = SEED_TASKS(); c: OwnerCap[] = SEED_CAPS.map(x => ({ ...x })); n: HandoverNote[] = []; l: LedgerRow[] = []
+  t: Task[] = []; c: OwnerCap[] = []; n: HandoverNote[] = []; l: LedgerRow[] = []
   pj: Project[] = []; mb: Member[] = []
   async tasks(project: string) { return this.t.filter(x => projectOf(x) === project).map(x => ({ ...x })) }
   async insertTask(t: Task) { this.t.push({ ...t }) }
@@ -89,10 +94,11 @@ class MemoryStore implements Store {
   private cf(project: string, owner: string) { return this.c.find(y => projectOf(y) === project && y.owner === owner) }
   async cap(project: string, owner: string) { const x = this.cf(project, owner); return x ? { ...x } : null }
   async insertCap(c: OwnerCap) { this.c.push({ ...c }) }
-  async createProject(name: string) { const k = name.toLowerCase(); if (k === DEMO || this.pj.some(p => p.name.toLowerCase() === k)) return null; const p = { id: crypto.randomUUID(), name, created_at: new Date().toISOString() }; this.pj.push(p); return { ...p } }
+  async createProject(name: string) { const k = name.toLowerCase(); if (this.pj.some(p => p.name.toLowerCase() === k)) return null; const p = { id: crypto.randomUUID(), name, created_at: new Date().toISOString() }; this.pj.push(p); return { ...p } }
   async projectByName(name: string) { const p = this.pj.find(x => x.name.toLowerCase() === name.toLowerCase()); return p ? { ...p } : null }
   async project(id: string) { const p = this.pj.find(x => x.id === id); return p ? { ...p } : null }
   async setRepoUrl(id: string, url: string) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.repo_url = url; return true }
+  async setOnboarding(id: string, state: OnboardingState) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.onboarding = { skipped: [...state.skipped] }; return true }
   wl: WaitlistEntry[] = []
   async addWaitlist(e: WaitlistEntry) { if (this.wl.some(x => x.email === e.email)) return 'duplicate' as const; this.wl.push({ ...e }); return 'created' as const }
   async members(project: string) { return this.mb.filter(m => m.project_id === project).map(m => ({ ...m })) }
@@ -110,6 +116,9 @@ class MemoryStore implements Store {
   async lastLedger(project?: string) { const rows = project === undefined ? this.l : this.l.filter(r => projectOf(r) === project); const x = rows[rows.length - 1]; return x ? { ...x } : null }
   async insertLedger(r: LedgerRow) { if (this.l.some(x => x.seq === r.seq)) throw new ConflictError(); this.l.push({ ...r }) }
   async allLedger() { return this.l.map(x => ({ ...x })) }
+  er: ErasedLink[] = []
+  async erasedLedger() { return this.er.map(x => ({ ...x })) }
+  async erasedMaxSeq() { return this.er.reduce((n, x) => Math.max(n, x.seq), 0) }
   tc: TeamCredits[] = [{ team_id: TEAM_ID, credits: STARTER_CREDITS, seats: 0, seat_status: null, seats_event_at: null }]; se: StripeEventRow[] = []; sc: StripeCustomer[] = []
   async credits(team: string) { const x = this.tc.find(y => y.team_id === team); return x ? { ...x } : null }
   async reserveCredits(team: string, n: number) { const x = this.tc.find(y => y.team_id === team); if (!x || !Number.isInteger(n) || n < 0 || x.credits < n) return false; x.credits -= n; return true }
@@ -179,7 +188,6 @@ class SupabaseStore implements Store {
     }
   }
   async createProject(name: string) {
-    if (name.toLowerCase() === DEMO) return null
     try { return (await this.rest<Project[]>('projects', { method: 'POST', body: JSON.stringify({ name }) }))[0] ?? null } catch (e) { if (e instanceof ConflictError) return null; throw e }
   }
   async projectByName(name: string) { return (await this.rest<Project[]>(`projects?name_key=eq.${encodeURIComponent(name.toLowerCase())}&select=*`))[0] ?? null }
@@ -187,6 +195,10 @@ class SupabaseStore implements Store {
   async setRepoUrl(id: string, url: string) {
     try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: url }) })).length > 0 }
     catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'repo_unavailable', 'Repo links are not switched on yet (the database needs migration 006).'); throw e }
+  }
+  async setOnboarding(id: string, state: OnboardingState) {
+    try { return (await this.rest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ onboarding: state }) })).length > 0 }
+    catch (e) { if (e instanceof HttpError && e.code === 'storage') throw new HttpError(503, 'onboarding_unavailable', 'Setup progress is not switched on yet (the database needs migration 009).'); throw e }
   }
   async addWaitlist(e: WaitlistEntry) {
     try {
@@ -218,6 +230,8 @@ class SupabaseStore implements Store {
   async lastLedger(project?: string) { return (await this.rest<LedgerRow[]>(`ledger?select=*${project === undefined ? '' : `&project_id=eq.${encodeURIComponent(project)}`}&order=seq.desc&limit=1`))[0] ?? null }
   async insertLedger(r: LedgerRow) { await this.rest('ledger', { method: 'POST', body: JSON.stringify(r) }) }
   allLedger() { return this.rest<LedgerRow[]>('ledger?select=*&order=seq.asc&limit=1000') }
+  async erasedLedger() { try { return await this.rest<ErasedLink[]>('ledger_erased?select=seq,prev_hash,hash,project_id&order=seq.asc&limit=1000') } catch { return [] } } // the table exists only after migration 008
+  async erasedMaxSeq() { try { return (await this.rest<Array<{ seq: number }>>('ledger_erased?select=seq&order=seq.desc&limit=1'))[0]?.seq ?? 0 } catch { return 0 } }
   async credits(team: string) { return (await this.rest<TeamCredits[]>(`team_credits?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }
   async reserveCredits(team: string, n: number) {
     if (!Number.isInteger(n) || n < 0) return false

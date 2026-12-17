@@ -7,7 +7,7 @@ import handbacks from '../api/handbacks'
 import chat from '../api/chat'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { verifyChain } from '../api/_lib/ledger'
-import { issueToken } from '../api/_lib/auth'
+import { issueToken, reseed, TEAM } from './fixtures'
 
 type H = (req: any, res: any) => Promise<void>
 async function call(h: unknown, method: string, body?: unknown, query: Record<string, string> = {}, headers: Record<string, string> = {}) {
@@ -17,15 +17,16 @@ async function call(h: unknown, method: string, body?: unknown, query: Record<st
   return { status, json }
 }
 // Every write now needs a signed session: the test signs in as the owner named in the body (default asha).
+const ASHA = { authorization: 'Bearer ' + issueToken('asha') }
 const post = (h: unknown, body: any) => call(h, 'POST', body, {}, { authorization: 'Bearer ' + issueToken(String(body?.approver ?? body?.owner ?? 'asha')) })
 
-beforeEach(() => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; resetStoreForTests() })
+beforeEach(async () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; await reseed() })
 
 describe('handover rules', () => {
   it('refuses when claims overlap another owner\'s open claims, and logs it', async () => {
     const r = await post(handover, { owner: 'asha', taskIds: ['t-schema-tweak'], capCents: 400 })
     expect(r.status).toBe(422); expect(r.json.code).toBe('claims_overlap'); expect(r.json.conflicts[0].owner).toBe('tom')
-    const l = await call(ledger, 'GET')
+    const l = await call(ledger, 'GET', undefined, {}, ASHA)
     expect(l.json.rows[0].kind).toBe('blocked'); expect(l.json.chain.ok).toBe(true)
   })
   it('refuses a cap over the owner cap and an estimate over the cap', async () => {
@@ -37,8 +38,8 @@ describe('handover rules', () => {
     const r = await post(handover, { owner: 'asha', taskIds: ['t-webhook-tests', 't-ledger-migration'], capCents: 700 })
     expect(r.status).toBe(201); expect(r.json.reservedCents).toBe(650)
     const store = getStore()
-    expect((await store.tasks('demo')).every(t => t.merged_at === null)).toBe(true)
-    expect((await store.cap('demo', 'asha'))!.spent_cents).toBe(650)
+    expect((await store.tasks(TEAM)).every(t => t.merged_at === null)).toBe(true)
+    expect((await store.cap(TEAM, 'asha'))!.spent_cents).toBe(650)
     // second handover would pass the cap now
     expect((await post(handover, { owner: 'asha', taskIds: ['t-invoice-pdf'], capCents: 200 })).json.code).toBe('over_owner_cap')
   })
@@ -71,15 +72,18 @@ describe('approve', () => {
   })
   it('lists handbacks without decided ones', async () => {
     await post(approve, a)
-    const ids = (await call(handbacks, 'GET')).json.handbacks.map((h: any) => h.id)
+    const ids = (await call(handbacks, 'GET', undefined, {}, ASHA)).json.handbacks.map((h: any) => h.id)
     expect(ids).not.toContain('t-rounding'); expect(ids).toContain('t-sigcheck')
   })
 })
 
 describe('ledger chain', () => {
   it('verifies, and breaks when a row is edited', async () => {
-    await call(ledger, 'GET'); await post(approve, { taskId: 't-rounding', approver: 'asha', headSha: 'c3e7b10' })
+    await post(approve, { taskId: 't-rounding', approver: 'asha', headSha: 'c3e7b10' })
+    await post(approve, { taskId: 't-sigcheck', approver: 'asha', headSha: 'b4c9a77' })
+    await post(reject, { taskId: 't-ratelimit', approver: 'tom', reason: 'x' })
     const rows = await getStore().allLedger()
+    expect(rows.length).toBeGreaterThan(2)
     expect(verifyChain(rows).ok).toBe(true)
     rows[2].what = 'Edited by hand'
     expect(verifyChain(rows)).toEqual({ ok: false, brokenAt: rows[2].seq })

@@ -14,7 +14,7 @@ export interface Task {
   evidence: Array<{ check: string; ok: boolean | null; detail: string }> | null
   agent_note: string | null    // text the agent wrote: always shown as UntrustedText
   acceptance: Array<{ path: string; contains: string }>
-  project_id?: string          // absent = the demo project (rows from before migration 004)
+  project_id?: string
   external?: boolean           // true = reported by an agent on the owner's own machine (a real git branch)
 }
 export type RunState = 'running' | 'handed_back' | 'blocked' | 'failed' | 'stopped'
@@ -33,11 +33,13 @@ export interface HandoverNote { project_id?: string; id: string; owner: string; 
 export type LedgerKind = 'agents' | 'manual' | 'handovers' | 'approval' | 'blocked' | 'billing'
 export interface LedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; model: string; kind: LedgerKind; prev_hash: string; hash: string; project_id?: string }
 
-/** The demo project: seeded sample data, signed in without a PIN, never mixed with real projects. */
-export const DEMO = 'demo'
-export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? DEMO
-export interface Project { id: string; name: string; created_at: string; repo_url?: string | null } // repo_url: migration 006; absent until it is run
-export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
+/** The team a row belongs to. Every row written by this code carries a project_id. */
+export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? ''
+/** Onboarding progress kept per team (migration 009). `skipped` holds the optional steps the admin chose to skip. */
+export interface OnboardingState { skipped: string[] }
+export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null } // repo_url: migration 006, onboarding: migration 009; absent until run
+export type AgentTool = 'hardy' | 'own'
+export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
 export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
 export interface StripeCustomer { team_id: string; customer_id: string; subscription_id: string | null }
 /** What one verified Stripe event does to the team. Built only from checked fields, never from free text. */

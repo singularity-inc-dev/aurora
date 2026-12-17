@@ -73,7 +73,7 @@ export async function webhook(req: Req) {
   const r = await store.applyStripeEvent(fx) // one transaction: event id recorded and effect applied, or already seen
   if (!r.ledgered) {
     // Also reached for a repeat whose first try died before the ledger write, so the row is never lost.
-    const row = await appendLedger(store, { who: 'Stripe', what: `${fx.summary} (${fx.type})`, allowed_by: 'Stripe webhook', model: 'none', kind: 'billing' })
+    const row = await appendLedger(store, { who: 'Stripe', what: `${fx.summary} (${fx.type})`, allowed_by: 'Stripe webhook', model: 'none', kind: 'billing', project_id: TEAM_ID })
     await store.markEventLedgered(fx.event_id, row.seq)
   }
   return { body: { received: true, handled: true, applied: r.applied } }

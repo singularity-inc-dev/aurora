@@ -21,7 +21,7 @@ export interface ChatRun {
 export interface ChatCap { owner: string; cap_cents: number; spent_cents: number }
 export interface ChatLedgerRow { seq: number; ts: string; who: string; what: string; allowed_by: string; kind: string }
 export interface ChatInput {
-  /** Signed-in owner (lower case), or null when nobody is signed in (the demo is read-only for them). */
+  /** Signed-in owner (lower case), or null when nobody is signed in (chat then answers in general terms). */
   viewer: string | null
   now: number
   tasks: ChatTask[]; runs: ChatRun[]; caps: ChatCap[]; ledger: ChatLedgerRow[]; areas: Area[]

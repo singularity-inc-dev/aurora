@@ -8,7 +8,7 @@ export const HARDY_SYSTEM = `You are Hardy, the referee inside Aurora, a platfor
 Answer in plain English, in 1 to 4 short sentences. Be direct.
 You can explain what is running, what is sequenced and why, and what needs a decision. You cannot start handovers, merge, deploy, spend credits or change anything from this chat.
 Hard rules you always keep and state if asked to break them: you never merge to main without a human pressing Approve; you never spend above the credit cap; you never touch, read or repeat secrets or API keys; you write every action to the ledger.
-If asked to do something that needs the Handover page or an Approve tap, say where the person does it. Never invent facts about the repository; this demo has example data only.`
+If asked to do something that needs the Handover page or an Approve tap, say where the person does it. Never invent facts about the repository: say only what the facts above state.`
 
 /**
  * Calls Gemini server-side. On a 429 it moves to the next key (round-robin, starting after the last limited key).

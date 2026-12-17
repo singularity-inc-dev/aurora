@@ -1,6 +1,6 @@
 /**
- * The project's repo link is DISPLAY-ONLY. Nothing in this app calls GitHub with it, and no token is ever
- * paired with it: Approve reads GITHUB_REPO / GITHUB_TOKEN from the server's environment (github.ts), never this value.
+ * The project's repo link is shown to the team. Approve merges for real only when this link names the very same repo as the
+ * server's GITHUB_REPO (github.ts): no token is ever paired with a repo a team typed in, and the link never picks the merge target.
  */
 const REPO_URL = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/
 
@@ -13,5 +13,3 @@ export function parseRepoUrl(v: unknown): string | null {
   return v
 }
 
-/** The demo's example project. Shown read-only; it is a constant, not stored, and nothing may merge or push to it. */
-export const DEMO_REPO = { project: 'Operon', url: 'https://github.com/hemanphadvas/operon-ai-procurement' } as const
