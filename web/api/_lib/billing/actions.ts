@@ -1,5 +1,5 @@
 import { HttpError, str, type Req } from '../http.js'
-import { requireOwner } from '../auth.js'
+import { requireMember } from '../auth.js'
 import { getStore, type Store } from '../store.js'
 import { jsonBody } from './raw.js'
 import { MAX_SEATS, PACK_CENTS, PACK_CREDITS, SEAT_CENTS, TEAM_ID, stripe } from './stripe.js'
@@ -33,7 +33,7 @@ export async function ensurePrice(lookupKey: string, create: Record<string, unkn
 }
 
 export async function checkout(req: Req) {
-  const owner = requireOwner(req)
+  const owner = await requireMember(req)
   const b = await jsonBody(req)
   const store = getStore()
   const base = baseUrl(req)
@@ -55,7 +55,7 @@ export async function checkout(req: Req) {
 }
 
 export async function portal(req: Req) {
-  requireOwner(req)
+  await requireMember(req)
   const store = getStore()
   const c = await store.customer(TEAM_ID)
   if (!c) throw new HttpError(409, 'no_customer', 'Nothing to manage yet: buy credits or seats first.')

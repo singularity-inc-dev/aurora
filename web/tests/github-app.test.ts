@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { invitePerson } from './people'
 import team from '../api/team'
 import handover from '../api/handover'
 import approve from '../api/approve'
@@ -22,9 +23,9 @@ const bearer = (t: string) => ({ authorization: 'Bearer ' + t })
 const act = (action: string, body: unknown, tok?: string) => call(team, 'POST', body, tok ? bearer(tok) : {}, { action })
 const SHA = 'a'.repeat(40)
 const mk = async (repo: string | null = 'acme/app') => {
-  const maya = (await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).json
-  await act('member', { name: 'Ben', pin: 'ben-pin-123', role: 'member' }, maya.token)
-  const ben = (await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).json
+  const maya = (await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).json
+  await invitePerson(act, maya.token, 'Ben', 'ben-pin-123')
+  const ben = (await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: 'ben-pin-123' })).json
   if (repo) await act('repo', { url: repo }, maya.token)
   return { maya, ben, id: maya.me.projectId as string }
 }
@@ -123,7 +124,7 @@ describe('connecting GitHub', () => {
   it('a state made by one team cannot be used by another team', async () => {
     setAppEnv(); const { maya } = await mk(); vi.stubGlobal('fetch', fakeGithub({ covers: 'acme/app' }).f)
     const st = stateOf((await act('github-connect', {}, maya.token)).json.url)
-    const zed = (await act('create', { project: 'Other', name: 'Zed', pin: 'zed-pin-123' })).json
+    const zed = (await act('create', { project: 'Other', name: 'Zed', email: 'zed@example.test', pin: 'zed-pin-123' })).json
     await act('repo', { url: 'acme/app' }, zed.token)
     expect((await act('github-return', { installationId: APP.installation, state: st }, zed.token)).json.code).toBe('bad_state')
   })

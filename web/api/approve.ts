@@ -1,5 +1,5 @@
 import { HttpError, bodyOf, route, str } from './_lib/http.js'
-import { requireOwner } from './_lib/auth.js'
+import { requireMember } from './_lib/auth.js'
 import { projectOf } from './_lib/types.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
@@ -13,7 +13,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 /** The only code in the app that merges. Once, by the owner, for the exact commit handed back. */
 export default route(['POST'], async req => {
   const b = bodyOf(req)
-  const me = requireOwner(req) // the signed-in member; the body cannot name someone else
+  const me = await requireMember(req) // the signed-in member; the body cannot name someone else
   const approver = me.owner
   const id = str(b.taskId, 80), sha = str(b.headSha, 64)
   if (!id || !sha) throw new HttpError(400, 'bad_request', 'taskId and headSha are required.')

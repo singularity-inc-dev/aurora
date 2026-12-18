@@ -40,7 +40,13 @@ export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? 
 export interface OnboardingState { skipped: string[] }
 export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null; github_installation_id?: string | null; github_connect_nonce?: string | null } // repo_url: migration 006, onboarding: 009, GitHub App columns: 010; absent until run
 export type AgentTool = 'hardy' | 'own'
-export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string }
+export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string; email?: string | null; email_verified_at?: string | null }
+/** Accounts (migration 011). Codes are stored as an HMAC only; the code itself exists in the email and nowhere else. */
+export type OtpPurpose = 'verify_email' | 'reset_pin' | 'role_change' | 'admin_transfer'
+export interface OtpRow { id: string; purpose: OtpPurpose; subject: string; team: string; email: string; code_hash: string; attempts: number; expires_at: string; consumed_at: string | null; created_at: string; meta: Record<string, unknown> | null }
+export interface InviteRow { id: string; token_hash: string; team: string; name: string; email: string; role: 'admin' | 'member'; agent_tool: AgentTool | null; emailed: boolean; expires_at: string; used_at: string | null; revoked_at: string | null; created_by: string; created_at: string }
+export type TransferStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired'
+export interface TransferRow { id: string; team: string; from_member: string; to_member: string; status: TransferStatus; expires_at: string; created_at: string; decided_at: string | null }
 export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
 export interface StripeCustomer { team_id: string; customer_id: string; subscription_id: string | null }
 /** What one verified Stripe event does to the team. Built only from checked fields, never from free text. */

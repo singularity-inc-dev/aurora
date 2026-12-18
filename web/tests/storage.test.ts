@@ -19,7 +19,7 @@ afterEach(() => { vi.unstubAllGlobals(); for (const k of ENV) delete process.env
 
 describe('production never falls back to memory', () => {
   it('in memory mode (local and tests) a team is created as before', async () => {
-    const r = await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })
+    const r = await call(team, 'POST', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' }, {}, { action: 'create' })
     expect(r.status).toBe(201)
   })
   it('VERCEL_ENV=production without Supabase settings: every route answers 503 storage_unavailable and nothing is created', async () => {
@@ -33,7 +33,7 @@ describe('production never falls back to memory', () => {
     process.env.SUPABASE_URL = 'https://secret-project.supabase.co'; process.env.SUPABASE_SERVICE_KEY = 'service-key-VALUE'
     for (const failing of [async () => { throw new Error('connect ECONNREFUSED secret-project.supabase.co') }, async () => new Response('{}', { status: 401 }), async () => new Response('{}', { status: 502 })]) {
       resetStoreForTests(); vi.stubGlobal('fetch', vi.fn(failing))
-      const r = await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })
+      const r = await call(team, 'POST', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' }, {}, { action: 'create' })
       expect(r.status).toBe(503); expect(r.json.code).toBe('storage_unavailable')
       expect(JSON.stringify(r.json)).not.toMatch(/secret-project|service-key/)
     }
@@ -57,7 +57,8 @@ describe('/api/health', () => {
     }))
     const r = await call(health, 'GET')
     expect(r.json.schema.ok).toBe(false)
-    expect(r.json.schema.missingMigrations).toEqual(['008', '010'])
+    expect(r.json.schema.missingMigrations).toEqual(['008', '010', '011'])
+    expect(r.json.schema.checks['otp_codes.code_hash']).toMatchObject({ migration: '011', state: 'missing' })
     expect(r.json.schema.checks['projects.repo_url']).toMatchObject({ migration: '006', state: 'ok' })
     expect(JSON.stringify(r.json)).not.toMatch(/x\.supabase\.co/)
   })

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { invitePerson } from './people'
 import team from '../api/team'
 import handover from '../api/handover'
 import approve from '../api/approve'
@@ -71,9 +72,9 @@ describe('repo input: every common way of writing a GitHub repo becomes https://
 
 describe('setting the repo link', () => {
   const mk = async () => {
-    const maya = (await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).json
-    await act('member', { name: 'Ben', pin: 'ben-pin-123', role: 'member' }, maya.token)
-    const ben = (await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).json
+    const maya = (await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).json
+    await invitePerson(act, maya.token, 'Ben', 'ben-pin-123')
+    const ben = (await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: 'ben-pin-123' })).json
     return { maya, ben }
   }
   it('an admin links it: shown on GET /team, written to the ledger as "repo linked", chain still verifies', async () => {
@@ -121,7 +122,7 @@ describe('setting the repo link', () => {
   })
   it('two teams can link the very same repo', async () => {
     const { maya } = await mk()
-    const zed = (await act('create', { project: 'Other', name: 'Zed', pin: 'zed-pin-123' })).json
+    const zed = (await act('create', { project: 'Other', name: 'Zed', email: 'zed@example.test', pin: 'zed-pin-123' })).json
     expect((await act('repo', { url: REPO }, maya.token)).status).toBe(200)
     expect((await act('repo', { url: REPO }, zed.token)).status).toBe(200)
     expect((await call(team, 'GET', undefined, bearer(zed.token))).json.repoUrl).toBe(REPO)
@@ -145,7 +146,7 @@ describe('setting the repo link', () => {
   })
   it('one team cannot read or change another team\'s link', async () => {
     const { maya } = await mk()
-    const zed = (await act('create', { project: 'Other', name: 'Zed', pin: 'zed-pin-123' })).json
+    const zed = (await act('create', { project: 'Other', name: 'Zed', email: 'zed@example.test', pin: 'zed-pin-123' })).json
     await act('repo', { url: REPO }, maya.token)
     expect((await call(team, 'GET', undefined, bearer(zed.token))).json.repoUrl).toBeNull()
     await act('repo', { url: 'https://github.com/zed/z' }, zed.token)
@@ -154,6 +155,7 @@ describe('setting the repo link', () => {
   it('without migration 006 (Supabase says the column is missing) it answers 503, not a crash', async () => {
     process.env.SUPABASE_URL = 'https://x.supabase.co'; process.env.SUPABASE_SERVICE_KEY = 'k'; resetStoreForTests()
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: any = {}) => {
+      if (String(url).includes('/members?')) return new Response('[{"id":"m1","project_id":"p1","name":"Maya","role":"admin"}]', { status: 200 })
       if (init.method === 'PATCH' && String(url).includes('/projects?')) return new Response('{"code":"PGRST204"}', { status: 400 })
       if (String(url).includes('/projects?')) return new Response('[{"id":"p1","name":"Acme","created_at":"2026-01-01T00:00:00Z"}]', { status: 200 })
       return new Response('[]', { status: 200 })
@@ -162,7 +164,7 @@ describe('setting the repo link', () => {
     const r = await act('repo', { url: REPO }, tok)
     expect(r.status).toBe(503); expect(r.json.code).toBe('repo_unavailable')
     // reading never breaks: no repo_url in the row just reads as no link
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('[{"id":"p1","name":"Acme","created_at":"2026-01-01T00:00:00Z"}]', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(String(url).includes('/members?') ? '[{"id":"m1","project_id":"p1","name":"Maya","role":"admin"}]' : '[{"id":"p1","name":"Acme","created_at":"2026-01-01T00:00:00Z"}]', { status: 200 })))
     const g = await call(team, 'GET', undefined, bearer(tok))
     expect(g.status).toBe(200); expect(g.json.repoUrl).toBeNull()
   })
@@ -183,7 +185,7 @@ describe('signed-out callers get nothing', () => {
 
 describe('the repo link alone never enables a merge', () => {
   it('linked repo, no GitHub App connected: Approve is ledger-only ("GitHub not connected") with no network call, even if old token settings exist', async () => {
-    const maya = (await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).json
+    const maya = (await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).json
     expect((await act('repo', { url: REPO }, maya.token)).status).toBe(200)
     process.env.GITHUB_TOKEN = 'ghp_OLDSHAREDTOKEN'; process.env.GITHUB_REPO = 'acme-co/app_1.x' // the old server-wide path: must be dead
     const task = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, bearer(maya.token))).json.task

@@ -15,4 +15,9 @@ export const SCHEMA_CHECKS: SchemaCheck[] = [
   { migration: '009', table: 'task_events', column: 'done_when' },
   { migration: '010', table: 'projects', column: 'github_installation_id' },
   { migration: '010', table: 'projects', column: 'github_connect_nonce' },
+  { migration: '011', table: 'members', column: 'email' },
+  { migration: '011', table: 'members', column: 'email_verified_at' },
+  { migration: '011', table: 'otp_codes', column: 'code_hash' },
+  { migration: '011', table: 'invites', column: 'token_hash' },
+  { migration: '011', table: 'admin_transfers', column: 'status' },
 ]

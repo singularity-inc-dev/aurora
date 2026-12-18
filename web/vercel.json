@@ -1,13 +1,41 @@
 {
-  "functions": { "api/*.ts": { "maxDuration": 30 } },
+  "functions": {
+    "api/*.ts": {
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
-    { "source": "/api/team/create", "destination": "/api/team?action=create" },
-    { "source": "/api/team/member", "destination": "/api/team?action=member" },
-    { "source": "/api/team/repo", "destination": "/api/team?action=repo" },
-    { "source": "/api/auth/signin", "destination": "/api/team?action=signin" },
-    { "source": "/api/team/github-connect", "destination": "/api/team?action=github-connect" },
-    { "source": "/api/team/github-return", "destination": "/api/team?action=github-return" },
-    { "source": "/api/team/onboarding", "destination": "/api/team?action=onboarding" },
-    { "source": "/api/waitlist", "destination": "/api/team?action=waitlist" }
+    {
+      "source": "/api/team/create",
+      "destination": "/api/team?action=create"
+    },
+    {
+      "source": "/api/team/repo",
+      "destination": "/api/team?action=repo"
+    },
+    {
+      "source": "/api/auth/signin",
+      "destination": "/api/team?action=signin"
+    },
+    {
+      "source": "/api/team/github-connect",
+      "destination": "/api/team?action=github-connect"
+    },
+    {
+      "source": "/api/team/github-return",
+      "destination": "/api/team?action=github-return"
+    },
+    {
+      "source": "/api/team/onboarding",
+      "destination": "/api/team?action=onboarding"
+    },
+    {
+      "source": "/api/team/:action",
+      "destination": "/api/team?action=:action"
+    },
+    {
+      "source": "/api/waitlist",
+      "destination": "/api/team?action=waitlist"
+    }
   ]
 }

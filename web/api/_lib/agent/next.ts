@@ -1,12 +1,12 @@
 import { route } from '../http.js'
-import { requireAgentOwner } from '../auth.js'
+import { requireMemberOrAgent } from '../auth.js'
 import { appendLedger } from '../ledger.js'
 import { getStore } from '../store.js'
 import { projectOf } from '../types.js'
 
 /** The owner's queued note for their own agent: the oldest running task whose worker is "agent". */
 export default route(['GET'], async req => {
-  const me = requireAgentOwner(req), owner = me.owner
+  const me = await requireMemberOrAgent(req), owner = me.owner
   const store = getStore()
   const runs = (await store.runs()).filter(r => projectOf(r) === me.projectId && r.owner === owner && r.worker === 'agent' && r.state === 'running').sort((a, b) => a.started_at.localeCompare(b.started_at))
   const run = runs[0]

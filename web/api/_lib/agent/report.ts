@@ -1,5 +1,5 @@
 import { HttpError, bodyOf, route, str } from '../http.js'
-import { requireAgentOwner } from '../auth.js'
+import { requireMemberOrAgent } from '../auth.js'
 import { appendLedger } from '../ledger.js'
 import { getStore } from '../store.js'
 import { projectOf } from '../types.js'
@@ -11,7 +11,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/
 
 /** The agent's handback: branch, head, changed files, test result. Hardy gates it exactly like any other commit. */
 export default route(['POST'], async req => {
-  const me = requireAgentOwner(req), owner = me.owner
+  const me = await requireMemberOrAgent(req), owner = me.owner
   const b = bodyOf(req)
   const id = str(b.taskId, 80), branch = str(b.branch, 200), head = typeof b.headSha === 'string' ? b.headSha.trim().toLowerCase() : ''
   const test = TESTS.find(t => t === b.testResult)
