@@ -62,6 +62,7 @@ Web app, run in the Supabase SQL editor (`web/supabase/migrations/`):
 9. `009_onboarding.sql`
 10. `010_github_installation.sql`
 11. `011_accounts_otp_invites.sql` (emails, codes, invites, admin hand-over; accounts need it)
+12. `012_mail_tests.sql` (counts the admin's test emails; only the "Send a test email" button needs it)
 
 A full list with what each unlocks, and the check `GET /api/health` runs per migration, is in [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
 

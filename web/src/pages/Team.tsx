@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useSession } from '../auth'
-import { InviteForm, InviteList } from '../components/Account'
+import { InviteForm, InviteList, MailPanel } from '../components/Account'
 import { RepoLink, useRepo } from '../components/RepoLink'
 import { GithubConnect, RepoForm } from '../components/SetupForms'
 import { MembersPanel, TransferPanel, type Member } from '../components/TeamAdmin'
@@ -24,6 +24,7 @@ export default function Team() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: '1 1 320px', minWidth: 0 }}>
         <section className="panel" aria-label="Invite a person"><div className="ph"><strong>Invite a person</strong></div><InviteForm onDone={load} /></section>
         <section className="panel" aria-label="Project repo"><div className="ph"><strong>Project repo</strong></div><RepoForm onLinked={() => setTick(t => t + 1)} /><GithubConnect /></section>
+        <MailPanel />
         <TransferPanel members={members} />
       </div>
     </div>

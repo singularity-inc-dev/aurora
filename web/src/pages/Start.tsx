@@ -36,7 +36,7 @@ export default function Start() {
         {holdRepo && <GithubConnect mode="action" />}
         <div style={{ padding: '12px 18px 18px' }}>{holdRepo ? <button className="btn p" onClick={() => setHoldRepo(false)}>Continue</button> : <button className="btn" onClick={() => skip('repo')}>Skip for now</button>}</div></>)
       case 'people': return adminOnly(<>
-        <div style={{ padding: '18px 18px 0' }}><strong>Optional.</strong> Invite a teammate by email. They open the link, set their own name and PIN, and choose their agent tool.</div>
+        <div style={{ padding: '18px 18px 0' }}><strong>Optional.</strong> Invite a teammate by email. They open the link and set their own name and PIN.</div>
         <InviteForm onDone={reload} /><div style={{ padding: '0 18px' }}><InviteList /></div>
         <div style={{ padding: '0 18px 18px' }}><button className="btn" onClick={() => skip('people')}>Just me for now</button></div></>)
       case 'task': return <><div style={{ padding: '18px 18px 0' }}>A task note tells the agent what to do, when it is done, and its limits. It is saved as a real task.</div><TaskNoteForm onSaved={() => { changed(); reload() }} title="First task note" /></>

@@ -76,7 +76,7 @@ describe('accounts', () => {
     expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' }, a.token)).status).toBe(404) // the old add-with-a-PIN route is gone
     const list = (await call(team, 'GET', undefined, bearer(a.token))).json.members
     expect(list.map((m: any) => [m.name, m.role])).toEqual([['Maya', 'admin'], ['Ben', 'member']])
-    expect((await call(team, 'GET', undefined, bearer(ben.token))).json.members[0]).toEqual({ name: 'Maya', role: 'admin', agentTool: null }) // a member sees no addresses
+    expect((await call(team, 'GET', undefined, bearer(ben.token))).json.members[0]).toEqual({ name: 'Maya', role: 'admin' }) // a member sees no addresses
     const l = await call(ledger, 'GET', undefined, bearer(a.token)); expect(l.json.rows.some((x: any) => x.what.includes('Invited Ben'))).toBe(true)
   })
   it('a member of project A cannot act in project B, and sees none of its data', async () => {

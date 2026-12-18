@@ -10,7 +10,9 @@ export const setPendingChallenge = (c: typeof pending) => { pending = c }
 export const hasPendingChallenge = () => !!pending
 export const takePendingChallenge = () => { const c = pending; pending = null; return c }
 
-export type Me = { name: string; role: 'admin' | 'member'; email: string | null; emailVerified: boolean; agentTool: 'hardy' | 'own' | null; mailOn: boolean }
+export type Me = { name: string; role: 'admin' | 'member'; email: string | null; emailVerified: boolean; mailOn: boolean }
+/** The one sentence used everywhere email is missing. */
+export const EMAIL_OFF = 'Email is not switched on for this Aurora server yet.'
 export const ME_EVENT = 'aurora:me'
 /** The signed-in person as the database has them right now. A role changed by someone else shows up here, and the saved session follows it. */
 export function useMe(): Me | null {

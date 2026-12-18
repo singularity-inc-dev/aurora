@@ -1,12 +1,12 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { HttpError, q1, type Req } from './http.js'
 import { LOCK_AFTER, LOCK_MS, checkPin, deriveKey, hashPin, issueToken, pinValid, principalOf, type Principal } from './auth.js'
 import { appendLedger } from './ledger.js'
-import { NOT_CONFIGURED, mailReady, sendMail } from './mailer.js'
+import { MailFailure, NOT_CONFIGURED, REASON_TEXT, mailReady, mailState, sendMail } from './mailer.js'
 import { consumeOtp, createOtp } from './otp.js'
 import { getStore, type Store } from './store.js'
 import { repoSlug } from './github.js'
-import type { AgentTool, InviteRow, Member, TransferRow } from './types.js'
+import type { InviteRow, Member, TransferRow } from './types.js'
 
 /**
  * Accounts beyond sign-in: email addresses and their one-time-code check, invites and joining, forgotten PINs, member controls,
@@ -15,7 +15,6 @@ import type { AgentTool, InviteRow, Member, TransferRow } from './types.js'
  */
 export const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
-export const TOOLS: AgentTool[] = ['hardy', 'own']
 export const INVITE_TTL_MS = 7 * 24 * 3_600_000, TRANSFER_TTL_MS = 48 * 3_600_000
 export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 export const emailOf = (v: unknown) => text(v, 254).toLowerCase()
@@ -24,7 +23,6 @@ export const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `$
 const nowIso = () => new Date().toISOString()
 const ledger = (store: Store, projectId: string, who: string, what: string) => appendLedger(store, { who: cap1(who), what, allowed_by: cap1(who), model: 'none', kind: 'manual', project_id: projectId })
 
-export const toolText = (t: AgentTool | null | undefined) => (t === 'own' ? 'their own agent' : "Hardy's built-in agent")
 export const sessionFor = (m: Pick<Member, 'id' | 'project_id' | 'name' | 'role'>, projectName: string) => {
   const p = principalOf(m)
   return { token: issueToken(p), me: { name: m.name, role: m.role, owner: p.owner, projectId: p.projectId, project: projectName } }
@@ -73,13 +71,17 @@ export async function startVerify(store: Store, m: Member): Promise<{ sent: bool
 
 const needVerified = (m: Member) => { if (!m.email || !m.email_verified_at) throw new HttpError(409, 'email_not_verified', 'Verify your email address first. Codes for sensitive changes go to it.') }
 const teamAdmins = async (store: Store, team: string) => (await store.members(team)).filter(x => x.role === 'admin')
-const inviteView = (i: InviteRow) => ({ id: i.id, name: i.name, email: i.email, role: i.role, agentTool: i.agent_tool, emailed: i.emailed, expiresAt: i.expires_at })
 const hashToken = (t: string) => createHmac('sha256', deriveKey('aurora-invite-v1')).update(t).digest('hex')
+/** The link's secret is derived from the invite id with a server key, so an admin can be shown the link again later without the secret being stored. */
+const tokenFor = (id: string) => createHmac('sha256', deriveKey('aurora-invite-link-v1')).update(id).digest('base64url')
+const linkFor = (req: Req, token: string) => `${appBase(req)}/#/join/${token}`
+/** The link is shown only when the stored hash matches the derived secret (invites made before this change cannot be shown again). */
+const inviteView = (i: InviteRow, req?: Req) => ({ id: i.id, name: i.name, email: i.email, role: i.role, emailed: i.emailed, expiresAt: i.expires_at, link: req && i.token_hash === hashToken(tokenFor(i.id)) ? linkFor(req, tokenFor(i.id)) : null })
 const usable = (i: InviteRow | null, now = Date.now()) => !!i && !i.used_at && !i.revoked_at && Date.parse(i.expires_at) > now
 const BAD_INVITE = new HttpError(404, 'invalid_invite', 'This invite link is not valid or has expired. Ask your team admin for a new one.')
 
 /** Actions that need a signed-in member (the public ones are pin-forgot, pin-reset and join). */
-export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'member-tool', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel'])
+export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel'])
 
 type Result = { status?: number; body: Record<string, unknown> }
 
@@ -92,16 +94,20 @@ export async function accountsGet(action: string | undefined, req: Req, me: Prin
     if (!inv || !usable(inv)) throw BAD_INVITE
     const [proj, mem] = await Promise.all([store.project(inv.team), store.members(inv.team)])
     if (!proj) throw BAD_INVITE
-    return { body: { team: proj.name, role: inv.role, name: inv.name, email: inv.email, agentTool: inv.agent_tool, repo: repoSlug(proj.repo_url) ?? null, people: mem.length } }
+    return { body: { team: proj.name, role: inv.role, name: inv.name, email: inv.email, repo: repoSlug(proj.repo_url) ?? null, people: mem.length } }
   }
   if (!me) return null
   if (action === 'me') {
     const m = await store.memberById(me.memberId); if (!m) throw new HttpError(401, 'sign_in', 'Sign in first.')
-    return { body: { name: m.name, role: m.role, email: m.email ?? null, emailVerified: !!m.email_verified_at, agentTool: m.agent_tool ?? null, mailOn: mailReady() } }
+    return { body: { name: m.name, role: m.role, email: m.email ?? null, emailVerified: !!m.email_verified_at, mailOn: mailReady() } }
   }
   if (action === 'invites') {
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can see invites.')
-    return { body: { invites: (await store.invites(me.projectId)).filter(i => usable(i)).map(inviteView), mailOn: mailReady() } }
+    return { body: { invites: (await store.invites(me.projectId)).filter(i => usable(i)).map(i => inviteView(i, req)), mailOn: mailReady() } }
+  }
+  if (action === 'mail-status') {
+    if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can see the email status.')
+    return { body: { ...(await mailState()) } }
   }
   if (action === 'transfer') {
     const all = await store.transfers(me.projectId), mem = await store.members(me.projectId), nameOf = (id: string) => mem.find(x => x.id === id)?.name ?? 'Someone'
@@ -149,19 +155,18 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!inv || !usable(inv)) throw BAD_INVITE
     if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
     if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', 'The PIN must be at least 6 characters.')
-    const tool = TOOLS.find(t => t === b.agentTool) ?? inv.agent_tool ?? 'hardy'
     const proj = await store.project(inv.team); if (!proj) throw BAD_INVITE
     if (await store.member(inv.team, name)) throw new HttpError(409, 'name_taken', 'That name is already used in this team. Pick another.')
     if (await store.memberByEmail(inv.team, inv.email)) throw new HttpError(409, 'email_taken', 'This address already has an account in this team. Sign in instead.')
     // Single use: claim the invite first (compare-and-set), then create the person; give the invite back if that fails.
     const usedAt = nowIso()
     if (!(await store.patchInvite(inv.id, { used_at: usedAt }, { used_at: null, revoked_at: null }))) throw BAD_INVITE
-    const m: Member = { id: crypto.randomUUID(), project_id: inv.team, name, role: inv.role, agent_tool: tool, email: inv.email, email_verified_at: inv.emailed ? usedAt : null, ...(await hashPin(b.pin)), failed_attempts: 0, locked_until: null, created_at: usedAt }
+    const m: Member = { id: crypto.randomUUID(), project_id: inv.team, name, role: inv.role, email: inv.email, email_verified_at: inv.emailed ? usedAt : null, ...(await hashPin(b.pin)), failed_attempts: 0, locked_until: null, created_at: usedAt }
     let ok = false
     try { ok = await store.insertMember(m) } catch (e) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw e }
     if (!ok) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw new HttpError(409, 'name_taken', 'That name is already used in this team. Pick another.') }
     await store.insertCap({ project_id: inv.team, owner: name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
-    await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite (agent: ${toolText(tool)})`)
+    await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`)
     return { status: 201, body: { ...sessionFor(m, proj.name), team: proj.name } }
   }
 
@@ -188,15 +193,6 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     await ledger(store, m.project_id, m.name, 'Verified their email address')
     return { body: { verified: true } }
   }
-  if (action === 'member-tool') {
-    const tool = TOOLS.find(t => t === b.agentTool); if (!tool) throw new HttpError(400, 'bad_tool', 'Pick an agent tool.')
-    const id = text(b.memberId, 80) || me.memberId
-    if (id !== me.memberId && me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can change someone else’s agent tool.')
-    const t = await store.memberById(id); if (!t || t.project_id !== me.projectId) throw new HttpError(404, 'not_found', 'That person is not in this team.')
-    await store.patchMember(id, { agent_tool: tool }, {})
-    await ledger(store, me.projectId, me.name, `Set ${t.name}'s agent tool to ${toolText(tool)}`)
-    return { body: { agentTool: tool } }
-  }
   if (action === 'transfer-respond') {
     const t = (await store.transfers(me.projectId)).find(x => x.id === b.id && x.to_member === me.memberId)
     if (!t || t.status !== 'pending') throw new HttpError(404, 'not_found', 'There is no open request like that for you.')
@@ -217,13 +213,13 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
 
   // ---------- admin only ----------
   if (me.role !== 'admin') {
-    if (['invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel'].includes(action ?? '')) throw new HttpError(403, 'not_admin', 'Only an admin can do this.')
+    if (['invite-create', 'invite-revoke', 'mail-test', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel'].includes(action ?? '')) throw new HttpError(403, 'not_admin', 'Only an admin can do this.')
     return null
   }
   const adminM = (await store.memberById(me.memberId))!
 
   if (action === 'invite-create') {
-    const name = text(b.name, 24), email = emailOf(b.email), role = b.role === 'admin' ? 'admin' : 'member', tool = TOOLS.find(t => t === b.agentTool) ?? null
+    const name = text(b.name, 24), email = emailOf(b.email), role = b.role === 'admin' ? 'admin' : 'member'
     if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
     if (!EMAIL.test(email)) throw new HttpError(400, 'bad_email', 'Enter a valid email address.')
     if (await store.member(me.projectId, name)) throw new HttpError(409, 'name_taken', 'That name is already used in this team.')
@@ -231,17 +227,28 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     const live = (await store.invites(me.projectId)).filter(i => usable(i))
     if (live.length >= 50) throw new HttpError(429, 'too_many_invites', 'There are 50 open invites. Revoke some first.')
     for (const o of live.filter(i => i.email === email)) await store.patchInvite(o.id, { revoked_at: nowIso() }, { used_at: null, revoked_at: null })
-    const token = randomBytes(32).toString('base64url'), proj = await store.project(me.projectId)
-    const inv: InviteRow = { id: crypto.randomUUID(), token_hash: hashToken(token), team: me.projectId, name, email, role, agent_tool: tool, emailed: false, expires_at: new Date(Date.now() + INVITE_TTL_MS).toISOString(), used_at: null, revoked_at: null, created_by: me.memberId, created_at: nowIso() }
-    const link = `${appBase(req)}/#/join/${token}`
-    let emailed = false
-    if (mailReady()) {
-      try { await sendMail({ to: email, subject: `${me.name} invited you to ${proj?.name ?? 'a team'} on Aurora`, text: `${me.name} invited you to join "${proj?.name}" on Aurora as ${role}.\n\nOpen this link to set your name and PIN (it works once, for this address only, for 7 days):\n${link}\n\nIf you did not expect this, ignore this email.` }); emailed = true } catch { emailed = false }
+    const id = crypto.randomUUID(), token = tokenFor(id), proj = await store.project(me.projectId)
+    const inv: InviteRow = { id, token_hash: hashToken(token), team: me.projectId, name, email, role, agent_tool: null, emailed: false, expires_at: new Date(Date.now() + INVITE_TTL_MS).toISOString(), used_at: null, revoked_at: null, created_by: me.memberId, created_at: nowIso() }
+    const link = linkFor(req, token)
+    let emailed = false, failure: string | null = null
+    if (!mailReady()) failure = 'Email is not switched on for this Aurora server yet.'
+    else {
+      try { await sendMail({ to: email, subject: `${me.name} invited you to ${proj?.name ?? 'a team'} on Aurora`, text: `${me.name} invited you to join "${proj?.name}" on Aurora as ${role}.\n\nOpen this link to set your name and PIN (it works once, for this address only, for 7 days):\n${link}\n\nIf you did not expect this, ignore this email.` }); emailed = true }
+      catch (e) { failure = e instanceof MailFailure ? REASON_TEXT[e.reason] : 'the email could not be sent' }
     }
     inv.emailed = emailed
-    await store.insertInvite(inv)
-    await ledger(store, me.projectId, me.name, `Invited ${name} to the team as ${role}`)
-    return { status: 201, body: { invite: inviteView(inv), emailed, ...(emailed ? {} : { link, reason: mailReady() ? 'send_failed' : 'email_off' }) } }
+    await store.insertInvite(inv)   // kept even when the email failed: the admin can copy the link
+    await ledger(store, me.projectId, me.name, `Invited ${name} to the team as ${role}${emailed ? '' : ' (the email was not sent; the link was copied by hand)'}`)
+    return { status: 201, body: { invite: inviteView(inv), emailed, link, ...(emailed ? {} : { reason: mailReady() ? 'send_failed' : 'email_off', reasonText: failure }) } }
+  }
+  if (action === 'mail-test') {
+    if (!mailReady()) throw NOT_CONFIGURED
+    if (!adminM.email) throw new HttpError(409, 'no_email', 'Add your email address first, so the test has somewhere to go.')
+    const since = new Date(Date.now() - 3_600_000).toISOString()
+    if ((await store.mailTestCount(me.memberId, since)) >= 3) throw new HttpError(429, 'slow_down', 'You already sent 3 test emails in the last hour. Try again later.')
+    await store.insertMailTest(me.projectId, me.memberId)   // counted before sending, so a failing provider cannot be hammered either
+    await sendMail({ to: adminM.email, subject: 'Aurora test email', text: 'This is a test message from your Aurora server. If you can read it, email works.' })
+    return { body: { sentTo: maskEmail(adminM.email) } }
   }
   if (action === 'invite-revoke') {
     const inv = (await store.invites(me.projectId)).find(i => i.id === b.id)

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { plain, refreshMe, useMe } from '../account'
+import { EMAIL_OFF, plain, refreshMe, useMe } from '../account'
 import { CHANGED_EVENT } from '../onboarding'
 import { Dropdown, MenuButton } from './Dropdown'
 import { Note } from './SetupForms'
 
-export type Member = { id: string; name: string; role: 'admin' | 'member'; agentTool: 'hardy' | 'own' | null; email: string | null; emailVerified: boolean }
-const TOOLS = [{ value: 'hardy', label: 'Hardy’s built-in agent' }, { value: 'own', label: 'Their own agent' }]
+export type Member = { id: string; name: string; role: 'admin' | 'member'; email: string | null; emailVerified: boolean }
 const changed = () => window.dispatchEvent(new Event(CHANGED_EVENT))
 const Cap = ({ id, children }: { id: string; children: React.ReactNode }) => <label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 6 }}>{children}</label>
 
@@ -24,12 +23,11 @@ function CodeStep({ sentTo, withPin, label, onConfirm, onCancel }: { sentTo: str
     </form>)
 }
 
-/** The members list with the admin's controls: agent tool, role (confirmed with an emailed code), remove (after a confirmation). */
+/** The members list with the admin's controls: role (confirmed with an emailed code), remove (after a confirmation). */
 export function MembersPanel({ members, reload }: { members: Member[] | null; reload: () => void }) {
-  const me = useMe()
+  const me = useMe(), mailOn = !!me?.mailOn
   const [pending, setPending] = useState<{ member: Member; role: 'admin' | 'member'; challengeId: string; sentTo: string } | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<Member | null>(null), [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  const setTool = async (m: Member, agentTool: string) => { setMsg(null); const r = await api('/team/member-tool', { method: 'POST', body: { memberId: m.id, agentTool } }); if (r.ok) reload(); else setMsg({ kind: 'err', text: plain(r) }) }
   const startRole = async (m: Member, role: 'admin' | 'member') => {
     setMsg(null)
     const r = await api<{ challengeId: string; sentTo: string }>('/team/role-start', { method: 'POST', body: { memberId: m.id, role } })
@@ -42,12 +40,12 @@ export function MembersPanel({ members, reload }: { members: Member[] | null; re
         <div key={m.id} className="row member-row" style={i === 0 ? { borderTop: 0 } : undefined}>
           <span className="av">{m.name.slice(0, 2).toUpperCase()}</span>
           <span style={{ flex: '1 1 160px', minWidth: 0 }}>{m.name}<span className="cap" style={{ display: 'block', overflowWrap: 'anywhere' }}>{m.email ?? 'no email yet'} · <span className={m.emailVerified ? 'vbadge ok' : 'vbadge'}>{m.emailVerified ? '✓ verified' : 'not verified'}</span></span></span>
-          <span style={{ width: 190 }}><Dropdown label={`Agent tool for ${m.name}`} value={m.agentTool ?? ''} placeholder="Not chosen" onChange={v => setTool(m, v)} options={TOOLS} /></span>
           <span className="pill">{m.role}</span>
           {m.name !== me?.name && <MenuButton label={`Actions for ${m.name}`} className="chip" align="right" actions={[
-            m.role === 'member' ? { key: 'make-admin', label: 'Make admin', onSelect: () => startRole(m, 'admin') } : { key: 'make-member', label: 'Make member', onSelect: () => startRole(m, 'member') },
+            m.role === 'member' ? { key: 'make-admin', label: 'Make admin', disabled: !mailOn, hint: mailOn ? undefined : 'needs email', onSelect: () => startRole(m, 'admin') } : { key: 'make-member', label: 'Make member', disabled: !mailOn, hint: mailOn ? undefined : 'needs email', onSelect: () => startRole(m, 'member') },
             { key: 'remove', label: 'Remove from team', danger: true, onSelect: () => setConfirmRemove(m) }]}>⋯<span className="sr"> Actions for {m.name}</span></MenuButton>}
         </div>))}
+        {me && !mailOn && <div className="cap" style={{ padding: '12px 18px', borderTop: '1px solid var(--line)' }}>{EMAIL_OFF} Changing a role needs an emailed code, so it is off until email is on.</div>}
         {members && members.length === 1 && <div className="cap" style={{ padding: 18 }}>It is just you so far. Invite a teammate: they get a link to set their own name and PIN.</div>}</div>
       {confirmRemove && <div role="alertdialog" aria-label={`Remove ${confirmRemove.name}`} style={{ padding: 18, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>Remove <strong>{confirmRemove.name}</strong> from the team? They are signed out at once and cannot sign in again unless you invite them. Their past work and ledger entries stay.</div>
@@ -83,7 +81,7 @@ export function TransferPanel({ members }: { members: Member[] | null }) {
   return (
     <section className="panel" aria-label="Hand over the admin role" style={{ alignSelf: 'start' }}><div className="ph"><strong>Hand over the admin role</strong></div>
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {out ? <>
+        {me && !me.mailOn && !out ? <Note kind="info">{EMAIL_OFF} Handing over the admin role needs an emailed code, so it is off until email is on.</Note> : out ? <>
           <Note kind="info">Waiting for {out.to} to accept. The offer ends {new Date(out.expiresAt).toLocaleString()}. Nothing changes until they accept.</Note>
           <div><button className="btn" onClick={cancel}>Cancel the offer</button></div></> : !me?.emailVerified ? <Note kind="info">Verify your own email first. The code for this goes to it.</Note> : !others.length ? <Note kind="info">Invite someone first. The new admin must be in the team.</Note> : <>
           <div className="cap">You choose someone with a verified email. We email you a code; you enter it and your PIN; then they accept in the app. After that you become a member.</div>
