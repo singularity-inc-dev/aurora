@@ -1,5 +1,6 @@
 import { reseed } from './fixtures'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { invitePerson } from './people'
 import team from '../api/team'
 import handover from '../api/handover'
 import approve from '../api/approve'
@@ -24,21 +25,21 @@ const bearer = (t: string) => ({ authorization: 'Bearer ' + t })
 const SHA = 'a'.repeat(40)
 const seen: string[] = [] // every response body, to prove no PIN or hash ever leaves
 
-const mkTeam = async (project = 'Acme', name = 'Maya', pin = 'maya-pin-1') => (await act('create', { project, name, pin })).json
+const mkTeam = async (project = 'Acme', name = 'Maya', pin = 'maya-pin-1') => (await act('create', { project, name, email: `${name.toLowerCase()}@example.test`, pin })).json
 beforeEach(async () => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY']) delete process.env[k]; process.env.GEMINI_KEY_1 = 'SECRET-ONE'; await reseed(); seen.length = 0 })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.GEMINI_KEY_1 })
 
 describe('accounts', () => {
   it('creating a team makes the admin and signs them in; the ledger records it', async () => {
-    const r = await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })
+    const r = await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })
     expect(r.status).toBe(201); expect(r.json.me).toMatchObject({ name: 'Maya', role: 'admin' }); expect(r.json.token).toBeTruthy()
     const l = await call(ledger, 'GET', undefined, bearer(r.json.token))
     expect(l.json.rows.some((x: any) => x.what.includes('Created the team "Acme"'))).toBe(true)
-    expect((await act('create', { project: 'acme', name: 'Other', pin: 'other-pin-1' })).status).toBe(409) // team names are unique, any case
+    expect((await act('create', { project: 'acme', name: 'Other', email: 'other@example.test', pin: 'other-pin-1' })).status).toBe(409) // team names are unique, any case
   })
   it('PIN rules: at least 6 characters; stored as scrypt with a per-member salt', async () => {
-    expect((await act('create', { project: 'Acme', name: 'Maya', pin: '12345' })).status).toBe(400)
-    const t = await mkTeam(); await act('member', { name: 'Ben', pin: 'same-pin-99', role: 'member' }, t.token); await act('member', { name: 'Cy', pin: 'same-pin-99', role: 'member' }, t.token)
+    expect((await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: '12345' })).status).toBe(400)
+    const t = await mkTeam(); await invitePerson(act, t.token, 'Ben', 'same-pin-99'); await invitePerson(act, t.token, 'Cy', 'same-pin-99')
     const ms = await getStore().members((await getStore().projectByName('Acme'))!.id)
     expect(ms.length).toBe(3)
     const [ben, cy] = ms.filter(m => m.name !== 'Maya')
@@ -47,32 +48,36 @@ describe('accounts', () => {
   })
   it('wrong PIN is refused; the right one signs in; unknown names look the same', async () => {
     await mkTeam()
-    const bad = await act('signin', { project: 'Acme', name: 'Maya', pin: 'wrong-pin-1' }), none = await act('signin', { project: 'Acme', name: 'Nobody', pin: 'wrong-pin-1' }), nop = await act('signin', { project: 'Nope', name: 'Maya', pin: 'maya-pin-1' })
+    const bad = await act('signin', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'wrong-pin-1' }), none = await act('signin', { project: 'Acme', name: 'Nobody', email: 'nobody@example.test', pin: 'wrong-pin-1' }), nop = await act('signin', { project: 'Nope', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })
     expect([bad.status, none.status, nop.status]).toEqual([401, 401, 401]); expect(none.json).toEqual(bad.json); expect(nop.json).toEqual(bad.json)
-    const ok = await act('signin', { project: 'acme', name: 'maya', pin: 'maya-pin-1' })
+    const ok = await act('signin', { project: 'acme', name: 'maya', email: 'maya@example.test', pin: 'maya-pin-1' })
     expect(ok.status).toBe(200); expect(ok.json.me.name).toBe('Maya')
   })
   it('5 wrong PINs lock the member for 10 minutes, even for the right PIN; the ledger says so', async () => {
     const t = await mkTeam()
-    for (let i = 0; i < 5; i++) expect((await act('signin', { project: 'Acme', name: 'Maya', pin: 'wrong-pin-' + i })).status).toBe(401)
-    const locked = await act('signin', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })
+    for (let i = 0; i < 5; i++) expect((await act('signin', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'wrong-pin-' + i })).status).toBe(401)
+    const locked = await act('signin', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })
     expect(locked.status).toBe(429); expect(locked.json.code).toBe('locked')
     const l = await call(ledger, 'GET', undefined, bearer(t.token))
     expect(l.json.rows.some((x: any) => x.what.includes('Locked Maya'))).toBe(true)
     vi.useFakeTimers(); vi.setSystemTime(Date.now() + 11 * 60_000)
-    expect((await act('signin', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).status).toBe(200) // after 10 minutes
+    expect((await act('signin', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).status).toBe(200) // after 10 minutes
     vi.useRealTimers()
     expect(verifyChain(await getStore().allLedger()).ok).toBe(true)
   })
-  it('only an admin can add members; names are unique inside a team', async () => {
+  it('only an admin can invite; names and addresses are unique inside a team; nobody is added without the invite link', async () => {
     const a = await mkTeam()
-    expect((await act('member', { name: 'Ben', pin: 'ben-pin-123', role: 'member' }, a.token)).status).toBe(201)
+    expect((await invitePerson(act, a.token, 'Ben', 'ben-pin-123')).status).toBe(201)
     const ben = (await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).json
-    expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' }, ben.token)).json.code).toBe('not_admin')
-    expect((await act('member', { name: 'ben', pin: 'ben-pin-999', role: 'member' }, a.token)).status).toBe(409)
-    expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' })).status).toBe(401) // no token
-    expect((await call(team, 'GET', undefined, bearer(a.token))).json.members).toEqual([{ name: 'Maya', role: 'admin', agentTool: null }, { name: 'Ben', role: 'member', agentTool: null }])
-    const l = await call(ledger, 'GET', undefined, bearer(a.token)); expect(l.json.rows.some((x: any) => x.what.includes('Added Ben'))).toBe(true)
+    expect((await act('invite-create', { name: 'Cy', email: 'cy@example.test' }, ben.token)).json.code).toBe('not_admin')
+    expect((await act('invite-create', { name: 'ben', email: 'other@example.test' }, a.token)).status).toBe(409)
+    expect((await act('invite-create', { name: 'Cy', email: 'BEN@example.test' }, a.token)).json.code).toBe('email_taken')
+    expect((await act('invite-create', { name: 'Cy', email: 'cy@example.test' })).status).toBe(401) // no token
+    expect((await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' }, a.token)).status).toBe(404) // the old add-with-a-PIN route is gone
+    const list = (await call(team, 'GET', undefined, bearer(a.token))).json.members
+    expect(list.map((m: any) => [m.name, m.role])).toEqual([['Maya', 'admin'], ['Ben', 'member']])
+    expect((await call(team, 'GET', undefined, bearer(ben.token))).json.members[0]).toEqual({ name: 'Maya', role: 'admin', agentTool: null }) // a member sees no addresses
+    const l = await call(ledger, 'GET', undefined, bearer(a.token)); expect(l.json.rows.some((x: any) => x.what.includes('Invited Ben'))).toBe(true)
   })
   it('a member of project A cannot act in project B, and sees none of its data', async () => {
     const a = await mkTeam('Alpha', 'Ann', 'ann-pin-123'), b = await mkTeam('Beta', 'Bob', 'bob-pin-123')
@@ -94,9 +99,9 @@ describe('accounts', () => {
   it('a PIN, hash or salt is never in any response', async () => {
     const pins = ['maya-pin-1', 'ben-pin-123']
     const rs: any[] = []
-    const t = await act('create', { project: 'Acme', name: 'Maya', pin: pins[0] }); rs.push(t)
-    rs.push(await act('member', { name: 'Ben', pin: pins[1], role: 'member' }, t.json.token))
-    rs.push(await act('signin', { project: 'Acme', name: 'Ben', pin: pins[1] }), await act('signin', { project: 'Acme', name: 'Ben', pin: 'nope-nope' }))
+    const t = await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: pins[0] }); rs.push(t)
+    rs.push(await invitePerson(act, t.json.token, 'Ben', pins[1]))
+    rs.push(await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: pins[1] }), await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: 'nope-nope' }))
     rs.push(await call(team, 'GET', undefined, bearer(t.json.token)), await call(ledger, 'GET', undefined, bearer(t.json.token)), await call(tick, 'POST', {}, bearer(t.json.token)))
     const all = JSON.stringify(rs); const m = (await getStore().members((await getStore().projectByName('Acme'))!.id))[0]
     for (const bad of [...pins, 'nope-nope', m.pin_hash, m.pin_salt, 'pin_hash', 'pin_salt']) expect(all).not.toContain(bad)
@@ -111,8 +116,8 @@ describe('accounts', () => {
   })
   it('end to end: create a team, add two people, hand over a task, only the right owner can approve it', async () => {
     const maya = await mkTeam()
-    await act('member', { name: 'Ben', pin: 'ben-pin-123', role: 'member' }, maya.token); await act('member', { name: 'Cy', pin: 'cy-pin-1234', role: 'member' }, maya.token)
-    const ben = (await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).json, cy = (await act('signin', { project: 'Acme', name: 'Cy', pin: 'cy-pin-1234' })).json
+    await invitePerson(act, maya.token, 'Ben', 'ben-pin-123'); await invitePerson(act, maya.token, 'Cy', 'cy-pin-1234')
+    const ben = (await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: 'ben-pin-123' })).json, cy = (await act('signin', { project: 'Acme', name: 'Cy', email: 'cy@example.test', pin: 'cy-pin-1234' })).json
     const task = (await call(handover, 'PUT', { title: 'Invoice PDF', claims: 'src/invoices', estCents: 200 }, bearer(ben.token))).json.task
     expect(task.id).toBeTruthy()
     // Cy cannot hand over Ben's task

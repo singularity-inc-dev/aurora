@@ -1,5 +1,5 @@
 import { HttpError, bodyOf, route, str } from './_lib/http.js'
-import { requireOwner, type Principal } from './_lib/auth.js'
+import { requireMember, type Principal } from './_lib/auth.js'
 import { HARDY_SYSTEM, generate } from './_lib/gemini.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
@@ -29,7 +29,7 @@ async function contextFor(me: Principal): Promise<HardyContext> {
 
 export default route(['POST'], async req => {
   limit(req, 'chat', 20) // 20 messages a minute per caller address: protects the Gemini quota
-  const me = requireOwner(req)
+  const me = await requireMember(req)
   const b = bodyOf(req)
   const message = str(b.message, 2000)
   if (!message) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')

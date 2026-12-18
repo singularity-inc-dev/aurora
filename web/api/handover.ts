@@ -1,5 +1,5 @@
 import { HttpError, bodyOf, q1, route, str } from './_lib/http.js'
-import { requireOwner } from './_lib/auth.js'
+import { requireMember } from './_lib/auth.js'
 import { appendLedger } from './_lib/ledger.js'
 import { CENTS_PER_CREDIT, checkBranches, checkBudget, checkClaims, type Refusal } from './_lib/rules.js'
 import { getStore } from './_lib/store.js'
@@ -11,7 +11,7 @@ import { TEAM_ID } from './_lib/billing/stripe.js'
 
 export default route(['GET', 'POST', 'PUT'], async req => {
   const store = getStore()
-  const me = requireOwner(req) // every call is a signed-in member; the project and the owner both come from the token
+  const me = await requireMember(req) // every call is a signed-in member; the project and the owner both come from the token
   const o = me.owner
   if (req.method === 'GET') {
     const [tasks, cap, member] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o), store.member(me.projectId, me.name)])

@@ -1,11 +1,11 @@
 import { HttpError, bodyOf, route, str } from '../http.js'
-import { requireAgentOwner } from '../auth.js'
+import { requireMemberOrAgent } from '../auth.js'
 import { getStore } from '../store.js'
 import { projectOf } from '../types.js'
 
 /** "Still working." Resets the idle clock. May carry the cents the agent has spent so far; the tick enforces the task cap. */
 export default route(['POST'], async req => {
-  const me = requireAgentOwner(req), owner = me.owner
+  const me = await requireMemberOrAgent(req), owner = me.owner
   const b = bodyOf(req)
   const id = str(b.taskId, 80)
   if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')

@@ -132,7 +132,7 @@ describe('real Approve (GitHub App)', () => {
   let who: Record<string, string>, taskId: string, branch: string
   const setup = async () => {
     setAppEnv()
-    const made = (await call(team, 'POST', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' }, {}, { action: 'create' })).json
+    const made = (await call(team, 'POST', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' }, {}, { action: 'create' })).json
     who = { authorization: 'Bearer ' + made.token }
     expect((await call(team, 'POST', { url: 'https://github.com/acme/app' }, who, { action: 'repo' })).status).toBe(200)
     await getStore().setGithubInstallation(made.me.projectId, APP.installation) // what a verified connect stores

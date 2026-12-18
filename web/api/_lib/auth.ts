@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { HttpError, type Req } from './http.js'
+import { getStore } from './store.js'
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 const TTL_MS = 8 * 3_600_000
@@ -57,6 +58,19 @@ export function requireOwner(req: Req): Principal {
   if (!p) throw new HttpError(401, 'sign_in', 'Sign in first.')
   return p
 }
+/**
+ * The signed-in member, checked against the database on EVERY call. The token only says who the caller claims to be; the member's
+ * existence, name and role come from the database. A removed member's token stops working at once, and a role change takes effect
+ * on the next request.
+ */
+export async function requireMember(req: Req, allowAgent = false): Promise<Principal> {
+  const p = verifyToken(bearer(req), Date.now(), allowAgent)
+  if (!p) throw new HttpError(401, 'sign_in', allowAgent ? 'Send a valid agent token or session in the Authorization header.' : 'Sign in first.')
+  const m = await getStore().memberById(p.memberId)
+  if (!m || m.project_id !== p.projectId) throw new HttpError(401, 'sign_in', 'Sign in first.')
+  return { ...principalOf(m), agent: p.agent }
+}
+export const requireMemberOrAgent = (req: Req) => requireMember(req, true)
 /** The member named by a session token OR an agent token. Only the agent API uses this. */
 export function requireAgentOwner(req: Req): Principal {
   const p = verifyToken(bearer(req), Date.now(), true)

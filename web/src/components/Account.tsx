@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import { hasPendingChallenge, plain, refreshMe, takePendingChallenge, useMe } from '../account'
+import { CHANGED_EVENT } from '../onboarding'
+import { Dropdown } from './Dropdown'
+import { Note } from './SetupForms'
+
+const Label = ({ id, children, hint }: { id: string; children: React.ReactNode; hint?: string }) => <label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 6 }}>{children}{hint && <span style={{ fontWeight: 400 }}> · {hint}</span>}</label>
+const changed = () => window.dispatchEvent(new Event(CHANGED_EVENT))
+
+/**
+ * Add and verify an email address: send a code, type it. Used on the first setup step, in the notice for older accounts, and wherever a code is asked for.
+ * If the server has no email provider it says so, once, and nothing else is offered.
+ */
+export function VerifyEmail({ onDone }: { onDone?: () => void }) {
+  const me = useMe()
+  const [email, setEmail] = useState(''), [challenge, setChallenge] = useState<{ id: string; to?: string } | null>(null)
+  const [code, setCode] = useState(''), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [done, setDone] = useState(false)
+  useEffect(() => { const p = takePendingChallenge(); if (p) setChallenge({ id: p.challengeId, to: p.sentTo }) }, [])
+  useEffect(() => { if (me?.email && !email) setEmail(me.email) }, [me?.email]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!me) return null
+  if (me.emailVerified || done) return <Note kind="ok">Email verified{me.email ? `: ${me.email}` : ''}</Note>
+  const send = async () => {
+    setErr(null); setBusy(true)
+    const r = await api<{ challengeId?: string; sentTo?: string; alreadyVerified?: boolean }>('/team/email-send', { method: 'POST', body: email && email !== me.email ? { email } : {} })
+    setBusy(false)
+    if (!r.ok) { setErr(plain(r)); return }
+    if (r.data.alreadyVerified) { refreshMe(); return }
+    setChallenge({ id: r.data.challengeId!, to: r.data.sentTo }); setCode('')
+  }
+  const verify = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true)
+    const r = await api('/team/email-verify', { method: 'POST', body: { challengeId: challenge!.id, code } })
+    setBusy(false)
+    if (!r.ok) { setErr(plain(r)); return }
+    setDone(true); refreshMe(); changed(); onDone?.()
+  }
+  return (
+    <form onSubmit={verify} aria-label="Verify email" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div><Label id="ve-email">Email address</Label>
+        <input id="ve-email" className="in" type="email" value={email} onChange={e => { setEmail(e.target.value); setChallenge(null) }} autoComplete="email" placeholder="you@example.com" /></div>
+      {!challenge && <div><button type="button" className="btn p" onClick={send} disabled={busy || !email.includes('@')}>{busy ? 'Sending…' : 'Send code'}</button></div>}
+      {challenge && <>
+        <div><Label id="ve-code" hint={challenge.to ? `sent to ${challenge.to}` : undefined}>6-digit code</Label>
+          <input id="ve-code" className="in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn p" type="submit" disabled={busy || code.length !== 6}>Verify</button><button type="button" className="btn" onClick={send} disabled={busy}>Send a new code</button></div></>}
+      {err && <Note kind="err">{err}</Note>}
+    </form>)
+}
+
+/** A slim notice for accounts whose address is missing or not verified yet (this includes accounts made before email existed). */
+export function EmailNotice() {
+  const me = useMe(), [open, setOpen] = useState(hasPendingChallenge), [thanks, setThanks] = useState(false)
+  useEffect(() => { if (!thanks) return; const t = setTimeout(() => setThanks(false), 5000); return () => clearTimeout(t) }, [thanks])
+  if (thanks) return <div className="notice" role="status"><Note kind="ok">Email verified</Note></div>
+  if (!me || me.emailVerified) return null
+  return (
+    <div className="notice" role="region" aria-label="Verify your email">
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong>{me.email ? 'Verify your email' : 'Add and verify your email'}</strong>
+        <span className="cap">{me.email ? 'Not verified yet.' : 'Your account has no email yet.'} It lets you reset a forgotten PIN and confirm admin changes.</span>
+        <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : me.email ? 'Verify' : 'Add email'}</button>
+      </div>
+      {open && <div style={{ marginTop: 12, maxWidth: 420 }}>{!me.mailOn && <Note kind="info">Email is not set up on this Aurora server yet, so a code cannot be sent. Ask your admin.</Note>}<VerifyEmail onDone={() => { setOpen(false); setThanks(true) }} /></div>}
+    </div>)
+}
+
+type Transfer = { id: string; from: string; to: string; expiresAt: string }
+/** "X wants to make you admin": shown on every page for the person who was offered the role. */
+export function TransferBanner() {
+  const [t, setT] = useState<Transfer | null>(null), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const me = useMe()
+  useEffect(() => { let on = true; if (me) api<{ incoming: Transfer[] }>('/team?action=transfer').then(r => { if (on && r.ok) setT(r.data.incoming[0] ?? null) }); return () => { on = false } }, [me?.name, me?.role]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = () => api<{ incoming: Transfer[] }>('/team?action=transfer').then(r => { if (r.ok) setT(r.data.incoming[0] ?? null) }); window.addEventListener('aurora:tick', h); return () => window.removeEventListener('aurora:tick', h) }, [])
+  if (!t) return null
+  const answer = async (accept: boolean) => {
+    setErr(null); setBusy(true)
+    const r = await api('/team/transfer-respond', { method: 'POST', body: { id: t.id, accept } })
+    setBusy(false)
+    if (!r.ok) { setErr(plain(r)); if (r.code === 'expired' || r.code === 'transfer_void' || r.code === 'not_found') setT(null); return }
+    setT(null); refreshMe(); changed()
+  }
+  return (
+    <div className="notice" role="region" aria-label="Admin role offered">
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong>{t.from} wants to make you admin</strong>
+        <span className="cap">You become admin and {t.from} becomes a member. Ends {new Date(t.expiresAt).toLocaleString()}.</span>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}><button className="btn p" disabled={busy} onClick={() => answer(true)}>Accept</button><button className="btn" disabled={busy} onClick={() => answer(false)}>Decline</button></span>
+      </div>
+      {err && <div style={{ marginTop: 8 }}><Note kind="err">{err}</Note></div>}
+    </div>)
+}
+
+export type Invite = { id: string; name: string; email: string; role: 'admin' | 'member'; agentTool: 'hardy' | 'own' | null; emailed: boolean; expiresAt: string }
+/** Admin: invite a person by email. Aurora sends a single-use link (7 days, that address only); without email the admin copies it. */
+export function InviteForm({ onDone }: { onDone?: () => void }) {
+  const [f, setF] = useState({ name: '', email: '', role: 'member', agentTool: 'hardy' })
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null), [link, setLink] = useState<string | null>(null), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false)
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault(); setMsg(null); setLink(null); setCopied(false); setBusy(true)
+    const r = await api<{ emailed: boolean; link?: string; invite: Invite }>('/team/invite-create', { method: 'POST', body: f })
+    setBusy(false)
+    if (!r.ok) { setMsg({ kind: 'err', text: plain(r) }); return }
+    if (r.data.emailed) setMsg({ kind: 'ok', text: `Invite sent to ${f.email}. The link works once, for that address, for 7 days.` })
+    else { setLink(r.data.link ?? null); setMsg({ kind: 'info', text: 'No email was sent. Copy the link and send it to them yourself. It works once, for 7 days.' }) }
+    setF({ name: '', email: '', role: 'member', agentTool: 'hardy' }); changed(); onDone?.()
+  }
+  const copy = async () => { try { await navigator.clipboard.writeText(link!); setCopied(true) } catch { setCopied(false) } }
+  const field = (id: string, label: string, el: React.ReactNode, hint?: string) => <div><Label id={id}>{label}</Label>{el}{hint && <div className="cap" style={{ marginTop: 4 }}>{hint}</div>}</div>
+  return (
+    <form onSubmit={add} aria-label="Invite a person" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {field('pf-n', 'Name', <input id="pf-n" className="in" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoComplete="off" />, 'Letters, numbers, - or _')}
+      {field('pf-e', 'Email', <input id="pf-e" className="in" type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} autoComplete="off" />)}
+      {field('pf-r', 'Role', <Dropdown id="pf-r" label="Role" value={f.role} onChange={v => setF({ ...f, role: v })} options={[{ value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }]} />)}
+      {field('pf-a', 'Their agent tool', <Dropdown id="pf-a" label="Their agent tool" value={f.agentTool} onChange={v => setF({ ...f, agentTool: v })} options={[{ value: 'hardy', label: 'Hardy’s built-in agent' }, { value: 'own', label: 'Their own agent (on their machine)' }]} />, 'They can change it when they join.')}
+      {msg && <Note kind={msg.kind}>{msg.text}</Note>}
+      {link && <div style={{ display: 'flex', gap: 8 }}><input className="in" readOnly value={link} aria-label="Invite link" onFocus={e => e.currentTarget.select()} /><button type="button" className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>}
+      <div><button className="btn p" type="submit" disabled={!f.name || !f.email || busy}>{busy ? 'Inviting…' : 'Send invite'}</button></div>
+    </form>)
+}
+
+/** Open invites, with a Revoke button. */
+export function InviteList({ reloadKey = 0 }: { reloadKey?: number }) {
+  const [list, setList] = useState<Invite[] | null>(null), [err, setErr] = useState<string | null>(null)
+  const load = () => api<{ invites: Invite[] }>('/team?action=invites').then(r => { if (r.ok) setList(r.data.invites) })
+  useEffect(() => { load(); window.addEventListener(CHANGED_EVENT, load); return () => window.removeEventListener(CHANGED_EVENT, load) }, [reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!list || !list.length) return null
+  const revoke = async (id: string) => { setErr(null); const r = await api('/team/invite-revoke', { method: 'POST', body: { id } }); if (r.ok) { changed(); load() } else setErr(plain(r)) }
+  return (
+    <section className="panel" aria-label="Open invites"><div className="ph"><strong>Open invites</strong></div>
+      {list.map((i, n) => <div key={i.id} className="row" style={n === 0 ? { borderTop: 0 } : undefined}><span style={{ flex: 1, minWidth: 0 }}>{i.name}<span className="cap"> · {i.email} · {i.role} · ends {new Date(i.expiresAt).toLocaleDateString()}</span></span><button className="btn" onClick={() => revoke(i.id)} aria-label={`Revoke the invite for ${i.name}`}>Revoke</button></div>)}
+      {err && <div style={{ padding: 12 }}><Note kind="err">{err}</Note></div>}
+    </section>)
+}

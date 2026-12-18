@@ -7,7 +7,7 @@
 - Work comes back as a short list of decisions. Nothing shared changes until its owner approves.
 - Two parts: a web app in `web/` (the Beta Version) and a Paperclip plugin in `plugin/` (the pilot build).
 
-**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) is the landing page (launch countdown, "Join a pilot" list, "Beta Version" button). Every team is real: you create it with a PIN, then follow the six-step setup.
+**Live link:** https://web-ivory-eta-90.vercel.app. The front page (`/`) is the landing page (launch countdown, "Join a pilot" list, "Beta Version" button). Every team is real: you create it with your email and a PIN, confirm the email with a 6-digit code, then follow the guided setup. Teammates join only through an emailed invite link.
 
 ## The 5 rules
 
@@ -36,7 +36,8 @@ Set in Vercel, Project Settings, Environment Variables. Never commit values.
 Web app (`web/`):
 
 - `AUTH_SECRET` is required, at least 16 characters. It is the only key that signs sessions. If it is missing or too short, sign-in is refused with a clear error and `/api/health` reports `authSecret: false`. There is no fallback to any other key.
-- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (without them the API keeps data in memory and loses it on a cold start; local testing only)
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (required in production: without them the API answers 503 `storage_unavailable` and the app says so; memory storage is for local testing and tests only)
+- Email, one of: `RESEND_API_KEY` + `EMAIL_FROM`, or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` + `EMAIL_FROM` (codes and invites; without it those actions answer 503 `email_not_configured`)
 - `GEMINI_KEY_1` to `GEMINI_KEY_4`, `GEMINI_MODEL`
 - `DEFAULT_CAP_CENTS`, `ALLOWED_ORIGIN`
 - `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG` (real merges, through a GitHub App each team installs on its own repo; see [docs/GITHUB-APP.md](docs/GITHUB-APP.md))
@@ -57,18 +58,27 @@ Web app, run in the Supabase SQL editor (`web/supabase/migrations/`):
 5. `005_stripe_billing.sql`
 6. `006_project_repo_url.sql` (optional: without it, repo links are off and everything else works)
 7. `007_waitlist.sql` (optional: without it, the landing page's "Join a pilot" form answers "not switched on yet" and everything else works)
+8. `008_remove_demo.sql`
+9. `009_onboarding.sql`
+10. `010_github_installation.sql`
+11. `011_accounts_otp_invites.sql` (emails, codes, invites, admin hand-over; accounts need it)
+
+A full list with what each unlocks, and the check `GET /api/health` runs per migration, is in [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
 
 Plugin (`plugin/migrations/`): `001_task_events` · `002_night_runs` · `003_morning_briefing` · `004_invites_and_pull_requests` · `005_invite_agent_user` · `006_handover` · `007_claims` · `008_conflicts` · `009_join_attempts` · `010_shared_files` · `011_run_flags` · `012_handover_notes` · `013_replay`.
 
 ## Limits to know
 
 - Vercel Hobby allows 12 functions. The web app uses exactly 12 (`web/api/*.ts` plus `agent/[action].ts` and `billing/[action].ts`). Add routes inside an existing function, not as a new file.
-- Rate limits (per caller address, counted separately on each server instance): sign-in 10 a minute, team create 5, add member 20, repo link 20, demo entry 40, agent bridge 120, Hardy chat 20.
+- Rate limits (per caller address, counted separately on each server instance): sign-in 10 a minute, team create 5, invite and account actions 30 a minute each, repo link 20, agent bridge 120, Hardy chat 20.
 - Team credits are one shared balance for the whole deployment, not one per team.
 
 ## More
 
+- [Go-live checklist](docs/GO-LIVE-CHECKLIST.md)
 - [What is real, mocked, not built](docs/WHAT-IS-REAL.md)
+- [GitHub App setup](docs/GITHUB-APP.md)
+- [Control audit](AUDIT.md)
 - [Removing the old demo team from a database](docs/REMOVE-DEMO.md)
 - [Submission write-up](docs/SUBMISSION.md)
 - [Testing and running it](docs/TESTING.md) (the old README)

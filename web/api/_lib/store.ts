@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 import { TEAM_ID } from './billing/stripe.js'
 
@@ -49,6 +49,22 @@ export interface Store {
   member(project: string, name: string): Promise<Member | null>
   insertMember(m: Member): Promise<boolean>
   patchMember(id: string, patch: Partial<Member>, guard: Guard): Promise<Member | null>
+  /** Accounts (migration 011). Throws accounts_unavailable if the tables are not there yet. */
+  memberById(id: string): Promise<Member | null>
+  memberByEmail(project: string, email: string): Promise<Member | null>
+  deleteMember(id: string): Promise<boolean>
+  insertOtp(o: OtpRow): Promise<void>
+  otp(id: string): Promise<OtpRow | null>
+  patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard): Promise<OtpRow | null>
+  /** How many codes were made since `sinceIso` for this member (`subject`) or this address (`email`). Counted in the database, not in memory. */
+  otpCount(by: { subject: string } | { email: string }, sinceIso: string): Promise<number>
+  insertInvite(i: InviteRow): Promise<void>
+  inviteByHash(hash: string): Promise<InviteRow | null>
+  invites(team: string): Promise<InviteRow[]>
+  patchInvite(id: string, patch: Partial<InviteRow>, guard: Guard): Promise<InviteRow | null>
+  insertTransfer(t: TransferRow): Promise<void>
+  transfers(team: string): Promise<TransferRow[]>
+  patchTransfer(id: string, patch: Partial<TransferRow>, guard: Guard): Promise<TransferRow | null>
   runs(): Promise<Run[]>
   insertRun(r: Run): Promise<void>
   /** Compare-and-swap: UPDATE runs SET ... WHERE task_id = ? AND state = guard.state. Returns null if the state moved. */
@@ -76,12 +92,15 @@ export interface Store {
   customer(team: string): Promise<StripeCustomer | null>
   customerByStripeId(id: string): Promise<StripeCustomer | null>
   putCustomer(c: StripeCustomer): Promise<void>
+  /** Does this table (and column) exist? Used only by /api/health. 'error' = storage did not answer properly. */
+  probe(table: string, column: string): Promise<'ok' | 'missing' | 'error'>
 }
 /** Starting balance of the in-memory store (tests and local runs). */
 export const STARTER_CREDITS = 190
 
 /** No SUPABASE_URL: everything lives in memory (lost on a cold start). Used by tests and local runs; it starts empty. */
 class MemoryStore implements Store {
+  async probe() { return 'ok' as const }
   r: Run[] = []; cm: Commit[] = []
   t: Task[] = []; c: OwnerCap[] = []; n: HandoverNote[] = []; l: LedgerRow[] = []
   pj: Project[] = []; mb: Member[] = []
@@ -112,6 +131,22 @@ class MemoryStore implements Store {
   async member(project: string, name: string) { const m = this.mb.find(x => x.project_id === project && x.name.toLowerCase() === name.toLowerCase()); return m ? { ...m } : null }
   async insertMember(m: Member) { if (this.mb.some(x => x.project_id === m.project_id && x.name.toLowerCase() === m.name.toLowerCase())) return false; this.mb.push({ ...m }); return true }
   async patchMember(id: string, patch: Partial<Member>, guard: Guard) { const x = this.mb.find(y => y.id === id); if (!x) return null; for (const [k, v] of Object.entries(guard)) if (((x as unknown as Record<string, unknown>)[k] ?? null) !== v) return null; Object.assign(x, patch); return { ...x } }
+  async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
+  async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
+  async deleteMember(id: string) { const n = this.mb.length; this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
+  ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
+  private ok(x: object, guard: Guard) { for (const [k, v] of Object.entries(guard)) if (((x as Record<string, unknown>)[k] ?? null) !== v) return false; return true }
+  async insertOtp(o: OtpRow) { this.ot.push({ ...o }) }
+  async otp(id: string) { const x = this.ot.find(y => y.id === id); return x ? { ...x } : null }
+  async patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard) { const x = this.ot.find(y => y.id === id); if (!x || !this.ok(x, guard)) return null; Object.assign(x, patch); return { ...x } }
+  async otpCount(by: { subject: string } | { email: string }, since: string) { return this.ot.filter(o => Date.parse(o.created_at) >= Date.parse(since) && ('subject' in by ? o.subject === by.subject : o.email === by.email)).length }
+  async insertInvite(i: InviteRow) { this.iv.push({ ...i }) }
+  async inviteByHash(h: string) { const x = this.iv.find(y => y.token_hash === h); return x ? { ...x } : null }
+  async invites(team: string) { return this.iv.filter(y => y.team === team).map(y => ({ ...y })) }
+  async patchInvite(id: string, patch: Partial<InviteRow>, guard: Guard) { const x = this.iv.find(y => y.id === id); if (!x || !this.ok(x, guard)) return null; Object.assign(x, patch); return { ...x } }
+  async insertTransfer(t: TransferRow) { this.tf.push({ ...t }) }
+  async transfers(team: string) { return this.tf.filter(y => y.team === team).map(y => ({ ...y })) }
+  async patchTransfer(id: string, patch: Partial<TransferRow>, guard: Guard) { const x = this.tf.find(y => y.id === id); if (!x || !this.ok(x, guard)) return null; Object.assign(x, patch); return { ...x } }
   async reserveSpend(project: string, owner: string, cents: number) { const x = this.cf(project, owner); if (!x) return false; const n = reserveStep(x, cents); if (n === null) return false; x.spent_cents = n; return true }
   async releaseSpend(project: string, owner: string, cents: number) { const x = this.cf(project, owner); if (x) x.spent_cents = Math.max(0, x.spent_cents - cents) }
   async runs() { return this.r.map(x => ({ ...x })) }
@@ -231,6 +266,29 @@ class SupabaseStore implements Store {
     const g = Object.entries(guard).map(([k, v]) => (v === null ? `${k}=is.null` : `${k}=eq.${encodeURIComponent(String(v))}`)).join('&')
     return (await this.rest<Member[]>(`members?id=eq.${encodeURIComponent(id)}${g ? '&' + g : ''}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null
   }
+  async memberById(id: string) { return (await this.rest<Member[]>(`members?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async memberByEmail(project: string, email: string) {
+    try { return (await this.rest<Member[]>(`members?project_id=eq.${encodeURIComponent(project)}&email=eq.${encodeURIComponent(email.toLowerCase())}&select=*`))[0] ?? null }
+    catch (e) { throw this.accountsOff(e) }
+  }
+  async deleteMember(id: string) { return (await this.rest<Member[]>(`members?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' })).length > 0 }
+  private accountsOff(e: unknown) { return e instanceof HttpError && e.code === 'storage' ? new HttpError(503, 'accounts_unavailable', 'Email accounts are not switched on yet (the database needs migration 011).') : e }
+  private async acc<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { throw this.accountsOff(e) } }
+  private gq(guard: Guard) { return Object.entries(guard).map(([k, v]) => (v === null ? `${k}=is.null` : `${k}=eq.${encodeURIComponent(String(v))}`)).join('&') }
+  async insertOtp(o: OtpRow) { await this.acc('otp_codes', { method: 'POST', body: JSON.stringify(o) }) }
+  async otp(id: string) { return (await this.acc<OtpRow[]>(`otp_codes?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard) { return (await this.acc<OtpRow[]>(`otp_codes?id=eq.${encodeURIComponent(id)}&${this.gq(guard)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }
+  async otpCount(by: { subject: string } | { email: string }, since: string) {
+    const col = 'subject' in by ? `subject=eq.${encodeURIComponent(by.subject)}` : `email=eq.${encodeURIComponent(by.email)}`
+    return (await this.acc<Array<{ id: string }>>(`otp_codes?${col}&created_at=gte.${encodeURIComponent(since)}&select=id&limit=50`)).length
+  }
+  async insertInvite(i: InviteRow) { await this.acc('invites', { method: 'POST', body: JSON.stringify(i) }) }
+  async inviteByHash(h: string) { return (await this.acc<InviteRow[]>(`invites?token_hash=eq.${encodeURIComponent(h)}&select=*`))[0] ?? null }
+  invites(team: string) { return this.acc<InviteRow[]>(`invites?team=eq.${encodeURIComponent(team)}&select=*&order=created_at.desc&limit=200`) }
+  async patchInvite(id: string, patch: Partial<InviteRow>, guard: Guard) { return (await this.acc<InviteRow[]>(`invites?id=eq.${encodeURIComponent(id)}&${this.gq(guard)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }
+  async insertTransfer(t: TransferRow) { await this.acc('admin_transfers', { method: 'POST', body: JSON.stringify(t) }) }
+  transfers(team: string) { return this.acc<TransferRow[]>(`admin_transfers?team=eq.${encodeURIComponent(team)}&select=*&order=created_at.desc&limit=50`) }
+  async patchTransfer(id: string, patch: Partial<TransferRow>, guard: Guard) { return (await this.acc<TransferRow[]>(`admin_transfers?id=eq.${encodeURIComponent(id)}&${this.gq(guard)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }
   runs() { return this.rest<Run[]>('runs?select=*&limit=500') }
   async insertRun(r: Run) { await this.rest('runs', { method: 'POST', body: JSON.stringify(r) }) }
   async patchRun(id: string, patch: Partial<Run>, guard: RunGuard) {
@@ -268,16 +326,27 @@ class SupabaseStore implements Store {
   async lastStripeEvent() { return (await this.rest<StripeEventRow[]>('stripe_events?select=*&order=received_at.desc&limit=1'))[0] ?? null }
   async customer(team: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }
   async customerByStripeId(id: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?customer_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async probe(table: string, column: string) {
+    try { await this.rest(`${encodeURIComponent(table)}?select=${encodeURIComponent(column)}&limit=1`); return 'ok' as const }
+    catch (e) { const r = storageReason(e); return r === 'schema_missing' || r === 'bad_request' ? 'missing' as const : 'error' as const }
+  }
   async putCustomer(c: StripeCustomer) { await this.rest('stripe_customers?on_conflict=team_id', { method: 'POST', body: JSON.stringify(c), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
 }
 
 let current: Store | null = null
+const supa = () => { const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ''), key = process.env.SUPABASE_SERVICE_KEY?.trim(); return url && key ? { url, key } : null }
+/** Real deployments (Vercel production) never fall back to memory: each serverless instance has its own memory, so a team created on one
+ *  instance would not exist on the next. Memory mode is for local runs and tests only. */
+export const memoryAllowed = () => process.env.VERCEL_ENV !== 'production'
 export function getStore(): Store {
   if (!current) {
-    const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ''); const key = process.env.SUPABASE_SERVICE_KEY?.trim()
-    current = url && key ? new SupabaseStore(url, key) : new MemoryStore()
+    const s = supa()
+    if (s) current = new SupabaseStore(s.url, s.key)
+    else if (memoryAllowed()) current = new MemoryStore()
+    else throw new HttpError(503, 'storage_unavailable', 'Storage is not connected. Nothing you enter can be saved.')
   }
   return current
 }
-export const storeKind = () => (getStore() instanceof SupabaseStore ? 'supabase' : 'memory')
+/** 'supabase' | 'memory' | 'missing' (production without Supabase settings). Never throws. */
+export const storeKind = (): 'supabase' | 'memory' | 'missing' => (supa() ? 'supabase' : memoryAllowed() ? 'memory' : 'missing')
 export function resetStoreForTests() { current = null }

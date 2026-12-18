@@ -39,6 +39,8 @@ export const SEED_TASKS = (): Task[] => [
 
 /** Puts the fixture team's tasks and caps into the (in-memory) store. */
 export async function seedTestTeam(store: Store) {
+  // The fixture people exist in the database too: every API call checks the member there, not just the token.
+  for (const n of ['asha', 'tom', 'rui']) await store.insertMember({ id: 'm-' + n, project_id: TEAM, name: n[0].toUpperCase() + n.slice(1), role: n === 'asha' ? 'admin' : 'member', pin_hash: '00', pin_salt: '00', failed_attempts: 0, locked_until: null, created_at: new Date().toISOString() })
   for (const c of SEED_CAPS) await store.insertCap(c)
   for (const t of SEED_TASKS()) await store.insertTask(t)
 }

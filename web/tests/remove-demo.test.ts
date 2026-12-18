@@ -104,6 +104,7 @@ describe('the ledger chain of every remaining team after the demo rows are gone'
   })
   it('the Ledger route and /api/health read the links, so the chain line stays green', async () => {
     const st = getStore() as any
+    await st.insertMember({ id: 'm-asha', project_id: 'test-team', name: 'Asha', role: 'admin', pin_hash: '00', pin_salt: '00', failed_attempts: 0, locked_until: null, created_at: 'x' })
     let last: any = null
     for (const [i, t] of [GONE, 'test-team', GONE, 'test-team'].entries()) { last = nextRow(last, { ts: 't' + i, who: 'w', what: 'old' + i, allowed_by: 'a', model: 'none', kind: 'manual' }); await st.insertLedger({ ...last, project_id: t }) }
     await eraseTeam(GONE)

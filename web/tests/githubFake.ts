@@ -20,12 +20,14 @@ export function jwtOk(auth: string): { ok: boolean; claims?: { iss: string; iat:
 
 export interface Seen { method: string; url: string; auth: string; body: string }
 /** covers: the repo slug the installation covers. refSha: what the branch on GitHub points at. */
-export function fakeGithub(opts: { covers?: string; refSha?: string; mergeStatus?: number } = {}) {
+/** override: answer a call yourself (return null to let the normal fake answer). Used to play GitHub's edge cases. */
+export function fakeGithub(opts: { covers?: string; refSha?: string; mergeStatus?: number; override?: (u: string, method: string, auth: string) => Response | null } = {}) {
   const seen: Seen[] = []
   const f = vi.fn(async (url: string, init: any = {}) => {
     const u = String(url).replace('https://api.github.com', ''), method = init.method ?? 'GET', auth = init.headers?.authorization ?? ''
     seen.push({ method, url: u, auth, body: init.body ?? '' })
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
+    const o = opts.override?.(u, method, auth); if (o) return o
     let m
     if ((m = /^\/repos\/([^/]+\/[^/]+)\/installation$/.exec(u))) { if (!jwtOk(auth).ok) return json({}, 401); return opts.covers && m[1].toLowerCase() === opts.covers.toLowerCase() ? json({ id: Number(APP.installation) }) : json({ message: 'Not Found' }, 404) }
     if (u === `/app/installations/${APP.installation}/access_tokens` && method === 'POST') { if (!jwtOk(auth).ok) return json({}, 401); return json({ token: APP.token }, 201) }

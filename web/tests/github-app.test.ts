@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { invitePerson } from './people'
 import team from '../api/team'
 import handover from '../api/handover'
 import approve from '../api/approve'
@@ -22,9 +23,9 @@ const bearer = (t: string) => ({ authorization: 'Bearer ' + t })
 const act = (action: string, body: unknown, tok?: string) => call(team, 'POST', body, tok ? bearer(tok) : {}, { action })
 const SHA = 'a'.repeat(40)
 const mk = async (repo: string | null = 'acme/app') => {
-  const maya = (await act('create', { project: 'Acme', name: 'Maya', pin: 'maya-pin-1' })).json
-  await act('member', { name: 'Ben', pin: 'ben-pin-123', role: 'member' }, maya.token)
-  const ben = (await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).json
+  const maya = (await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).json
+  await invitePerson(act, maya.token, 'Ben', 'ben-pin-123')
+  const ben = (await act('signin', { project: 'Acme', name: 'Ben', email: 'ben@example.test', pin: 'ben-pin-123' })).json
   if (repo) await act('repo', { url: repo }, maya.token)
   return { maya, ben, id: maya.me.projectId as string }
 }
@@ -38,7 +39,7 @@ describe('the Connect button is off until the server has the App', () => {
     const { maya } = await mk()
     expect((await call(team, 'GET', undefined, bearer(maya.token))).json.github).toEqual({ appOn: false, connected: false })
     const r = await act('github-connect', {}, maya.token)
-    expect(r.status).toBe(503); expect(r.json.message).toBe('Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    expect(r.status).toBe(503); expect(r.json.message).toBe('Real merges are not switched on for this Aurora server yet. Approvals are recorded in the ledger only.')
     setAppEnv()
     expect((await call(team, 'GET', undefined, bearer(maya.token))).json.github).toEqual({ appOn: true, connected: false })
   })
@@ -123,7 +124,7 @@ describe('connecting GitHub', () => {
   it('a state made by one team cannot be used by another team', async () => {
     setAppEnv(); const { maya } = await mk(); vi.stubGlobal('fetch', fakeGithub({ covers: 'acme/app' }).f)
     const st = stateOf((await act('github-connect', {}, maya.token)).json.url)
-    const zed = (await act('create', { project: 'Other', name: 'Zed', pin: 'zed-pin-123' })).json
+    const zed = (await act('create', { project: 'Other', name: 'Zed', email: 'zed@example.test', pin: 'zed-pin-123' })).json
     await act('repo', { url: 'acme/app' }, zed.token)
     expect((await act('github-return', { installationId: APP.installation, state: st }, zed.token)).json.code).toBe('bad_state')
   })
@@ -173,7 +174,7 @@ describe('merging uses only the team\'s own installation', () => {
   })
   it('branch protection is respected: when GitHub refuses the merge the claim is released and nothing is forced', async () => {
     const blocked = await ship({ connect: true, app: true, mergeStatus: 405 })
-    expect(blocked.r.status).toBe(502); expect((await getStore().task(blocked.t.id))!.outcome).toBeNull()
+    expect(blocked.r.status).toBe(409); expect(blocked.r.json.code).toBe('merge_blocked'); expect((await getStore().task(blocked.t.id))!.outcome).toBeNull()
     expect(blocked.g.seen.filter(x => x.url.includes('/merge')).length).toBe(1)
   })
   it('no installation: ledger-only, "GitHub not connected", and GitHub is never called', async () => {
@@ -182,7 +183,7 @@ describe('merging uses only the team\'s own installation', () => {
   })
   it('installation stored but the server lost the App settings: still ledger-only, never a crash', async () => {
     const { r, g } = await ship({ connect: true, app: false })
-    expect(r.status).toBe(200); expect(r.json.message).toContain('GitHub not connected'); expect(g.f).not.toHaveBeenCalled()
+    expect(r.status).toBe(200); expect(r.json.message).toContain('real merges are not switched on for this Aurora server yet'); expect(g.f).not.toHaveBeenCalled()
   })
   it('the shared server token is never used for a team repo: even with GITHUB_TOKEN and GITHUB_REPO naming the team\'s repo, no call carries it', async () => {
     process.env.GITHUB_TOKEN = 'ghp_SHAREDSERVERTOKEN'; process.env.GITHUB_REPO = 'acme/app'

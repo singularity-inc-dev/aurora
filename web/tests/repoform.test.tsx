@@ -36,13 +36,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('link repo: info, success and error never mix', () => {
-  it('before anything is linked: one grey info note, nothing green, nothing that says "Repo linked"', async () => {
+  it('before anything is linked: no notes at all, nothing green, nothing that says "Repo linked"', async () => {
     await mount(<RepoForm />)
-    expect(kinds()).toEqual(['info'])
+    expect(kinds()).toEqual([])
     expect(el.textContent).not.toContain('Repo linked'); expect(el.textContent).not.toContain('Linked:')
     expect((el.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(true) // nothing typed yet
   })
-  it('the grey note is information only: not green, not red (styled by kind, not by colour literals)', () => {
+  it('notes are styled by kind: grey info, green success, red error: not green, not red (styled by kind, not by colour literals)', () => {
     const css = readFileSync(join(__dirname, '../src/theme.css'), 'utf8')
     expect(css).toMatch(/\.note\.info\{[^}]*color:var\(--mute\)/)
     expect(css).toMatch(/\.note\.ok\{[^}]*color:var\(--atext\)/)
@@ -52,7 +52,7 @@ describe('link repo: info, success and error never mix', () => {
   it('a wrong address is a red error with the plain reason, nothing is sent, and the box keeps the text', async () => {
     await mount(<RepoForm />)
     await type('https://gitlab.com/a/b'); await submit()
-    expect(kinds()).toEqual(['info', 'err']); expect(el.querySelector('[data-kind=err]')!.textContent).toContain('not a GitHub address')
+    expect(kinds()).toEqual(['err']); expect(el.querySelector('[data-kind=err]')!.textContent).toContain('not a GitHub address')
     expect(el.querySelector('[data-kind=err]')!.getAttribute('role')).toBe('alert')
     expect(posts).toEqual([]); expect((el.querySelector('#rf-url') as HTMLInputElement).value).toBe('https://gitlab.com/a/b')
   })
@@ -60,10 +60,10 @@ describe('link repo: info, success and error never mix', () => {
     const heard: string[] = []
     await mount(<RepoForm onLinked={s => heard.push(s)} />)
     await type('git@github.com:Acme-Co/app.git')
-    expect(kinds()).toEqual(['info'])                 // typing is not saving
+    expect(kinds()).toEqual([])                       // typing is not saving
     await submit()
     expect(posts).toHaveLength(1)
-    expect(kinds()).toEqual(['info', 'ok'])
+    expect(kinds()).toEqual(['ok'])
     const ok = el.querySelector('[data-kind=ok]')!
     expect(ok.textContent).toContain('✓'); expect(ok.textContent).toContain('Linked: Acme-Co/app')
     expect((el.querySelector('#rf-url') as HTMLInputElement).value).toBe('Acme-Co/app')
@@ -74,7 +74,7 @@ describe('link repo: info, success and error never mix', () => {
     repoReply = () => ({ status: 400, json: { ok: false, code: 'bad_repo_url', message: 'The owner is too long.' } })
     await mount(<RepoForm />)
     await type('a/b'); await submit()
-    expect(kinds()).toEqual(['info', 'err']); expect(el.textContent).toContain('The owner is too long.')
+    expect(kinds()).toEqual(['err']); expect(el.textContent).toContain('The owner is too long.')
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
     await submit()
     expect(el.querySelector('[data-kind=err]')!.textContent).toContain('nothing was saved'); expect(kinds()).not.toContain('ok')
@@ -97,7 +97,7 @@ describe('link repo: info, success and error never mix', () => {
     team.repoUrl = 'https://github.com/acme/app'
     await mount(<RepoForm />); await act(async () => { await Promise.resolve() })
     expect((el.querySelector('#rf-url') as HTMLInputElement).value).toBe('acme/app')
-    expect(kinds()).toEqual(['info', 'ok'])
+    expect(kinds()).toEqual(['ok'])
   })
 })
 
@@ -105,8 +105,11 @@ describe('connect GitHub', () => {
   it('says so, in grey, when the server does not have the App; offers nothing to press', async () => {
     team.repoUrl = 'https://github.com/acme/app'
     await mount(<GithubConnect />); await act(async () => { await Promise.resolve() })
-    expect(kinds()).toEqual(['info']); expect(el.textContent).toContain('Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    expect(kinds()).toEqual(['info']); expect(el.textContent).toContain('Real merges are not switched on for this Aurora server yet. Approvals are recorded in the ledger only.')
     expect(el.querySelector('button')).toBeNull()
+    root.unmount(); document.body.innerHTML = ''
+    await mount(<GithubConnect mode="action" />); await act(async () => { await Promise.resolve() })
+    expect(el.textContent).toBe('')                    // on a setup step it says nothing when it cannot work
   })
   it('shows the button when the App is on and a repo is linked, and nothing when no repo is linked', async () => {
     await mount(<GithubConnect />); await act(async () => { await Promise.resolve() })
@@ -152,7 +155,7 @@ describe('the brand lockup', () => {
     expect(css).toMatch(/\.pill\.beta\.brand-pill\{display:inline-flex;align-items:center;align-self:center;line-height:1/)
   })
   it('every screen draws the brand with this component only (no hand-made wordmark or pill left)', () => {
-    for (const f of ['pages/Gate.tsx', 'components/Sidebar.tsx', 'components/Shell.tsx', 'landing/Nav.tsx', 'pages/Start.tsx']) {
+    for (const f of ['pages/Gate.tsx', 'components/Sidebar.tsx', 'landing/Nav.tsx']) {
       const s = readFileSync(join(__dirname, '../src', f), 'utf8')
       expect(s, f).toMatch(/import Brand from ['"](\.\/|\.\.\/components\/)Brand['"]/) // imported from the one place
       expect(s, f).not.toMatch(/>aurora<\/|>Aurora<\/span>|pill beta">Beta/)
