@@ -8,6 +8,10 @@ import { CHANGED_EVENT } from '../onboarding'
 
 type Draft = { sel: Record<string, boolean>; credits: string; branches: string; worker: 'gemini' | 'agent' }
 const draftKey = (s: { projectId: string; owner: string } | null) => (s ? `aurora-draft:${s.projectId}:${s.owner}` : null)
+const LAST_WORKER = 'aurora-last-worker'
+/** The choice made on the last handover in this browser; Hardy's built-in agent when there is none. */
+export const readLastWorker = (): 'gemini' | 'agent' => { try { return localStorage.getItem(LAST_WORKER) === 'agent' ? 'agent' : 'gemini' } catch { return 'gemini' } }
+const writeLastWorker = (w: 'gemini' | 'agent') => { try { localStorage.setItem(LAST_WORKER, w) } catch { /* private mode: not remembered */ } }
 const readDraft = (key: string | null): Partial<Draft> => { try { const j = key ? JSON.parse(localStorage.getItem(key) ?? 'null') : null; return j && typeof j === 'object' ? j : {} } catch { return {} } }
 
 /** The Handover screen. `compact` (used inside the guided setup) leaves out the task list editor: you pick from the tasks and press Hand over. */
@@ -22,12 +26,13 @@ export default function Handover({ compact, onHandedOver }: { compact?: boolean;
   const [sel, setSel] = useState<Record<string, boolean>>(d0.sel && typeof d0.sel === 'object' ? d0.sel : {})
   const [credits, setCredits] = useState(typeof d0.credits === 'string' ? d0.credits : '40 credits')
   const [branches, setBranches] = useState(typeof d0.branches === 'string' ? d0.branches : 'feat/*')
-  const [worker, setWorker] = useState<'gemini' | 'agent' | null>(d0.worker === 'agent' || d0.worker === 'gemini' ? d0.worker : null)
+  const [worker, setWorkerState] = useState<'gemini' | 'agent'>(d0.worker === 'agent' || d0.worker === 'gemini' ? d0.worker : readLastWorker())
+  const setWorker = (w: 'gemini' | 'agent') => { setWorkerState(w); writeLastWorker(w) }
   const [state, setState] = useState<'draft' | 'saved' | 'sending' | 'sent'>('draft')
   const [msg, setMsg] = useState<{ text: string; bad: boolean; conflicts?: Conflict[] } | null>(null)
 
-  const load = useCallback(() => api<{ tasks: TaskDto[]; cap: { capCents: number; spentCents: number } | null; centsPerCredit: number; defaultWorker: 'gemini' | 'agent' }>('/handover').then(r => {
-    if (r.ok) { setTasks(r.data.tasks); setOwnerCap(r.data.cap); setCpc(r.data.centsPerCredit); setDown(false); setWorker(w => w ?? r.data.defaultWorker); setSel(s => (Object.keys(s).length ? s : Object.fromEntries(r.data.tasks.slice(0, 2).map(t => [t.id, true])))) }
+  const load = useCallback(() => api<{ tasks: TaskDto[]; cap: { capCents: number; spentCents: number } | null; centsPerCredit: number }>('/handover').then(r => {
+    if (r.ok) { setTasks(r.data.tasks); setOwnerCap(r.data.cap); setCpc(r.data.centsPerCredit); setDown(false); setSel(s => (Object.keys(s).length ? s : Object.fromEntries(r.data.tasks.slice(0, 2).map(t => [t.id, true])))) }
     else { setTasks(t => t ?? []); setDown(r.down) }
   }), [])
   useEffect(() => { load() }, [session?.token]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -37,7 +42,7 @@ export default function Handover({ compact, onHandedOver }: { compact?: boolean;
   const est = chosen.reduce((s, t) => s + t.estCents, 0)
   const creditNum = parseFloat(credits.replace(',', '.'))
   const capCents = Number.isFinite(creditNum) && creditNum >= 0 ? Math.round(creditNum * centsPerCredit) : NaN
-  const who = worker ?? 'gemini'
+  const who = worker
 
   const saveDraft = () => {
     if (!key) { setMsg({ text: 'Sign in first, then you can save a draft.', bad: true }); return }
@@ -71,8 +76,8 @@ export default function Handover({ compact, onHandedOver }: { compact?: boolean;
           <div style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
             {([['cap', 'Credit cap', credits, setCredits, ''], ['br', 'Allowed branches', branches, setBranches, 'mono']] as const).map(([id, l, v, set, c]) => (
               <div key={id} style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 8 }}>{l}</label><input id={id} className={'in ' + c} value={v} onChange={e => set(e.target.value)} /></div>))}
-            <div style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor="wkr" className="cap" style={{ display: 'block', marginBottom: 8 }}>Who does the work</label>
-              <Dropdown id="wkr" label="Who does the work" value={who} onChange={v => setWorker(v as 'gemini' | 'agent')} options={[{ value: 'gemini', label: 'Hardy’s built-in agent' }, { value: 'agent', label: 'My own agent (on my machine)' }]} /></div>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor="wkr" className="cap" style={{ display: 'block', marginBottom: 8 }}>Who does this task?</label>
+              <Dropdown id="wkr" label="Who does this task?" value={who} onChange={v => setWorker(v as 'gemini' | 'agent')} options={[{ value: 'gemini', label: 'Hardy’s built-in agent' }, { value: 'agent', label: 'Your own agent (on your machine)' }]} /></div>
           </div></section>
       </div>
       <aside className="stack col" style={{ flex: '2 1 340px', minWidth: 300 }} aria-label="Summary">

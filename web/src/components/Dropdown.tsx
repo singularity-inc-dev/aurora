@@ -134,13 +134,13 @@ export function Dropdown({ id, value, onChange, options, label, placeholder = 'C
   )
 }
 
-export interface MenuAction { key: string; label: string; onSelect?: () => void; href?: string; danger?: boolean; disabled?: boolean }
+export interface MenuAction { key: string; label: string; onSelect?: () => void; href?: string; danger?: boolean; disabled?: boolean; hint?: string }
 /** An actions menu (account menu and the like). `header` is plain information at the top; it is not an item. */
 export function MenuButton({ label, actions, header, children, className = 'theme', align = 'left', style }: {
   label: string; actions: MenuAction[]; header?: ReactNode; children: ReactNode; className?: string; align?: 'left' | 'right'; style?: React.CSSProperties
 }) {
   return (
-    <Popup mode="menu" label={label} align={align} width="trigger" header={header} items={actions.map(a => ({ key: a.key, label: a.label, href: a.href, danger: a.danger, disabled: a.disabled }))}
+    <Popup mode="menu" label={label} align={align} width="trigger" header={header} items={actions.map(a => ({ key: a.key, label: a.label, hint: a.hint, href: a.href, danger: a.danger, disabled: a.disabled }))}
       onPick={k => actions.find(a => a.key === k)?.onSelect?.()}
       trigger={t => (
         <button type="button" ref={t.ref} id={t.id} className={className} style={style} aria-haspopup="menu" aria-expanded={t.open} aria-controls={t.open ? t.listId : undefined} onKeyDown={t.onKeyDown} onClick={t.onClick}>{children}</button>)} />

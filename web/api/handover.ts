@@ -14,8 +14,8 @@ export default route(['GET', 'POST', 'PUT'], async req => {
   const me = await requireMember(req) // every call is a signed-in member; the project and the owner both come from the token
   const o = me.owner
   if (req.method === 'GET') {
-    const [tasks, cap, member] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o), store.member(me.projectId, me.name)])
-    return { body: { defaultWorker: member?.agent_tool === 'own' ? 'agent' : 'gemini', tasks: tasks.filter(t => t.owner === o && t.status === 'proposed').map(taskView), cap: cap && { capCents: cap.cap_cents, spentCents: cap.spent_cents }, centsPerCredit: CENTS_PER_CREDIT } }
+    const [tasks, cap] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o)])
+    return { body: { tasks: tasks.filter(t => t.owner === o && t.status === 'proposed').map(taskView), cap: cap && { capCents: cap.cap_cents, spentCents: cap.spent_cents }, centsPerCredit: CENTS_PER_CREDIT } }
   }
   const b = bodyOf(req)
   if (b.owner !== undefined && String(b.owner).toLowerCase() !== o) throw new HttpError(403, 'not_owner', `You are signed in as ${me.name}, so you cannot hand over ${String(b.owner)}'s work.`)

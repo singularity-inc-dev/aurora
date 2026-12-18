@@ -19,6 +19,7 @@ const get = (action: string, tok?: string, query: Record<string, string> = {}) =
 let outbox: Mail[] = []
 linkFromMail(() => { const m = [...outbox].reverse().find(x => x.text.includes('/join/')); return m ? m.text.split('/join/')[1].split(/\s/)[0].replace(/^/, 'x/join/') : null })
 const codeOf = (m: Mail) => /code is (\d{6})/.exec(m.text)![1]
+const link0 = (m: Mail) => /(http\S+#\/join\/\S+)/.exec(m.text)![1]
 const lastCode = () => codeOf(outbox[outbox.length - 1])
 beforeEach(() => { for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'RESEND_API_KEY', 'EMAIL_FROM', 'APP_URL']) delete process.env[k]; resetStoreForTests(); outbox = []; setMailTransportForTests(async m => { outbox.push(m) }) })
 afterEach(() => { setMailTransportForTests(null); vi.useRealTimers(); vi.restoreAllMocks() })
@@ -96,7 +97,7 @@ describe('email verification', () => {
     const m = await mk()
     expect(m.verify).toEqual({ sent: false, configured: false })
     const r = await act('email-send', {}, m.token)
-    expect(r.status).toBe(503); expect(r.json.code).toBe('email_not_configured')
+    expect(r.status).toBe(409); expect(r.json.code).toBe('email_not_configured') // 409, not 5xx: a missing setting is not an outage
     expect((await act('pin-forgot', { project: 'Acme', email: 'maya@example.test' })).json.code).toBe('email_not_configured')
   })
   it('changing the address resets verification and the new address must be unused', async () => {
@@ -130,18 +131,20 @@ describe('forgotten PIN', () => {
 })
 
 describe('invites and joining', () => {
-  const invite = async (m: any, body: object = {}) => act('invite-create', { name: 'Ben', email: 'ben@example.test', role: 'member', agentTool: 'own', ...body }, m.token)
+  const invite = async (m: any, body: object = {}) => act('invite-create', { name: 'Ben', email: 'ben@example.test', role: 'member', ...body }, m.token)
   it('the admin invites by email: the link is mailed, bound to that address, and not shown in the reply', async () => {
     const m = await verified(); outbox = []
     const r = await invite(m)
-    expect(r.status).toBe(201); expect(r.json.emailed).toBe(true); expect(r.json.link).toBeUndefined()
+    expect(r.status).toBe(201); expect(r.json.emailed).toBe(true)
+    expect(r.json.link).toBe(link0(outbox[0]))   // the admin is always shown the link as well
     expect(outbox[0].to).toBe('ben@example.test'); const link = /(http\S+#\/join\/\S+)/.exec(outbox[0].text)![1]
     const token = link.split('/join/')[1]
     const info = await get('join-info', undefined, { token })
-    expect(info.json).toMatchObject({ team: 'Acme', role: 'member', name: 'Ben', email: 'ben@example.test', agentTool: 'own', repo: null })
-    const j = await act('join', { token, name: 'Ben', pin: 'ben-pin-123', agentTool: 'hardy' })
+    expect(info.json).toMatchObject({ team: 'Acme', role: 'member', name: 'Ben', email: 'ben@example.test', repo: null })
+    expect(info.json.agentTool).toBeUndefined()
+    const j = await act('join', { token, name: 'Ben', pin: 'ben-pin-123' })
     expect(j.status).toBe(201); expect(j.json.me.role).toBe('member')
-    expect((await get('me', j.json.token)).json).toMatchObject({ email: 'ben@example.test', emailVerified: true, agentTool: 'hardy' }) // the mailed link proved the address
+    expect((await get('me', j.json.token)).json).toMatchObject({ email: 'ben@example.test', emailVerified: true }) // the mailed link proved the address
     expect((await act('signin', { project: 'Acme', name: 'Ben', pin: 'ben-pin-123' })).status).toBe(200)
   })
   it('the join page shows the team repo when one is linked', async () => {
@@ -224,13 +227,10 @@ describe('admin controls', () => {
     expect((await act('member-remove', { memberId: mayaId }, ben.token)).status).toBe(403)
     expect((await act('member-remove', { memberId: benId }, ben.token)).status).toBe(403)
   })
-  it('admin or the person themselves can change the agent tool; nobody else', async () => {
-    const m = await verified(); const ben = (await invitePerson(act, m.token, 'Ben', 'ben-pin-123', 'member', 'hardy')).json, cy = (await invitePerson(act, m.token, 'Cy', 'cy-pin-12345')).json
-    const benId = (await get('x', m.token)).json.members.find((x: any) => x.name === 'Ben').id
-    expect((await act('member-tool', { memberId: benId, agentTool: 'own' }, m.token)).json.agentTool).toBe('own')
-    expect((await act('member-tool', { agentTool: 'hardy' }, ben.token)).json.agentTool).toBe('hardy')
-    expect((await act('member-tool', { memberId: benId, agentTool: 'own' }, cy.token)).status).toBe(403)
-    expect((await act('member-tool', { agentTool: 'bogus' }, ben.token)).status).toBe(400)
+  it('the agent tool is no longer a member setting: the action is gone and no reply carries it', async () => {
+    const m = await verified(); const ben = (await invitePerson(act, m.token, 'Ben', 'ben-pin-123')).json
+    expect((await act('member-tool', { agentTool: 'own' }, ben.token)).status).toBe(404)
+    expect(JSON.stringify([(await get('me', ben.token)).json, (await get('x', m.token)).json])).not.toMatch(/agentTool|agent_tool/)
   })
   it('roles come from the database, not the token: a demoted admin is refused with their old token', async () => {
     const m = await verified(); const ben = (await invitePerson(act, m.token, 'Ben', 'ben-pin-123')).json

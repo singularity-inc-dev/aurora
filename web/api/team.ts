@@ -3,7 +3,7 @@ import { PIN_MIN, checkPin, fakeCheck, hashPin, pinValid, requireMember } from '
 import { ACCOUNT_ACTIONS, EMAIL, NAME, accountsGet, accountsPost, emailOf, recordWrongPin, sessionFor, startVerify } from './_lib/accounts.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
-import type { AgentTool, Member, OnboardingState } from './_lib/types.js'
+import type { Member, OnboardingState } from './_lib/types.js'
 import { parseRepoInput } from './_lib/repo.js'
 import { repoSlug } from './_lib/github.js'
 import { appConfigured, appSlug, installationCoversRepo, newNonce, readState, signState } from './_lib/githubapp.js'
@@ -22,17 +22,17 @@ const PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,39}$/
 const DEFAULT_CAP = () => { const n = parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10); return Number.isFinite(n) && n >= 0 ? n : 1000 }
 const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
-/** The only shape members leave in. Everyone sees name, role and tool; an admin also sees id, address and whether it is verified. */
-const view = (m: Member, admin: boolean) => ({ name: m.name, role: m.role, agentTool: m.agent_tool ?? null, ...(admin ? { id: m.id, email: m.email ?? null, emailVerified: !!m.email_verified_at } : {}) })
+/** The only shape members leave in. Everyone sees name and role; an admin also sees id, address and whether it is verified. */
+const view = (m: Member, admin: boolean) => ({ name: m.name, role: m.role, ...(admin ? { id: m.id, email: m.email ?? null, emailVerified: !!m.email_verified_at } : {}) })
 const BAD_SIGNIN = new HttpError(401, 'bad_signin', 'The team, name or PIN is not right.')
 
 const session = sessionFor
 
-async function addMember(projectId: string, name: string, pin: string, role: 'admin' | 'member', email: string, agentTool: AgentTool | null = null): Promise<Member> {
+async function addMember(projectId: string, name: string, pin: string, role: 'admin' | 'member', email: string): Promise<Member> {
   if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
   if (!pinValid(pin)) throw new HttpError(400, 'bad_pin', `The PIN must be at least ${PIN_MIN} characters.`)
   const store = getStore()
-  const m: Member = { id: crypto.randomUUID(), project_id: projectId, name, role, email, email_verified_at: null, ...(agentTool ? { agent_tool: agentTool } : {}), ...(await hashPin(pin)), failed_attempts: 0, locked_until: null, created_at: new Date().toISOString() }
+  const m: Member = { id: crypto.randomUUID(), project_id: projectId, name, role, email, email_verified_at: null, ...(await hashPin(pin)), failed_attempts: 0, locked_until: null, created_at: new Date().toISOString() }
   if (!(await store.insertMember(m))) throw new HttpError(409, 'name_taken', 'That name is already used in this team.')
   await store.insertCap({ project_id: projectId, owner: name.toLowerCase(), cap_cents: DEFAULT_CAP(), spent_cents: 0 })
   return m

@@ -11,7 +11,7 @@ const MAIL = { to: 'a@b.co', subject: 'Hi', text: 'Your Aurora code is 123456' }
 describe('mailer adapters', () => {
   it('neither provider set: not ready, sending is refused with a plain code, and health lists setting names only', async () => {
     expect(emailProvider()).toBeNull(); expect(mailReady()).toBe(false)
-    await expect(sendMail(MAIL)).rejects.toMatchObject({ status: 503, code: 'email_not_configured' })
+    await expect(sendMail(MAIL)).rejects.toMatchObject({ status: 409, code: 'email_not_configured' })
     expect(emailStatus()).toEqual({ configured: false, provider: null, missing: ['EMAIL_FROM', 'RESEND_API_KEY (or the SMTP_* settings)'] })
   })
   it('Resend: one POST with the key in the header, the message in the body', async () => {

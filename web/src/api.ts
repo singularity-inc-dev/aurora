@@ -10,8 +10,8 @@ export type ApiResult<T> =
   | { ok: false; down: boolean; code: string; message: string; conflicts?: Conflict[] }
 
 /**
- * down=true means the backend could not be reached or did not answer JSON (network, 404 page, 5xx):
- * screens then say so plainly and offer a retry. down=false is a real answer from the server, such as a refused rule,
+ * down=true means the backend could not be reached or did not answer JSON (network, a 404 or error page):
+ * screens then say so plainly and offer a retry. down=false is a real answer from the server, with a code and a message (a refused rule, "email is not set up", even a 5xx that carries one),
  * and must be shown to the person.
  */
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }, timeoutMs = 15000): Promise<ApiResult<T>> {
@@ -27,7 +27,8 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     if (r.ok && j?.ok) return { ok: true, data: j as T }
     if (r.status === 503 && j?.code === 'storage_unavailable') setStorageDown(true)
     if (r.status === 401 && j?.code === 'sign_in') setSession(null) // expired or forged: the person signs in again
-    if (r.status >= 500 || !j || typeof j.code !== 'string') return { ok: false, down: true, code: j?.code ?? 'down', message: j?.message ?? 'The backend is not available.' }
+    // Only a missing or non-JSON answer counts as "down". A JSON answer with a code is the server speaking, whatever the status: show its own message.
+    if (!j || typeof j.code !== 'string') return { ok: false, down: true, code: 'down', message: 'The backend is not available.' }
     return { ok: false, down: false, code: j.code, message: j.message, conflicts: j.conflicts }
   } catch {
     return { ok: false, down: true, code: 'down', message: 'The backend is not reachable.' }

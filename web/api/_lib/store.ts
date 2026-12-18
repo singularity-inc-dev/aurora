@@ -53,6 +53,9 @@ export interface Store {
   memberById(id: string): Promise<Member | null>
   memberByEmail(project: string, email: string): Promise<Member | null>
   deleteMember(id: string): Promise<boolean>
+  /** One row per test email, so the server can allow 3 an hour per person (migration 012). */
+  insertMailTest(team: string, member: string): Promise<void>
+  mailTestCount(member: string, sinceIso: string): Promise<number>
   insertOtp(o: OtpRow): Promise<void>
   otp(id: string): Promise<OtpRow | null>
   patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard): Promise<OtpRow | null>
@@ -134,8 +137,11 @@ class MemoryStore implements Store {
   async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
   async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
   async deleteMember(id: string) { const n = this.mb.length; this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
+  mt: Array<{ team: string; member: string; created_at: string }> = []
   ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
   private ok(x: object, guard: Guard) { for (const [k, v] of Object.entries(guard)) if (((x as Record<string, unknown>)[k] ?? null) !== v) return false; return true }
+  async insertMailTest(team: string, member: string) { this.mt.push({ team, member, created_at: new Date().toISOString() }) }
+  async mailTestCount(member: string, since: string) { return this.mt.filter(x => x.member === member && Date.parse(x.created_at) >= Date.parse(since)).length }
   async insertOtp(o: OtpRow) { this.ot.push({ ...o }) }
   async otp(id: string) { const x = this.ot.find(y => y.id === id); return x ? { ...x } : null }
   async patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard) { const x = this.ot.find(y => y.id === id); if (!x || !this.ok(x, guard)) return null; Object.assign(x, patch); return { ...x } }
@@ -272,9 +278,11 @@ class SupabaseStore implements Store {
     catch (e) { throw this.accountsOff(e) }
   }
   async deleteMember(id: string) { return (await this.rest<Member[]>(`members?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' })).length > 0 }
-  private accountsOff(e: unknown) { return e instanceof HttpError && e.code === 'storage' ? new HttpError(503, 'accounts_unavailable', 'Email accounts are not switched on yet (the database needs migration 011).') : e }
+  private accountsOff(e: unknown) { return e instanceof HttpError && e.code === 'storage' ? new HttpError(503, 'accounts_unavailable', 'Email accounts are not switched on yet (the database needs migrations 011 and 012).') : e }
   private async acc<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { throw this.accountsOff(e) } }
   private gq(guard: Guard) { return Object.entries(guard).map(([k, v]) => (v === null ? `${k}=is.null` : `${k}=eq.${encodeURIComponent(String(v))}`)).join('&') }
+  async insertMailTest(team: string, member: string) { await this.acc('mail_tests', { method: 'POST', body: JSON.stringify({ team, member }) }) }
+  async mailTestCount(member: string, since: string) { return (await this.acc<Array<{ id: string }>>(`mail_tests?member=eq.${encodeURIComponent(member)}&created_at=gte.${encodeURIComponent(since)}&select=id&limit=20`)).length }
   async insertOtp(o: OtpRow) { await this.acc('otp_codes', { method: 'POST', body: JSON.stringify(o) }) }
   async otp(id: string) { return (await this.acc<OtpRow[]>(`otp_codes?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
   async patchOtp(id: string, patch: Partial<OtpRow>, guard: Guard) { return (await this.acc<OtpRow[]>(`otp_codes?id=eq.${encodeURIComponent(id)}&${this.gq(guard)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }

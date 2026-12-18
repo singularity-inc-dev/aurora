@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import { hasPendingChallenge, plain, refreshMe, takePendingChallenge, useMe } from '../account'
+import { EMAIL_OFF, hasPendingChallenge, plain, refreshMe, takePendingChallenge, useMe } from '../account'
 import { CHANGED_EVENT } from '../onboarding'
 import { Dropdown } from './Dropdown'
 import { Note } from './SetupForms'
@@ -10,7 +10,7 @@ const changed = () => window.dispatchEvent(new Event(CHANGED_EVENT))
 
 /**
  * Add and verify an email address: send a code, type it. Used on the first setup step, in the notice for older accounts, and wherever a code is asked for.
- * If the server has no email provider it says so, once, and nothing else is offered.
+ * If the server has no email provider it says so, once, and no Send code button is offered.
  */
 export function VerifyEmail({ onDone }: { onDone?: () => void }) {
   const me = useMe()
@@ -20,6 +20,7 @@ export function VerifyEmail({ onDone }: { onDone?: () => void }) {
   useEffect(() => { if (me?.email && !email) setEmail(me.email) }, [me?.email]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return null
   if (me.emailVerified || done) return <Note kind="ok">Email verified{me.email ? `: ${me.email}` : ''}</Note>
+  if (!me.mailOn) return <Note kind="info">{EMAIL_OFF} You can carry on without it.</Note>
   const send = async () => {
     setErr(null); setBusy(true)
     const r = await api<{ challengeId?: string; sentTo?: string; alreadyVerified?: boolean }>('/team/email-send', { method: 'POST', body: email && email !== me.email ? { email } : {} })
@@ -48,20 +49,30 @@ export function VerifyEmail({ onDone }: { onDone?: () => void }) {
     </form>)
 }
 
-/** A slim notice for accounts whose address is missing or not verified yet (this includes accounts made before email existed). */
-export function EmailNotice() {
-  const me = useMe(), [open, setOpen] = useState(hasPendingChallenge), [thanks, setThanks] = useState(false)
+const HIDE_KEY = 'aurora-hide-verify'
+const hiddenNow = () => { try { return sessionStorage.getItem(HIDE_KEY) === '1' } catch { return false } }
+/**
+ * A slim notice, shown only when the server can send email AND this person's address is missing or not verified, and only on Cockpit and Team.
+ * Hide is remembered for the session (this tab). With email off there is nothing to verify with, so nothing is shown.
+ */
+export function EmailNotice({ tab }: { tab: string | null }) {
+  const me = useMe(), [open, setOpen] = useState(hasPendingChallenge), [thanks, setThanks] = useState(false), [hidden, setHidden] = useState(hiddenNow)
   useEffect(() => { if (!thanks) return; const t = setTimeout(() => setThanks(false), 5000); return () => clearTimeout(t) }, [thanks])
+  if (tab !== 'Cockpit' && tab !== 'Team') return null
   if (thanks) return <div className="notice" role="status"><Note kind="ok">Email verified</Note></div>
-  if (!me || me.emailVerified) return null
+  if (!me || !me.mailOn || me.emailVerified || hidden) return null
+  const hide = () => { try { sessionStorage.setItem(HIDE_KEY, '1') } catch { /* private mode: hidden until the page is reloaded */ } setHidden(true) }
   return (
     <div className="notice" role="region" aria-label="Verify your email">
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <strong>{me.email ? 'Verify your email' : 'Add and verify your email'}</strong>
         <span className="cap">{me.email ? 'Not verified yet.' : 'Your account has no email yet.'} It lets you reset a forgotten PIN and confirm admin changes.</span>
-        <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : me.email ? 'Verify' : 'Add email'}</button>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <button className="btn" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Close' : me.email ? 'Verify' : 'Add email'}</button>
+          <button className="btn" onClick={hide}>Hide</button>
+        </span>
       </div>
-      {open && <div style={{ marginTop: 12, maxWidth: 420 }}>{!me.mailOn && <Note kind="info">Email is not set up on this Aurora server yet, so a code cannot be sent. Ask your admin.</Note>}<VerifyEmail onDone={() => { setOpen(false); setThanks(true) }} /></div>}
+      {open && <div style={{ marginTop: 12, maxWidth: 420 }}><VerifyEmail onDone={() => { setOpen(false); setThanks(true) }} /></div>}
     </div>)
 }
 
@@ -91,35 +102,58 @@ export function TransferBanner() {
     </div>)
 }
 
-export type Invite = { id: string; name: string; email: string; role: 'admin' | 'member'; agentTool: 'hardy' | 'own' | null; emailed: boolean; expiresAt: string }
-/** Admin: invite a person by email. Aurora sends a single-use link (7 days, that address only); without email the admin copies it. */
+export type Invite = { id: string; name: string; email: string; role: 'admin' | 'member'; emailed: boolean; expiresAt: string; link: string | null }
+
+/** A read-only box with a link and a Copy button that says "Copied". */
+function LinkBox({ link, label }: { link: string; label: string }) {
+  const [copied, setCopied] = useState(false), ref = useRef<HTMLInputElement>(null)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true) }
+    catch { ref.current?.select(); try { setCopied(document.execCommand('copy')) } catch { setCopied(false) } }   // older browsers: select it so Ctrl+C works
+  }
+  return <div style={{ display: 'flex', gap: 8 }}><input ref={ref} className="in" readOnly value={link} aria-label={label} onFocus={e => e.currentTarget.select()} /><button type="button" className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
+}
+
+/** Admin: invite a person by email. Aurora sends a single-use link (7 days, that address only) and always shows the link, so it can be copied too. */
 export function InviteForm({ onDone }: { onDone?: () => void }) {
-  const [f, setF] = useState({ name: '', email: '', role: 'member', agentTool: 'hardy' })
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null), [link, setLink] = useState<string | null>(null), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false)
+  const [f, setF] = useState({ name: '', email: '', role: 'member' })
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null), [link, setLink] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const result = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (link || msg) result.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [link, msg])
   const add = async (e: React.FormEvent) => {
-    e.preventDefault(); setMsg(null); setLink(null); setCopied(false); setBusy(true)
-    const r = await api<{ emailed: boolean; link?: string; invite: Invite }>('/team/invite-create', { method: 'POST', body: f })
+    e.preventDefault(); setMsg(null); setLink(null); setBusy(true)
+    const sentTo = f.email
+    const r = await api<{ emailed: boolean; link?: string; reasonText?: string; reason?: string }>('/team/invite-create', { method: 'POST', body: f })
     setBusy(false)
     if (!r.ok) { setMsg({ kind: 'err', text: plain(r) }); return }
-    if (r.data.emailed) setMsg({ kind: 'ok', text: `Invite sent to ${f.email}. The link works once, for that address, for 7 days.` })
-    else { setLink(r.data.link ?? null); setMsg({ kind: 'info', text: 'No email was sent. Copy the link and send it to them yourself. It works once, for 7 days.' }) }
-    setF({ name: '', email: '', role: 'member', agentTool: 'hardy' }); changed(); onDone?.()
+    setLink(r.data.link ?? null)
+    if (r.data.emailed) setMsg({ kind: 'ok', text: `Invite sent to ${sentTo}. You can also copy the link.` })
+    else if (r.data.reason === 'email_off') setMsg({ kind: 'info', text: `${EMAIL_OFF} Copy the link and send it to them yourself.` })
+    else setMsg({ kind: 'err', text: `Email could not be sent: ${r.data.reasonText ?? 'the mail provider refused it'}. Copy the link instead.` })
+    setF({ name: '', email: '', role: 'member' }); changed(); onDone?.()
   }
-  const copy = async () => { try { await navigator.clipboard.writeText(link!); setCopied(true) } catch { setCopied(false) } }
   const field = (id: string, label: string, el: React.ReactNode, hint?: string) => <div><Label id={id}>{label}</Label>{el}{hint && <div className="cap" style={{ marginTop: 4 }}>{hint}</div>}</div>
-  return (
+  return (<>
     <form onSubmit={add} aria-label="Invite a person" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {field('pf-n', 'Name', <input id="pf-n" className="in" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoComplete="off" />, 'Letters, numbers, - or _')}
       {field('pf-e', 'Email', <input id="pf-e" className="in" type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} autoComplete="off" />)}
       {field('pf-r', 'Role', <Dropdown id="pf-r" label="Role" value={f.role} onChange={v => setF({ ...f, role: v })} options={[{ value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }]} />)}
-      {field('pf-a', 'Their agent tool', <Dropdown id="pf-a" label="Their agent tool" value={f.agentTool} onChange={v => setF({ ...f, agentTool: v })} options={[{ value: 'hardy', label: 'Hardy’s built-in agent' }, { value: 'own', label: 'Their own agent (on their machine)' }]} />, 'They can change it when they join.')}
-      {msg && <Note kind={msg.kind}>{msg.text}</Note>}
-      {link && <div style={{ display: 'flex', gap: 8 }}><input className="in" readOnly value={link} aria-label="Invite link" onFocus={e => e.currentTarget.select()} /><button type="button" className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>}
       <div><button className="btn p" type="submit" disabled={!f.name || !f.email || busy}>{busy ? 'Inviting…' : 'Send invite'}</button></div>
-    </form>)
+    </form>
+    <div ref={result} aria-live="polite" style={msg || link ? { padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 12 } : undefined}>
+      {msg && <Note kind={msg.kind}>{msg.text}</Note>}
+      {link && <><LinkBox link={link} label="Invite link" /><div className="cap">The link works once, for that address only, for 7 days.</div></>}
+    </div>
+  </>)
 }
 
-/** Open invites, with a Revoke button. */
+function CopyButton({ link, name }: { link: string; name: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 4000) } catch { setCopied(false) } }
+  return <button className="btn" style={{ whiteSpace: 'nowrap' }} onClick={copy} aria-label={`Copy the invite link for ${name}`}>{copied ? 'Copied' : 'Copy link'}</button>
+}
+
+/** Open invites, each with Copy link and Revoke. */
 export function InviteList({ reloadKey = 0 }: { reloadKey?: number }) {
   const [list, setList] = useState<Invite[] | null>(null), [err, setErr] = useState<string | null>(null)
   const load = () => api<{ invites: Invite[] }>('/team?action=invites').then(r => { if (r.ok) setList(r.data.invites) })
@@ -128,7 +162,33 @@ export function InviteList({ reloadKey = 0 }: { reloadKey?: number }) {
   const revoke = async (id: string) => { setErr(null); const r = await api('/team/invite-revoke', { method: 'POST', body: { id } }); if (r.ok) { changed(); load() } else setErr(plain(r)) }
   return (
     <section className="panel" aria-label="Open invites"><div className="ph"><strong>Open invites</strong></div>
-      {list.map((i, n) => <div key={i.id} className="row" style={n === 0 ? { borderTop: 0 } : undefined}><span style={{ flex: 1, minWidth: 0 }}>{i.name}<span className="cap"> · {i.email} · {i.role} · ends {new Date(i.expiresAt).toLocaleDateString()}</span></span><button className="btn" onClick={() => revoke(i.id)} aria-label={`Revoke the invite for ${i.name}`}>Revoke</button></div>)}
+      {list.map((i, n) => <div key={i.id} className="row" style={{ flexWrap: 'wrap', ...(n === 0 ? { borderTop: 0 } : {}) }}><span style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>{i.name}<span className="cap"> · {i.email} · {i.role} · ends {new Date(i.expiresAt).toLocaleDateString()}</span></span><span style={{ display: 'flex', gap: 8 }}>{i.link ? <CopyButton link={i.link} name={i.name} /> : <span className="cap" title="Made before links could be shown again">link not available</span>}<button className="btn" onClick={() => revoke(i.id)} aria-label={`Revoke the invite for ${i.name}`}>Revoke</button></span></div>)}
       {err && <div style={{ padding: 12 }}><Note kind="err">{err}</Note></div>}
+    </section>)
+}
+
+type MailInfo = { state: 'off' | 'working' | 'untested' | 'failing'; text?: string; provider: 'resend' | 'smtp' | null }
+/** Admin: is email working, and a button that sends a test message to the admin's own address. */
+export function MailPanel() {
+  const me = useMe(), [info, setInfo] = useState<MailInfo | null>(null), [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null), [busy, setBusy] = useState(false)
+  const load = () => api<MailInfo>('/team?action=mail-status').then(r => { if (r.ok) setInfo(r.data) })
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const test = async () => {
+    setMsg(null); setBusy(true)
+    const r = await api<{ sentTo: string }>('/team/mail-test', { method: 'POST', body: {} })
+    setBusy(false)
+    if (r.ok) setMsg({ kind: 'ok', text: `Test email sent to ${r.data.sentTo}. Check that inbox (and spam).` }); else setMsg({ kind: 'err', text: plain(r) })
+    load()
+  }
+  const status = !info ? 'Checking…' : info.state === 'off' ? 'Not set up' : info.state === 'working' ? 'Working' : info.state === 'untested' ? 'Set up, not tested yet' : `Failing: ${info.text}`
+  const off = info?.state === 'off'
+  return (
+    <section className="panel" aria-label="Email"><div className="ph"><strong>Email</strong>{info && <span className={'vbadge' + (info.state === 'working' ? ' ok' : '')} style={{ marginLeft: 'auto' }}>{status}</span>}</div>
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {off && <div className="cap">{EMAIL_OFF}</div>}
+        {info?.state === 'failing' && <Note kind="err">{status}</Note>}
+        {msg && <Note kind={msg.kind}>{msg.text}</Note>}
+        <div><button className="btn" onClick={test} disabled={busy || off || !me?.email}>{busy ? 'Sending…' : 'Send a test email to me'}</button>{me && !me.email && !off && <span className="cap"> Add your email first.</span>}</div>
+      </div>
     </section>)
 }

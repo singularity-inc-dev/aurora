@@ -20,7 +20,8 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
     // 1. create team (alone or with others)
     await A.goto(B + '/#/cockpit'); await shot(A, 'gate' + tag)
     await A.fill('#cr-p', T); await A.fill('#cr-n', 'Owner'); await A.fill('#cr-e', emA); await A.fill('#cr-k', 'owner-pin-1')
-    await A.click('button:has-text("Create team")'); await A.waitForURL('**/#/start'); await A.waitForSelector('#ve-code')
+    await A.click('button:has-text("Create team")'); await A.waitForURL('**/#/start'); check(!(await A.isVisible('text=Verify your email')), `${w}: the verify banner is not shown on the setup page`)
+    await A.evaluate(() => { location.hash = '#/cockpit' }); await A.waitForSelector('#ve-code')
     check(await A.isVisible('text=Verify your email'), `${w}: after creating, the code box is open`)
     const m1 = lastTo(emA, /Your Aurora code/); check(!!m1 && /^\d{6}$/.test(code(m1)), `${w}: a 6-digit code was emailed to the creator`)
     await A.fill('#ve-code', '000000'); await A.click('button:has-text("Verify")'); await A.waitForSelector('text=That code is not right or has expired.')
@@ -30,8 +31,9 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
     await shot(A, 'start-verified' + tag)
     // 2. invite
     await A.goto(B + '/#/team'); await A.waitForSelector('#pf-n')
-    await A.fill('#pf-n', 'Ben'); await A.fill('#pf-e', emB); await pick(A, 'pf-a', 'Their own agent'); await A.click('button:has-text("Send invite")')
+    await A.fill('#pf-n', 'Ben'); await A.fill('#pf-e', emB); await A.click('button:has-text("Send invite")')
     await A.waitForSelector('text=Invite sent to'); check(true, `${w}: invite sent`)
+    check((await A.inputValue('input[aria-label="Invite link"]')).includes('#/join/') && await A.$eval('input[aria-label="Invite link"]', e => e.readOnly), `${w}: the invite link is shown in a read-only box under the form`)
     await shot(A, 'team-admin' + tag)
     const inv = lastTo(emB, /invited you/); const link = /(http\S+#\/join\/\S+)/.exec(inv.text)[1]
     // 3. join
@@ -39,10 +41,10 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
     check((await Bn.inputValue('#j-e')) === emB && await Bn.$eval('#j-e', e => e.readOnly), `${w}: invite page shows the locked email`)
     check(await Bn.isVisible(`text=Join ${T}`), `${w}: invite page names the team`)
     await Bn.fill('#j-k', 'ben-pin-123'); await Bn.click('button:has-text("Join the team")'); await Bn.waitForSelector('text=Welcome to')
-    await Bn.click('button:has-text("Next")'); await Bn.waitForSelector('text=Which agent does your work?'); await shot(Bn, 'join-tool' + tag)
-    await Bn.click('button:has-text("Save and continue")'); await Bn.waitForSelector('text=Your first handover')
+    check(!(await Bn.isVisible('text=agent tool')), `${w}: no agent-tool question while joining`)
+    await Bn.click('button:has-text("Next")'); await Bn.waitForSelector('text=Your first handover'); await shot(Bn, 'join-first' + tag)
     await Bn.click('button:has-text("Go to Handover")'); await Bn.waitForURL('**/#/handover')
-    check(true, `${w}: the member finished three short screens and landed on Handover`)
+    check(true, `${w}: the member finished two short screens and landed on Handover`)
     check(!(await Bn.isVisible('text=Verify your email')) , `${w}: the joined member's address is already verified (the mailed link proved it)`)
     // the same link cannot be used twice
     const C = await (await b.newContext({ viewport: { width: w, height: h } })).newPage(); await C.goto(link); await C.waitForSelector('text=This invite link is not valid or has expired')

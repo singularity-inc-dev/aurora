@@ -15,13 +15,21 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | `APP_URL` | Links, GitHub return | The public address of the site. |
 | `ALLOWED_ORIGIN` | optional | Only if the site is served from a second address. |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` | Real merges | See `docs/GITHUB-APP.md`. Leave all three unset and approvals are recorded in the ledger only. |
-| `RESEND_API_KEY` + `EMAIL_FROM` **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` + `EMAIL_FROM` | Email: verification codes, invites, forgotten PIN, admin changes | Pick one provider. Without it the app still works, but those features say plainly that email is not set up (an admin can copy an invite link by hand). `EMAIL_FROM` must be an address your provider lets you send from. Port 465 uses TLS from the start; other ports (587) upgrade with STARTTLS. |
+| `RESEND_API_KEY` + `EMAIL_FROM` **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` + `EMAIL_FROM` | Email: verification codes, invites, forgotten PIN, admin changes | Pick one provider. Without it the app still works: no verify banner is shown, role changes and the admin hand-over are off, and an invite gives the admin a link to copy and send by hand. `EMAIL_FROM` must be an address your provider lets you send from. Port 465 uses TLS from the start; other ports (587) upgrade with STARTTLS. |
 
 Paste values only into Vercel. Never into chat, files or commits.
 
 ## 2. Database migrations (Supabase → SQL editor), in this order
 
-`001` … `011` from `web/supabase/migrations/`, each once, in number order. Migrations 006, 008, 009, 010 and 011 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. It only adds; nothing is dropped.
+`001` … `012` from `web/supabase/migrations/`, each once, in number order. Migrations 006, 008, 009, 010, 011 and 012 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. 012 adds one small table, `mail_tests`, that counts the admin's "Send a test email to me" presses (3 an hour). Both only add; nothing is dropped.
+
+### Email with Gmail (SMTP)
+1. In your Google account turn on **2-Step Verification** (Security, 2-Step Verification). App passwords do not exist without it.
+2. Open Security, **App passwords**, create one named "Aurora". Google shows 16 letters in four groups with spaces. Copy it.
+3. In Vercel set: `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `465`, `SMTP_USER` = your full Gmail address, `SMTP_PASS` = the app password, `EMAIL_FROM` = the same Gmail address as `SMTP_USER` (Gmail refuses any other sender).
+4. Spaces in the app password are removed for you, but only when the host is exactly `smtp.gmail.com`.
+5. Redeploy. Sign in as an admin, open the Team page, and look at the **Email** panel: it should say **Working** (it logs in to Gmail without sending anything). Then press **Send a test email to me** and check your inbox and spam.
+If the panel says Failing, it gives one of three plain reasons: the login was refused (wrong address or app password), Aurora could not connect (wrong host or port), or the sender was refused (`EMAIL_FROM` is not the Gmail address).
 
 ## 3. What `/api/health` must show
 

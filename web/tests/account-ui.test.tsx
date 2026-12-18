@@ -57,19 +57,34 @@ describe('create team and sign in screens', () => {
 })
 
 describe('notices', () => {
-  const me = (o: object) => ({ name: 'Maya', role: 'admin', email: null, emailVerified: false, agentTool: null, mailOn: false, ...o })
-  it('an account with no email gets "Add and verify your email"; with email off it says so and offers nothing it cannot do', async () => {
-    setSession({ token: 't', name: 'Maya', owner: 'maya', role: 'admin', projectId: 'p', project: 'Acme' })
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ok(String(url).includes('action=me') ? me({}) : {})))
-    const el = await mount(<EmailNotice />)
-    expect(el.textContent).toContain('Add and verify your email')
-    await act(async () => { (el.querySelector('button') as HTMLButtonElement).click() })
-    expect(el.textContent).toContain('Email is not set up on this Aurora server yet')
+  const me = (o: object) => ({ name: 'Maya', role: 'admin', email: null, emailVerified: false, mailOn: false, ...o })
+  const serve = (o: object) => vi.stubGlobal('fetch', vi.fn(async (url: string) => ok(String(url).includes('action=me') ? me(o) : {})))
+  const signed = () => setSession({ token: 't', name: 'Maya', owner: 'maya', role: 'admin', projectId: 'p', project: 'Acme' })
+  it('email on and no address: "Add and verify your email" on Cockpit and Team', async () => {
+    signed(); serve({ mailOn: true })
+    for (const tab of ['Cockpit', 'Team']) { const el = await mount(<EmailNotice tab={tab} />); expect(el.textContent).toContain('Add and verify your email') }
+  })
+  it('email on and unverified: not on Handover, Ledger or Credits', async () => {
+    signed(); serve({ mailOn: true, email: 'm@x.co' })
+    for (const tab of ['Handover', 'Ledger', 'Credits', null]) { const el = await mount(<EmailNotice tab={tab} />); expect(el.textContent).toBe('') }
+  })
+  it('email OFF on the server: no banner at all, so no Send code button and no "ask your admin"', async () => {
+    signed(); serve({ mailOn: false, email: 'm@x.co' })
+    const el = await mount(<EmailNotice tab="Cockpit" />)
+    expect(el.textContent).toBe(''); expect(el.querySelector('button')).toBeNull()
+  })
+  it('Hide is remembered for the session', async () => {
+    signed(); serve({ mailOn: true, email: 'm@x.co' })
+    let el = await mount(<EmailNotice tab="Cockpit" />)
+    await act(async () => { ([...el.querySelectorAll('button')].find(b => b.textContent === 'Hide') as HTMLButtonElement).click() })
+    expect(el.textContent).toBe(''); expect(sessionStorage.getItem('aurora-hide-verify')).toBe('1')
+    await act(async () => { root?.unmount() }); root = null
+    el = await mount(<EmailNotice tab="Team" />)
+    expect(el.textContent).toBe('')   // a fresh mount in the same session stays hidden
   })
   it('a verified account sees no notice', async () => {
-    setSession({ token: 't', name: 'Maya', owner: 'maya', role: 'admin', projectId: 'p', project: 'Acme' })
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ok(String(url).includes('action=me') ? me({ email: 'm@x.co', emailVerified: true }) : {})))
-    const el = await mount(<EmailNotice />)
+    signed(); serve({ mailOn: true, email: 'm@x.co', emailVerified: true })
+    const el = await mount(<EmailNotice tab="Cockpit" />)
     expect(el.textContent).toBe('')
   })
   it('"X wants to make you admin" has Accept and Decline, and answers the server', async () => {

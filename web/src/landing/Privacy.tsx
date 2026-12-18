@@ -41,7 +41,7 @@ export default function Privacy() {
 
           <h2 className={H2}>Email</h2>
           <p className={P}>
-            We email only what you ask for: a code, an invite you were sent, a notice that an admin handover was offered to you.
+            We email only what you ask for: a code, an invite you were sent, a notice that an admin handover was offered to you, or a test message an admin asked for. For test messages we keep a one-line count (who, when) so we can limit them to 3 an hour; nothing from the message.
             The message passes through our email provider, either Resend or the mail server the host of this Aurora has set up.
             We do not send marketing email from the app.
           </p>

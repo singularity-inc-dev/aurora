@@ -61,7 +61,6 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     await q.evaluate(s => sessionStorage.setItem('aurora-session-v2', JSON.stringify(s)), { token: rr.token, ...rr.me })
     await q.goto(B + '/#/team'); await q.reload(); await q.waitForTimeout(900)
     await dropdownOk(q, `Role dropdown ${w}`, '#pf-r')
-    await dropdownOk(q, `Agent tool dropdown ${w}`, '#pf-a')
     await c2.close()
   }
   // ---- setup step 2 ----
