@@ -106,7 +106,7 @@ export default route(['GET', 'POST'], async req => {
   if (action === 'github-connect') {
     const me = await requireMember(req)
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can connect GitHub.')
-    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on for this Aurora server yet. Approvals are recorded in the ledger only.')
     const proj = await store.project(me.projectId)
     if (!repoSlug(proj?.repo_url)) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
     const nonce = newNonce()
@@ -118,7 +118,7 @@ export default route(['GET', 'POST'], async req => {
     // GitHub sent the browser back with ?installation_id=...&state=...; the page passes both here, signed in as the admin.
     const me = await requireMember(req)
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can connect GitHub.')
-    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on yet. Approvals are recorded in the ledger only.')
+    if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on for this Aurora server yet. Approvals are recorded in the ledger only.')
     const st = readState(b.state)
     const installationId = typeof b.installationId === 'string' || typeof b.installationId === 'number' ? String(b.installationId) : ''
     if (!st || st.team !== me.projectId) throw new HttpError(400, 'bad_state', 'This connect link is not valid or has expired. Start again with "Connect GitHub".')

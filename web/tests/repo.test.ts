@@ -184,7 +184,7 @@ describe('signed-out callers get nothing', () => {
 })
 
 describe('the repo link alone never enables a merge', () => {
-  it('linked repo, no GitHub App connected: Approve is ledger-only ("GitHub not connected") with no network call, even if old token settings exist', async () => {
+  it('linked repo, no GitHub App connected: Approve is ledger-only (server has no App settings) with no network call, even if old token settings exist', async () => {
     const maya = (await act('create', { project: 'Acme', name: 'Maya', email: 'maya@example.test', pin: 'maya-pin-1' })).json
     expect((await act('repo', { url: REPO }, maya.token)).status).toBe(200)
     process.env.GITHUB_TOKEN = 'ghp_OLDSHAREDTOKEN'; process.env.GITHUB_REPO = 'acme-co/app_1.x' // the old server-wide path: must be dead
@@ -196,7 +196,7 @@ describe('the repo link alone never enables a merge', () => {
     expect((await getStore().task(task.id))!.external).toBe(true) // the kind of task that WOULD merge for real if GitHub were connected
     const f = vi.fn(async () => new Response('{}', { status: 200 })); vi.stubGlobal('fetch', f)
     const r = await call(approve, 'POST', { taskId: task.id, headSha: SHA }, bearer(maya.token))
-    expect(r.status).toBe(200); expect(r.json.message).toContain('Recorded in ledger only, GitHub not connected'); expect(r.json.message).not.toContain('PR #'); expect(r.json.ledgerOnly).toBe(true)
+    expect(r.status).toBe(200); expect(r.json.message).toContain('Recorded in ledger only, real merges are not switched on for this Aurora server yet'); expect(r.json.message).not.toContain('PR #'); expect(r.json.ledgerOnly).toBe(true)
     expect(f).not.toHaveBeenCalled()
     expect((await call(team, 'GET', undefined, bearer(maya.token))).json.repoUrl).toBe(REPO)
   })

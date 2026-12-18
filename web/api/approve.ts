@@ -39,14 +39,18 @@ export default route(['POST'], async req => {
   if (canMerge) {
     try {
       const m = await mergeBranch(installation!, linked!, t.branch, sha, t.title)
-      real = ` as PR #${m.pr} on GitHub`
+      real = m.already ? ` (PR #${m.pr} was already merged on GitHub)` : ` as PR #${m.pr} on GitHub`
     } catch (e) {
       await store.patchTask(id, { outcome: null, merged_at: null }, { outcome: 'accepted', head_sha: sha })
-      if (e instanceof HttpError) { try { await appendLedger(store, { who: 'Hardy', what: `Refused to merge "${t.title}": ${e.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ } }
+      if (e instanceof HttpError) {
+        // The App was uninstalled, suspended or lost the repo: say so and mark the team as not connected, so nobody keeps tapping Approve into a wall.
+        if (e.extra?.disconnect) { try { await store.setGithubInstallation(me.projectId, null) } catch { /* best effort */ } }
+        try { await appendLedger(store, { who: 'Hardy', what: e.extra?.disconnect ? `GitHub disconnected (${e.code.replace(/_/g, ' ')}): "${t.title}" was not merged` : `Refused to merge "${t.title}": ${e.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ }
+      }
       throw e
     }
   }
   await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval', project_id: me.projectId })
-  const why = !linked ? 'GitHub not linked' : !installation || !appConfigured() ? 'GitHub not connected' : 'this task has no branch on GitHub'
-  return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in main.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }
+  const why = !linked ? 'GitHub not linked' : !appConfigured() ? 'real merges are not switched on for this Aurora server yet' : !installation ? 'GitHub not connected' : 'this task has no branch on GitHub'
+  return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in the default branch.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }
 })
