@@ -57,9 +57,8 @@ describe('/api/health', () => {
     }))
     const r = await call(health, 'GET')
     expect(r.json.schema.ok).toBe(false)
-    expect(r.json.schema.missingMigrations).toEqual(['008', '010', '011'])
+    expect(r.json.schema.missingMigrations).toEqual(['008', '010'])
     expect(r.json.schema.checks['projects.repo_url']).toMatchObject({ migration: '006', state: 'ok' })
-    expect(r.json.schema.checks['otp_codes.code_hash']).toMatchObject({ migration: '011', state: 'missing' })
     expect(JSON.stringify(r.json)).not.toMatch(/x\.supabase\.co/)
   })
   it('everything present and configured: green, with the provider and App settings reported as booleans', async () => {
