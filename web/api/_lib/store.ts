@@ -76,12 +76,15 @@ export interface Store {
   customer(team: string): Promise<StripeCustomer | null>
   customerByStripeId(id: string): Promise<StripeCustomer | null>
   putCustomer(c: StripeCustomer): Promise<void>
+  /** Does this table (and column) exist? Used only by /api/health. 'error' = storage did not answer properly. */
+  probe(table: string, column: string): Promise<'ok' | 'missing' | 'error'>
 }
 /** Starting balance of the in-memory store (tests and local runs). */
 export const STARTER_CREDITS = 190
 
 /** No SUPABASE_URL: everything lives in memory (lost on a cold start). Used by tests and local runs; it starts empty. */
 class MemoryStore implements Store {
+  async probe() { return 'ok' as const }
   r: Run[] = []; cm: Commit[] = []
   t: Task[] = []; c: OwnerCap[] = []; n: HandoverNote[] = []; l: LedgerRow[] = []
   pj: Project[] = []; mb: Member[] = []
@@ -268,16 +271,27 @@ class SupabaseStore implements Store {
   async lastStripeEvent() { return (await this.rest<StripeEventRow[]>('stripe_events?select=*&order=received_at.desc&limit=1'))[0] ?? null }
   async customer(team: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?team_id=eq.${encodeURIComponent(team)}&select=*`))[0] ?? null }
   async customerByStripeId(id: string) { return (await this.rest<StripeCustomer[]>(`stripe_customers?customer_id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async probe(table: string, column: string) {
+    try { await this.rest(`${encodeURIComponent(table)}?select=${encodeURIComponent(column)}&limit=1`); return 'ok' as const }
+    catch (e) { const r = storageReason(e); return r === 'schema_missing' || r === 'bad_request' ? 'missing' as const : 'error' as const }
+  }
   async putCustomer(c: StripeCustomer) { await this.rest('stripe_customers?on_conflict=team_id', { method: 'POST', body: JSON.stringify(c), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
 }
 
 let current: Store | null = null
+const supa = () => { const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ''), key = process.env.SUPABASE_SERVICE_KEY?.trim(); return url && key ? { url, key } : null }
+/** Real deployments (Vercel production) never fall back to memory: each serverless instance has its own memory, so a team created on one
+ *  instance would not exist on the next. Memory mode is for local runs and tests only. */
+export const memoryAllowed = () => process.env.VERCEL_ENV !== 'production'
 export function getStore(): Store {
   if (!current) {
-    const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ''); const key = process.env.SUPABASE_SERVICE_KEY?.trim()
-    current = url && key ? new SupabaseStore(url, key) : new MemoryStore()
+    const s = supa()
+    if (s) current = new SupabaseStore(s.url, s.key)
+    else if (memoryAllowed()) current = new MemoryStore()
+    else throw new HttpError(503, 'storage_unavailable', 'Storage is not connected. Nothing you enter can be saved.')
   }
   return current
 }
-export const storeKind = () => (getStore() instanceof SupabaseStore ? 'supabase' : 'memory')
+/** 'supabase' | 'memory' | 'missing' (production without Supabase settings). Never throws. */
+export const storeKind = (): 'supabase' | 'memory' | 'missing' => (supa() ? 'supabase' : memoryAllowed() ? 'memory' : 'missing')
 export function resetStoreForTests() { current = null }

@@ -2,6 +2,7 @@
 export const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/+$/, '') || '/api'
 
 import { getSession, setSession } from './auth'
+import { setStorageDown } from './storage'
 
 export type Conflict = { task: string; with: string; owner: string }
 export type ApiResult<T> =
@@ -24,6 +25,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     let j: any
     try { j = await r.json() } catch { return { ok: false, down: true, code: 'down', message: 'The backend did not answer.' } }
     if (r.ok && j?.ok) return { ok: true, data: j as T }
+    if (r.status === 503 && j?.code === 'storage_unavailable') setStorageDown(true)
     if (r.status === 401 && j?.code === 'sign_in') setSession(null) // expired or forged: the person signs in again
     if (r.status >= 500 || !j || typeof j.code !== 'string') return { ok: false, down: true, code: j?.code ?? 'down', message: j?.message ?? 'The backend is not available.' }
     return { ok: false, down: false, code: j.code, message: j.message, conflicts: j.conflicts }

@@ -2,11 +2,41 @@ import { route } from './_lib/http.js'
 import { storeKind, getStore, storageReason, type StorageReason } from './_lib/store.js'
 import { verifyChain } from './_lib/ledger.js'
 import { authConfigured } from './_lib/auth.js'
-// Reports whether things are configured, never the values. A storage failure comes with a fixed reason code, never a key or an address.
+import { appStatus } from './_lib/githubapp.js'
+import { SCHEMA_CHECKS } from './_lib/schema.js'
+import { emailStatus } from './_lib/mailer.js'
+
+/**
+ * Reports whether things are configured and which migration is missing. Never a value, an address or a key:
+ * only booleans, fixed reason codes, setting NAMES and migration numbers.
+ */
 export default route(['GET'], async () => {
+  const mode = storeKind()
   let chain: { ok: boolean; brokenAt: number | null } | null = null, storageOk = true, reason: StorageReason | null = null
-  try { const st = getStore(); chain = verifyChain(await st.allLedger(), await st.erasedLedger()) } catch (e) { storageOk = false; reason = storageReason(e) }
+  const schema: Record<string, { migration: string; table: string; column: string; state: 'ok' | 'missing' | 'error' }> = {}
+  const missingMigrations = new Set<string>()
+  if (mode === 'missing') { storageOk = false }
+  else {
+    try {
+      const st = getStore(); chain = verifyChain(await st.allLedger(), await st.erasedLedger())
+      for (const c of SCHEMA_CHECKS) {
+        const state = await st.probe(c.table, c.column)
+        schema[`${c.table}.${c.column}`] = { ...c, state }
+        if (state !== 'ok') missingMigrations.add(c.migration)
+      }
+    } catch (e) { storageOk = false; reason = storageReason(e) }
+  }
   const geminiKeys = [1, 2, 3, 4].filter(i => (process.env[`GEMINI_KEY_${i}`] ?? '').trim()).length
   const authSecret = authConfigured()
-  return { status: storageOk && chain?.ok && authSecret ? 200 : 503, body: { green: storageOk && !!chain?.ok && authSecret, authSecret, storage: storeKind(), storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys, auth: 'pin-accounts' } }
+  const schemaOk = storageOk && missingMigrations.size === 0
+  const green = storageOk && !!chain?.ok && authSecret && schemaOk
+  return {
+    status: green ? 200 : 503,
+    body: {
+      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys, auth: 'pin-accounts',
+      schema: { ok: schemaOk, missingMigrations: [...missingMigrations].sort(), checks: schema },
+      githubApp: appStatus(),
+      email: emailStatus(),
+    },
+  }
 })

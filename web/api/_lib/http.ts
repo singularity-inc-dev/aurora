@@ -27,6 +27,7 @@ export function route(methods: string[], fn: (req: Req) => Promise<Result>) {
       const r = await fn(req)
       res.status(r.status ?? 200).json({ ok: true, ...r.body })
     } catch (e) {
+      if (e instanceof HttpError && e.code === 'storage') { res.status(503).json({ ok: false, code: 'storage_unavailable', message: 'Storage is not connected. Nothing you enter can be saved.' }); return }
       if (e instanceof HttpError) { res.status(e.status).json({ ok: false, code: e.code, message: e.message, ...e.extra }); return }
       console.error('api error:', e instanceof Error ? e.name : 'unknown') // name only, never the message
       res.status(500).json({ ok: false, code: 'server', message: 'Something went wrong on the server.' })

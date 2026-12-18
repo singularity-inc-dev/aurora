@@ -186,3 +186,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .note.ok{color:var(--atext);border-color:var(--atext);font-weight:600}
 .note.err{color:var(--bad);border-color:var(--bad)}
 .in[aria-invalid=true]{border-color:var(--bad)}
+
+.storage-banner{position:sticky;top:0;z-index:100;width:100%;padding:12px var(--s3);background:var(--bad);color:#fff;font-weight:600;text-align:center}
+fieldset.storage-guard{border:0;margin:0;padding:0;min-width:0;display:contents}
+fieldset.storage-guard:disabled .btn,fieldset.storage-guard:disabled .in{opacity:.5;cursor:not-allowed}

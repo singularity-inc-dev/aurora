@@ -72,3 +72,12 @@ export function readState(state: unknown, now = Date.now()): { team: string; non
     return { team: p.t, nonce: p.n }
   } catch { return null }
 }
+
+/** Which of the three App settings are missing, by name only. For /api/health and the docs, never for the screen. */
+export function appStatus() {
+  const missing: string[] = []
+  if (!/^\d{1,15}$/.test(appId())) missing.push('GITHUB_APP_ID')
+  if (!privateKey().includes('PRIVATE KEY')) missing.push('GITHUB_APP_PRIVATE_KEY')
+  if (!appSlug()) missing.push('GITHUB_APP_SLUG')
+  return { configured: missing.length === 0, missing }
+}
