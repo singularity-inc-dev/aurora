@@ -1,75 +1,61 @@
-# Aurora Beta audit (written before any change)
+# Aurora Beta control audit (re-run after Phases 1 to 4)
 
-Method: read every handler (`onClick`, `onSubmit`, `onChange`, `href`) and drove the running app with Playwright, clicking each control while recording network calls, localStorage and the hash (`/tmp` script, demo session as Tom, 1440px). Date: 2026-12-17. Branch base: main at 534622a.
+Method: every handler (`onClick`, `onSubmit`, `onChange`, `href`) read in `web/src`, then each screen driven in a browser with Playwright at 1440 and 390 pixels wide (`web/scripts/check-ui.cjs`, `e2e-accounts.cjs`, `screens-sweep.cjs`; screenshots in `docs/ui-screens/`) and every API action covered by a test (`web/tests/`, including the whole journey in `journey.test.ts`). Date: 2026-12-18. The first audit (2026-12-17) found 23 fake controls and 1 dead one; those were removed in the earlier Beta pull request and the list below is the current state.
 
-Verdicts: **REAL** = changes saved data or does a real call. **PARTLY** = works but the claim is bigger than the effect. **FAKE** = only a toast, animation or local state that vanishes, or static sample text. **DEAD** = does nothing.
+Verdicts: **REAL** = changes saved data or does a real call. **PARTLY** = works, but the claim is smaller than it sounds. **FAKE** = only a toast, animation, local state or static sample text. **DEAD** = does nothing.
 
-| Screen | Control | Claims | Really does | Verdict | Fix |
-| --- | --- | --- | --- | --- | --- |
-| Landing | Nav: Aurora logo, How it works, Trust, FAQ | Scrolls to a section | Scrolls (no route change) | REAL | keep |
-| Landing | Nav: "Try the demo" | Shows the product | Signs into the sample team "demo" (in browser if no server) | FAKE (sample data) | Rename "Beta Version", go to create team / sign in |
-| Landing | Nav: "Join a pilot" | Joins the pilot list | Scrolls to the waitlist form | REAL | keep |
-| Landing | "Want to see it first? Try the demo" link (Home) | Shows the product | Same as nav demo button | FAKE | Same rename and target |
-| Landing | Waitlist form | Joins the waitlist | `POST /api/waitlist`, row saved | REAL | keep |
-| Landing | Countdown | Time left | Own timer, no network | REAL | Rebuild so first paint is correct (Phase 6) |
-| Landing | Footer: Privacy, email | Opens page / mail | Link to `#/privacy`, `mailto:` | REAL | keep |
-| Welcome | Sign in form | Signs in | `POST /api/auth/signin`, signed token | REAL | keep |
-| Welcome | Create team form | Creates a team | `POST /api/team/create`, row saved | REAL | becomes the start of guided onboarding |
-| Welcome | "Enter as Asha / Tom / Rui" | Try sample team | Signs in as sample members, sample ledger writes | FAKE (sample data) | Remove |
-| Shell | Logo | Home | `#/` | REAL | keep (sidebar logo) |
-| Shell | Pill `DEMO · checkout-service` / team name | Names the project | Static text | PARTLY | Remove; "Beta Version" badge in the sidebar |
-| Shell | Repo pill | Opens the repo | Real link when a repo is saved, hidden otherwise | REAL | keep, in expanded sidebar |
-| Shell | Tabs Cockpit / Work / Ledger / Team | Navigate | Hash route | REAL | become sidebar items |
-| Shell | Sub-tabs Handover / Board / Agents, Team / Credits | Navigate | Hash route | REAL for Handover, Team, Credits; Board, Agents are FAKE pages | see below |
-| Shell | Light/Dark toggle | Switches theme | Sets `aurora-theme` in localStorage and the page | REAL | keep, in sidebar |
-| Shell | "Hardy's limits" strip (3 checks) | Limits are on | Static text; the limits are enforced in code, not by this strip | FAKE (display only) | Remove strip; code unchanged |
-| Shell | "Tick HH:MM · N changes" | Background work runs | Reads real `POST /api/tick` result every 30 s | REAL (poller) | Hide text; keep the poller (it triggers `aurora:tick`) |
-| Account menu | Open/close | Shows account | Opens dialog; loads `/api/team` | REAL | keep, in sidebar |
-| Account menu | Switch user chips (Asha/Tom/Rui) | Switch demo user | `POST /api/auth/demo` | FAKE (sample) | Remove |
-| Account menu | Team members list | Shows team | Real `GET /api/team` | REAL | keep |
-| Account menu | Repo address + Save (admin) | Links repo | `POST /api/team/repo` | REAL | keep (also in onboarding and Team page) |
-| Account menu | Manage team | Opens Team | Link | REAL | keep |
-| Account menu | Sign out / Exit demo | Signs out | Clears the session | REAL | keep as "Sign out" |
-| Cockpit | Chat history (partial refunds, Asha's agent) | A conversation | Hard-coded text | FAKE | Remove; empty state that says what to do |
-| Cockpit | "3 agents running" | Live count | Static text | FAKE | Remove |
-| Cockpit | "Running now" list (Ledger migration, Refund API, Refund tests) | Live work | Static sample | FAKE | Remove |
-| Cockpit | "Sequenced, not blocked" card | A real overlap decision | Static sample | FAKE | Remove (real overlaps show in the Needs you card) |
-| Cockpit | "Project rules" card | The rules | Static text that matches the code | PARTLY (true, not editable) | Keep as asked |
-| Cockpit | "Example data" caption | Marks sample | Static text | FAKE | Remove |
-| Cockpit | "auto model" pill | A model choice | Nothing; the server picks the worker | DEAD | Remove |
-| Cockpit | Message box + Send | Talk to Hardy | `POST /api/chat`, reply shown; empty send does nothing | REAL | keep |
-| Needs you | Approve and merge | Merges the work | `POST /api/approve`: signed-in owner only, merges on GitHub when linked | REAL (demo: records only) | Honest message when no repo or no token: "Recorded in ledger only, GitHub not linked" |
-| Needs you | Decline | Rejects | `POST /api/reject` | REAL | keep |
-| Needs you | Evidence | Shows proof | `<details>` of real stored evidence | REAL | keep |
-| Needs you | "Dismiss" on a result line | Closes the line | Hides it in this tab only | PARTLY | keep, label "Hide" is honest; says nothing false |
-| Needs you | "Switch to X" chip (demo) | Switch user | `POST /api/auth/demo` | FAKE | Remove |
-| Conflicts | Conflict card | Overlap between owners | Real `/api/conflicts`; "Example evidence" note on sample | REAL | Remove the sample branch |
-| Board | Whole page (columns, cards) | Live task board | Static sample | FAKE | Remove the page and route |
-| Board | Person filter, Ask Hardy | Filter / ask | Filters static sample; link to cockpit | FAKE | Remove with page |
-| Agents | Whole page (approval, running agents) | Live agents | Static sample; Approve/Deny/Pause change local state only | FAKE | Remove the page and route |
-| Agents | Redirect, Open repo | Redirect agent / open repo | Link to cockpit / real repo link | PARTLY | Removed with page (repo link is in the sidebar) |
-| Handover | Task list, checkbox | Pick tasks | Real `GET /api/handover` tasks | REAL | keep |
-| Handover | Offline sample tasks | Sample | Static | FAKE | Remove |
-| Handover | New task fields + Add task | Adds a task | `PUT /api/handover` (task saved) | REAL | becomes the task note (what / done-when / limits) in onboarding |
-| Handover | Away chips | Sets how long you are away | Local state used in the note text | PARTLY | keep (it is sent with the note); verify in test |
-| Handover | Worker select | Chooses the worker | Sent with the handover | REAL | keep |
-| Handover | Hand over | Starts the handover | `POST /api/handover` | REAL | keep |
-| Handover | Save draft | Saves | localStorage only | PARTLY | keep, caption "saved on this device" |
-| Handover | "Hardy's brief" (Done / Next / Risk) | Real summary | Static sample text | FAKE | Remove |
-| Handover | "Hardy will not" list | Limits | Static text that matches the code | PARTLY | keep as plain text |
-| Ledger | Rows | Real history | `GET /api/ledger` | REAL | keep |
-| Ledger | Offline sample rows | Sample | Static | FAKE | Remove |
-| Ledger | Filter chips, search | Filters | Client-side filter of loaded rows | REAL (view only) | keep |
-| Credits | Buy credits, seats, portal | Stripe checkout | Real Stripe test-mode calls | REAL | keep; test mode only |
-| Credits | "Example data" caption | Marks sample | Static | FAKE | Remove |
-| Team | Members, Link repo, Add person | Admin tasks | `GET /api/team`, `POST /api/team/repo`, `POST /api/team/member` | REAL | keep; move into onboarding step 2 and 3 |
+| Screen | Control | Really does | Verdict |
+| --- | --- | --- | --- |
+| Landing | Nav links, Beta Version, Join a pilot | Scroll, or go to the sign-in screen | REAL |
+| Landing | Waitlist form | `POST /api/waitlist`, one row per email | REAL |
+| Landing | Countdown | Own timer, no network | REAL |
+| Privacy | Page text | Rewritten 2026-12-18 against the code (every item checked) | REAL |
+| Gate | Sign in | `POST /api/auth/signin`, signed session; 5 wrong PINs lock 10 minutes | REAL |
+| Gate | Create team (name, email, PIN) | `POST /api/team/create`; emails a 6-digit code; creator is admin | REAL |
+| Gate | Forgot your PIN? | `#/forgot`: `pin-forgot` emails a code, `pin-reset` sets a new PIN; same reply whether the address exists or not | REAL |
+| Forgot | Send code, Reset PIN | As above; code single-use, 10 min, 5 tries | REAL |
+| Join | Page load | `join-info` shows team and the locked email, or "link not valid" | REAL |
+| Join | Name, PIN, agent tool dropdown, Join | `join`: consumes the one-use invite, makes the member, signs in | REAL |
+| Join | 3 welcome screens | Static text, Next/Back/Finish only move between them | PARTLY (explanation only, says so) |
+| Shell | Sidebar open/close | Stores `aurora-sidebar` in localStorage | REAL |
+| Shell | Sidebar items, bottom bar | Hash routes | REAL |
+| Shell | Theme toggle | Sets `aurora-theme` | REAL |
+| Shell | Sign out | Clears the session | REAL |
+| Shell | Beta Version pill | Label only, top of signed-in pages | PARTLY (label) |
+| Shell | Email notice: Verify | `email-send` then `email-verify`; shows "Email verified" for 5 s | REAL |
+| Shell | Admin hand-over banner: Accept / Decline | `transfer-respond`; roles swap on accept | REAL |
+| Shell | Storage banner | Shown when the server answers 503 `storage_unavailable`; forms disabled | REAL |
+| Cockpit | Message box, Send | `POST /api/chat` (Gemini); empty send does nothing | REAL |
+| Cockpit | Approve and merge | `POST /api/approve`: owner only, exact commit, once; merges on GitHub only when connected, otherwise says "ledger only" | REAL |
+| Cockpit | Decline | `POST /api/reject` | REAL |
+| Cockpit | Evidence | Real stored evidence | REAL |
+| Cockpit | Hide | Hides a result line in this tab only | PARTLY (label is honest) |
+| Start | Step 1 Verify email | As the notice above | REAL |
+| Start | Step 2 Link repo, Connect GitHub | `repo` saves the address; `github-connect` + `github-return` check the installation | REAL |
+| Start | Step 3 Invite teammates | `invite-create` emails a link; list shows pending, Revoke does `invite-revoke` | REAL |
+| Start | Later steps (task note, first handover) | Same calls as Handover | REAL |
+| Handover | Task list, checkboxes | `GET /api/handover` | REAL |
+| Handover | Save task note | `PUT /api/handover` | REAL |
+| Handover | Away chips, limits, worker dropdown | Sent with the handover | REAL |
+| Handover | Hand over | `POST /api/handover` | REAL |
+| Handover | Save draft | localStorage on this device only (the caption says so) | PARTLY (honest) |
+| Ledger | Rows, filters, search, Verified badge | `GET /api/ledger`; chain checked; filters are view-only | REAL |
+| Credits | Buy credits, seats, portal | Stripe test mode only | REAL |
+| Team | Members list | `GET /api/team` | REAL |
+| Team | Link repo, Connect GitHub | As Start step 2 | REAL |
+| Team | Invite form, Revoke | `invite-create`, `invite-revoke` (admin; to resend, revoke and invite again) | REAL |
+| Team | Member menu: make admin / make member | `role-start` + `role-confirm` (email code) | REAL |
+| Team | Member menu: agent tool | `member-tool` | REAL |
+| Team | Member menu: remove | `member-remove`; their session stops working at once | REAL |
+| Team | Hand over admin role | `transfer-start` + `transfer-confirm` (code + PIN), then the member accepts within 48 h | REAL |
+| Team | Cancel pending transfer | `transfer-cancel` | REAL |
 
-## Counts (controls as listed above)
+Counts: REAL 40, PARTLY 5, FAKE 0, DEAD 0.
 
-REAL 31, PARTLY 8, FAKE 23, DEAD 1.
+## Rules checked on every screen (`screens-sweep.cjs`, signed out and signed in, 1440 and 390)
 
-## What the fix does
+No sideways scroll, no console or page errors, no `undefined`/`NaN` text, and the word "demo" appears nowhere (also enforced in `src` and `api` by the `no-demo` test).
 
-- Removed: demo team, demo entry route, offline browser demo, sample data, Board page, Agents page, "Hardy's limits" strip, Tick text, "auto model", Hardy's brief, "Running now", "Sequenced" card, "Example data" captions, demo user switching.
-- Kept and made honest: Approve (ledger-only message), Save draft (device-only caption).
-- New: left sidebar, guided onboarding, real empty states.
+## What this audit could not check
+
+Real Supabase, real email delivery and real GitHub were not reachable from this environment. Those paths were run against faked versions (`tests/githubFake.ts`, the stub mailer, in-memory store). `docs/GO-LIVE-CHECKLIST.md` lists what to confirm on the live site.
