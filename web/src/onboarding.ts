@@ -8,7 +8,7 @@ export type StepState = { id: StepId; done: boolean; skipped: boolean; optional:
 export type Onboarding = { steps: StepState[]; current: number | null; total: number; complete: boolean }
 
 export const STEP_TITLES: Record<StepId, string> = {
-  team: 'Create your team', repo: 'Link your GitHub repo', people: 'Add teammates and their agent tool',
+  team: 'Create your team', repo: 'Link your GitHub repo', people: 'Invite teammates',
   task: 'Write the first task note', handover: 'Hand it over', review: 'Review the handback',
 }
 export const CHANGED_EVENT = 'aurora:onboarding'

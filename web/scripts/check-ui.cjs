@@ -34,7 +34,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
     await p.goto(B + '/#/cockpit'); await p.waitForTimeout(500)
     aligned(`sign-in ${w}`, await centres(p, '[data-brand]'))
     const name = 'ck-' + w + '-' + (Date.now() % 100000)
-    const r = await p.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', pin: '123456' }) })).json(), name)
+    const r = await p.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', email: 'owner@example.test', pin: '123456' }) })).json(), name)
     await p.evaluate(s => sessionStorage.setItem('aurora-session-v2', JSON.stringify(s)), { token: r.token, ...r.me })
     await p.goto(B + '/#/start'); await p.reload(); await p.waitForTimeout(800)
     // signed in: the page top has only the Beta pill; the one lockup is the sidebar's (none on phones)
@@ -57,7 +57,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const c2 = await b.newContext({ viewport: { width: w, height: h } }), q = await c2.newPage()
     await q.goto(B + '/'); const tn = 'dd-' + w + '-' + (Date.now() % 100000)
-    const rr = await q.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', pin: '123456' }) })).json(), tn)
+    const rr = await q.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', email: 'owner@example.test', pin: '123456' }) })).json(), tn)
     await q.evaluate(s => sessionStorage.setItem('aurora-session-v2', JSON.stringify(s)), { token: rr.token, ...rr.me })
     await q.goto(B + '/#/team'); await q.reload(); await q.waitForTimeout(900)
     await dropdownOk(q, `Role dropdown ${w}`, '#pf-r')
@@ -67,7 +67,7 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   // ---- setup step 2 ----
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage()
   await p.goto(B + '/'); const name = 'st2-' + (Date.now() % 100000)
-  const r = await p.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', pin: '123456' }) })).json(), name)
+  const r = await p.evaluate(async n => (await fetch('/api/team/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: n, name: 'Owner', email: 'owner@example.test', pin: '123456' }) })).json(), name)
   await p.evaluate(s => sessionStorage.setItem('aurora-session-v2', JSON.stringify(s)), { token: r.token, ...r.me })
   await p.goto(B + '/#/start'); await p.reload(); await p.waitForTimeout(800)
   const kinds = () => p.$$eval('.note', n => n.map(x => x.getAttribute('data-kind')))

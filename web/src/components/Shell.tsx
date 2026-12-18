@@ -4,6 +4,7 @@ import { setSession, useSession } from '../auth'
 import { useTick } from '../useTick'
 import { useGithubReturn } from '../githubReturn'
 import { Note } from './SetupForms'
+import { EmailNotice, TransferBanner } from './Account'
 
 export const TABS = ['Cockpit', 'Handover', 'Ledger', 'Credits', 'Team'] as const
 export type Tab = (typeof TABS)[number]
@@ -40,6 +41,7 @@ export default function Shell({ tab, theme, setTheme, children }: {
         <div className="topline"><span className="pill beta" title="Aurora is in Beta">Beta Version</span></div>
         {here && here.tabs.length > 1 && <nav className="sub" aria-label={`${here.label} sections`}>{here.tabs.map(t => <a key={t} className={t === tab ? 'a' : ''} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>)}</nav>}
         {gh && <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><div style={{ flex: 1 }}><Note kind={gh.kind}>{gh.text}</Note></div><button className="chip" onClick={closeGh} aria-label="Dismiss">×</button></div>}
+        <EmailNotice /><TransferBanner />
         {children}
       </main>
       <BottomBar items={items} activeLabel={here?.label ?? null} />

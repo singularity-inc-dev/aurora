@@ -210,3 +210,9 @@ fieldset.storage-guard:disabled .btn,fieldset.storage-guard:disabled .in{opacity
 /* Signed in: the top of the page carries only the small Beta pill (the logo lives in the sidebar). On phones the strip has it instead. */
 .topline{display:flex;align-items:center;min-height:20px}
 @media (max-width:767px){.topline{display:none}}
+
+/* Accounts */
+.notice{border:1px solid var(--line);border-left:3px solid var(--atext);border-radius:var(--r);padding:12px 16px;background:var(--panel)}
+.vbadge{color:var(--mute)}.vbadge.ok{color:var(--atext)}
+.member-row{flex-wrap:wrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
