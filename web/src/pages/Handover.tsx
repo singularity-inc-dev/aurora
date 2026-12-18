@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Conflict, type TaskDto } from '../api'
 import { useSession } from '../auth'
@@ -71,7 +72,7 @@ export default function Handover({ compact, onHandedOver }: { compact?: boolean;
             {([['cap', 'Credit cap', credits, setCredits, ''], ['br', 'Allowed branches', branches, setBranches, 'mono']] as const).map(([id, l, v, set, c]) => (
               <div key={id} style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor={id} className="cap" style={{ display: 'block', marginBottom: 8 }}>{l}</label><input id={id} className={'in ' + c} value={v} onChange={e => set(e.target.value)} /></div>))}
             <div style={{ flex: '1 1 220px', minWidth: 0 }}><label htmlFor="wkr" className="cap" style={{ display: 'block', marginBottom: 8 }}>Who does the work</label>
-              <select id="wkr" className="in" value={who} onChange={e => setWorker(e.target.value as 'gemini' | 'agent')}><option value="gemini">Hardy’s built-in agent</option><option value="agent">My own agent (on my machine)</option></select></div>
+              <Dropdown id="wkr" label="Who does the work" value={who} onChange={v => setWorker(v as 'gemini' | 'agent')} options={[{ value: 'gemini', label: 'Hardy’s built-in agent' }, { value: 'agent', label: 'My own agent (on my machine)' }]} /></div>
           </div></section>
       </div>
       <aside className="stack col" style={{ flex: '2 1 340px', minWidth: 300 }} aria-label="Summary">

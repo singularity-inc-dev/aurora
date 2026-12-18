@@ -41,7 +41,8 @@ describe('sidebar', () => {
     await click(ledger)
     expect(side(el).classList.contains('open')).toBe(true)
     expect(toggle(el).getAttribute('aria-expanded')).toBe('true')
-    expect(side(el).textContent).toContain('Beta Version')
+    expect(side(el).textContent).not.toContain('Beta Version') // the page top carries the pill, the sidebar only the logo and wordmark
+    expect(side(el).querySelector('.brand-word')!.textContent).toBe('aurora')
     expect(side(el).textContent).toMatch(/Light|Dark/)
     expect(side(el).textContent).toContain('Ana')
     expect(side(el).textContent).toContain('test-team')
@@ -67,7 +68,7 @@ describe('sidebar', () => {
     await click(toggle(el))
     const btn = [...side(el).querySelectorAll('button')].find(b => b.getAttribute('aria-haspopup') === 'menu')!
     await click(btn)
-    expect(el.querySelector('[role=menu]')?.textContent).toContain('Sign out')
+    expect(document.body.querySelector('[role=menu]')?.textContent).toContain('Sign out')
   })
   it('members get the Team item for Credits only (no Team page); the bottom bar has the same items', async () => {
     const el = await mount('Cockpit', 'member')
@@ -85,5 +86,21 @@ describe('sidebar', () => {
   it('the old limits strip and tick text are gone', async () => {
     const el = await mount()
     expect(el.textContent).not.toMatch(/Hardy.s limits|Tick/)
+  })
+})
+
+describe('signed-in header', () => {
+  it('has no brand lockup: only the small Beta Version pill at the top; the logo lives in the sidebar', async () => {
+    const el = await mount()
+    expect(el.querySelectorAll('[data-brand]').length).toBe(1)                       // the sidebar's, nothing else
+    expect(side(el).querySelector('[data-brand]')).toBeTruthy()
+    expect(el.querySelector('main .topline .pill.beta')!.textContent).toBe('Beta Version')
+    expect(el.querySelector('main [data-brand]')).toBeNull()
+    expect(el.querySelector('.mtop [data-brand]')).toBeNull()
+  })
+  it('the collapsed sidebar shows the icon only; expanded it shows icon and wordmark', async () => {
+    const el = await mount()
+    expect(side(el).querySelector('[data-brand-icon]')).toBeTruthy(); expect(side(el).querySelector('.brand-word')).toBeNull()
+    await click(toggle(el)); expect(side(el).querySelector('.brand-word')).toBeTruthy()
   })
 })

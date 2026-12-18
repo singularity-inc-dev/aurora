@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import Brand from './Brand'
 import Sidebar, { BottomBar, ICONS, useSidebar, type NavItem } from './Sidebar'
 import { setSession, useSession } from '../auth'
 import { useTick } from '../useTick'
@@ -28,16 +27,17 @@ export default function Shell({ tab, theme, setTheme, children }: {
   const here = groups.find(g => tab && g.tabs.includes(tab))
   const items: NavItem[] = groups.map(g => ({ label: g.label, href: '#/' + g.tabs[0].toLowerCase(), icon: ICONS[g.label] }))
   return (
-    <div className="app" style={{ ['--sw' as string]: open ? '240px' : '64px' }}>
+    <div className="app" style={{ ['--sw' as string]: open ? '208px' : '48px' }}>
       <Sidebar items={items} activeLabel={here?.label ?? null} open={open} setOpen={setOpen} theme={theme} setTheme={setTheme} />
       <header className="mtop">
-        <Brand size={24} short />
+        <span className="pill beta" title="Aurora is in Beta">Beta Version</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? '☀' : '☾'}</button>
           <button className="theme" onClick={() => setSession(null)}>Sign out</button>
         </span>
       </header>
       <main className="main wrap page">
+        <div className="topline"><span className="pill beta" title="Aurora is in Beta">Beta Version</span></div>
         {here && here.tabs.length > 1 && <nav className="sub" aria-label={`${here.label} sections`}>{here.tabs.map(t => <a key={t} className={t === tab ? 'a' : ''} href={'#/' + t.toLowerCase()} aria-current={t === tab ? 'page' : undefined}>{t}</a>)}</nav>}
         {gh && <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><div style={{ flex: 1 }}><Note kind={gh.kind}>{gh.text}</Note></div><button className="chip" onClick={closeGh} aria-label="Dismiss">×</button></div>}
         {children}

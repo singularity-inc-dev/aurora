@@ -6,7 +6,6 @@ import { GithubConnect, PersonForm, RepoForm } from '../components/SetupForms'
 import TaskNoteForm from '../components/TaskNoteForm'
 import { CHANGED_EVENT, STEP_TITLES, useOnboarding, type StepId } from '../onboarding'
 import Handover from './Handover'
-import Brand from '../components/Brand'
 
 const changed = () => window.dispatchEvent(new Event(CHANGED_EVENT))
 
@@ -31,15 +30,10 @@ export default function Start() {
     switch (id) {
       case 'team': return <div style={{ padding: 18 }}>Your team <strong>{s.project}</strong> exists and you are signed in with your PIN.</div>
       case 'repo': return adminOnly(<>
-        <div style={{ padding: '18px 18px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div><strong>Optional.</strong> Link the GitHub repo your team works in. You only do this once; Aurora remembers it everywhere.</div>
-          <div className="cap"><b>With it:</b> the repo shows in the sidebar and on the Team page, and you can connect GitHub so Approve merges for real.</div>
-          <div className="cap"><b>Without it:</b> everything still works, but Approve is recorded in the ledger only and nothing is merged on GitHub. You can link it later on the Team page.</div></div>
+        <div style={{ padding: '18px 18px 0' }}>Link the repo your team works in. You only do this once.</div>
         <RepoForm onLinked={() => { setHoldRepo(true); reload() }} />
-        {holdRepo ? <>
-          <GithubConnect />
-          <div style={{ padding: '0 18px 18px' }}><button className="btn p" onClick={() => setHoldRepo(false)}>Continue to step 3</button></div></>
-          : <div style={{ padding: '0 18px 18px' }}><button className="btn" onClick={() => skip('repo')}>Skip for now</button></div>}</>)
+        {holdRepo && <GithubConnect mode="action" />}
+        <div style={{ padding: '12px 18px 18px' }}>{holdRepo ? <button className="btn p" onClick={() => setHoldRepo(false)}>Continue</button> : <button className="btn" onClick={() => skip('repo')}>Skip for now</button>}</div></>)
       case 'people': return adminOnly(<>
         <div style={{ padding: '18px 18px 0' }}><strong>Optional.</strong> Add a teammate with a PIN, and say which agent tool they use. Each person directs their own agent and decides on their own work.</div>
         <PersonForm onDone={reload} />
@@ -52,7 +46,6 @@ export default function Start() {
     }
   }
   return (<>
-    <div className="start-brand"><Brand /></div>
     <div><h1 className="h1">Set up {s.project}</h1>
       <p style={{ margin: '6px 0 0', color: 'var(--mute)' }}>Step {cur} of {state.total}: {STEP_TITLES[step.id]}</p></div>
     <div className="steps" role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={state.total} aria-valuenow={cur} aria-valuetext={`Step ${cur} of ${state.total}`}>
