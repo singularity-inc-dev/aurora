@@ -1,5 +1,6 @@
 import { HttpError, bodyOf, route, str } from '../http.js'
 import { requireMemberOrAgent } from '../auth.js'
+import { beat } from '../jobs.js'
 import { getStore } from '../store.js'
 import { projectOf } from '../types.js'
 
@@ -10,7 +11,14 @@ export default route(['POST'], async req => {
   const id = str(b.taskId, 80)
   if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
   const store = getStore()
-  const run = (await store.runs()).find(r => r.task_id === id)
+  if (me.agentId) await store.patchAgent(me.agentId, { last_seen_at: new Date().toISOString() })
+  const task = await store.task(id)
+  if (task?.card && projectOf(task) === me.projectId) {
+    const cents = Number(b.spentCents)
+    await beat(store, me, task, b.spentCents === undefined || !Number.isFinite(cents) || cents < 0 ? null : Math.round(cents), str(b.note, 400))
+    return { body: { ok: true, state: 'running' } }
+  }
+  const run = (await store.runs(me.projectId)).find(r => r.task_id === id)
   if (!run || run.worker !== 'agent' || projectOf(run) !== me.projectId) throw new HttpError(404, 'no_run', 'No agent run for that task.')
   if (run.owner !== owner) throw new HttpError(403, 'not_owner', 'That task belongs to another owner.')
   if (run.state !== 'running') throw new HttpError(409, 'run_not_running', `This run is ${run.state}. Stop work.`)

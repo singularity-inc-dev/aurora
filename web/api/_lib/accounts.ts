@@ -13,6 +13,7 @@ import type { InviteRow, Member, TransferRow } from './types.js'
  * and handing the admin role to someone else. Everything runs inside the existing /api/team function (action=...).
  * Roles are always read from the database (requireMember); the token never decides who is an admin.
  */
+export const PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,39}$/
 export const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
 export const INVITE_TTL_MS = 7 * 24 * 3_600_000, TRANSFER_TTL_MS = 48 * 3_600_000
@@ -81,7 +82,7 @@ const usable = (i: InviteRow | null, now = Date.now()) => !!i && !i.used_at && !
 const BAD_INVITE = new HttpError(404, 'invalid_invite', 'This invite link is not valid or has expired. Ask your team admin for a new one.')
 
 /** Actions that need a signed-in member (the public ones are pin-forgot, pin-reset and join). */
-export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel'])
+export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel', 'team-make', 'switch', 'join-more'])
 
 type Result = { status?: number; body: Record<string, unknown> }
 
@@ -103,13 +104,17 @@ export async function accountsGet(action: string | undefined, req: Req, me: Prin
   }
   if (action === 'invites') {
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can see invites.')
-    return { body: { invites: (await store.invites(me.projectId)).filter(i => usable(i)).map(i => inviteView(i, req)), mailOn: mailReady() } }
+    return { body: { invites: await invitesFor(store, me.projectId, req), mailOn: mailReady() } }
   }
   if (action === 'mail-status') {
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can see the email status.')
     return { body: { ...(await mailState()) } }
   }
-  if (action === 'transfer') {
+  if (action === 'transfer') return { body: { ...(await transfersFor(store, me)) } }
+  return null
+}
+export const invitesFor = async (store: Store, team: string, req: Req) => (await store.invites(team)).filter(i => usable(i)).map(i => inviteView(i, req))
+export async function transfersFor(store: Store, me: Principal) {
     const all = await store.transfers(me.projectId), mem = await store.members(me.projectId), nameOf = (id: string) => mem.find(x => x.id === id)?.name ?? 'Someone'
     const live: TransferRow[] = []
     for (const t of all) {
@@ -118,9 +123,7 @@ export async function accountsGet(action: string | undefined, req: Req, me: Prin
       live.push(t)
     }
     const v = (t: TransferRow) => ({ id: t.id, from: nameOf(t.from_member), to: nameOf(t.to_member), expiresAt: t.expires_at })
-    return { body: { incoming: live.filter(t => t.to_member === me.memberId).map(v), outgoing: live.filter(t => t.from_member === me.memberId).map(v) } }
-  }
-  return null
+    return { incoming: live.filter(t => t.to_member === me.memberId).map(v), outgoing: live.filter(t => t.from_member === me.memberId).map(v) }
 }
 
 /** POST actions. Returns null for an action it does not know. */
@@ -133,10 +136,11 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!mailReady()) throw NOT_CONFIGURED
     // The same answer whether or not anyone matches, so this cannot be used to find out who has an account.
     const answer: { challengeId: string } = { challengeId: crypto.randomUUID() }
-    if (!project || !EMAIL.test(email)) return { body: answer }
-    const proj = await store.projectByName(project), m = proj ? await store.memberByEmail(proj.id, email) : null
-    if (proj && m && m.email_verified_at) {
-      try { answer.challengeId = await emailCode(store, m, 'reset_pin', 'choosing a new PIN', 'Reset your Aurora PIN') } catch { /* rate limit or mail trouble: same answer */ }
+    if (!EMAIL.test(email)) return { body: answer }
+    // By email alone: the new PIN then works in every space where this person has checked the same address.
+    const proj = project ? await store.projectByName(project) : null, m = proj ? await store.memberByEmail(proj.id, email) : project ? null : (await store.membersByEmail(email)).find(x => x.email_verified_at) ?? null
+    if (m && m.email_verified_at) {
+      try { answer.challengeId = await emailCode(store, m, 'reset_pin', 'choosing a new PIN', 'Reset your Aurora PIN', project ? undefined : { everywhere: true }) } catch { /* rate limit or mail trouble: same answer */ }
     }
     return { body: answer }
   }
@@ -145,8 +149,8 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     const row = await consumeOtp(store, b.challengeId, b.code, { purpose: 'reset_pin' })
     const m = await store.memberById(row.subject)
     if (!m || m.email?.toLowerCase() !== row.email) throw new HttpError(400, 'bad_code', 'That code is not right or has expired.')
-    await store.patchMember(m.id, { ...(await hashPin(b.pin)), failed_attempts: 0, locked_until: null }, {})
-    await ledger(store, m.project_id, m.name, 'Chose a new PIN with an emailed code')
+    const all = row.meta?.everywhere === true ? (await store.membersByEmail(row.email)).filter(x => x.email_verified_at) : [m], pin = await hashPin(b.pin)
+    for (const x of all) { await store.patchMember(x.id, { ...pin, failed_attempts: 0, locked_until: null }, {}); await ledger(store, x.project_id, x.name, 'Chose a new PIN with an emailed code') }
     return { body: { reset: true } }
   }
   if (action === 'join') {
@@ -173,6 +177,36 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
   if (!me) return null
 
   // ---------- any signed-in member ----------
+  if (action === 'team-make') {
+    // Teams are made inside Aurora. The space a person has worked in alone gets a name and can invite people.
+    const p = await store.project(me.projectId), name = text(b.name, 40)
+    if (!p?.solo) throw new HttpError(409, 'already_team', 'This space is already a team.')
+    if (!PROJECT.test(name)) throw new HttpError(400, 'bad_project', 'A team name is 2 to 40 letters, numbers, spaces, - or _.')
+    if (!(await store.patchProject(p.id, { name, solo: false }))) throw new HttpError(409, 'team_taken', 'That team name is taken.')
+    await ledger(store, p.id, me.name, `Created the team "${name}"`)
+    return { status: 201, body: { ...sessionFor((await store.memberById(me.memberId))!, name) } }
+  }
+  if (action === 'switch') {
+    // Only between spaces where the same address was checked, so nobody can walk into a space by typing someone's email.
+    const m = (await store.memberById(me.memberId))!, to = m.email && m.email_verified_at ? (await store.membersByEmail(m.email)).find(x => x.project_id === b.space && x.email_verified_at) : null, p = to && (await store.project(to.project_id))
+    if (!to || !p) throw new HttpError(404, 'not_found', 'That is not one of your spaces.')
+    return { body: { ...sessionFor(to, p.solo ? 'Just you' : p.name) } }
+  }
+  if (action === 'join-more') {
+    // An invited person who already has an account: same name, same PIN, one more space.
+    const token = text(b.token, 100), inv = token.length >= 20 ? await store.inviteByHash(hashToken(token)) : null, m = (await store.memberById(me.memberId))!
+    if (!inv || !usable(inv)) throw BAD_INVITE
+    if (m.email?.toLowerCase() !== inv.email || !m.email_verified_at) throw new HttpError(403, 'other_email', `This invite is for ${maskEmail(inv.email)}. Sign in with that address, or ask for a new invite.`)
+    const p = await store.project(inv.team); if (!p) throw BAD_INVITE
+    if (await store.memberByEmail(inv.team, inv.email)) throw new HttpError(409, 'email_taken', 'You are already in this team.')
+    const usedAt = nowIso(); if (!(await store.patchInvite(inv.id, { used_at: usedAt }, { used_at: null, revoked_at: null }))) throw BAD_INVITE
+    let name = m.name; for (let i = 2; await store.member(inv.team, name); i++) name = `${m.name.slice(0, 21)}${i}`
+    const more: Member = { id: crypto.randomUUID(), project_id: inv.team, name, role: inv.role, email: inv.email, email_verified_at: usedAt, pin_hash: m.pin_hash, pin_salt: m.pin_salt, failed_attempts: 0, locked_until: null, created_at: usedAt }
+    if (!(await store.insertMember(more))) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw new HttpError(409, 'name_taken', 'That name was just taken in this team. Try again.') }
+    await store.insertCap({ project_id: inv.team, owner: name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
+    await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`)
+    return { status: 201, body: { ...sessionFor(more, p.name) } }
+  }
   if (action === 'email-send') {
     const m = (await store.memberById(me.memberId))!, want = b.email === undefined ? (m.email ?? '') : emailOf(b.email)
     if (!EMAIL.test(want)) throw new HttpError(400, 'bad_email', 'Enter a valid email address.')

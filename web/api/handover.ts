@@ -5,14 +5,17 @@ import { CENTS_PER_CREDIT, checkBranches, checkBudget, checkClaims, type Refusal
 import { getStore } from './_lib/store.js'
 import { normalizeClaim } from './_lib/core/index.js'
 import { projectOf, type Task } from './_lib/types.js'
+import { jobRoute } from './_lib/jobroute.js'
 import { taskView } from './_lib/view.js'
-import { TEAM_ID } from './_lib/billing/stripe.js'
+import { openCredits } from './_lib/billing/credits.js'
 
 
 export default route(['GET', 'POST', 'PUT'], async req => {
   const store = getStore()
   const me = await requireMember(req) // every call is a signed-in member; the project and the owner both come from the token
   const o = me.owner
+  const action = q1(req.query.action)
+  if (action) return jobRoute(action, req, me)
   if (req.method === 'GET') {
     const [tasks, cap] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o)])
     return { body: { tasks: tasks.filter(t => t.owner === o && t.status === 'proposed').map(taskView), cap: cap && { capCents: cap.cap_cents, spentCents: cap.spent_cents }, centsPerCredit: CENTS_PER_CREDIT } }
@@ -38,7 +41,7 @@ export default route(['GET', 'POST', 'PUT'], async req => {
   if (!ids.length || ids.length > 10) throw new HttpError(400, 'no_tasks', 'Pick between 1 and 10 tasks to hand over.')
   const away = str(b.away, 60) ?? 'Custom'
   const allowed = str(b.allowedBranches, 200) ?? 'feat/*'
-  const report = str(b.reportBack, 200) ?? 'Mon 09:00, in the cockpit'
+  const report = str(b.reportBack, 200) ?? 'Mon 09:00, on the Home page'
 
   const [all, cap] = await Promise.all([store.tasks(me.projectId), store.cap(me.projectId, o)])
   if (!cap) throw new HttpError(404, 'no_cap', 'No credit cap is set for this owner.')
@@ -61,10 +64,11 @@ export default route(['GET', 'POST', 'PUT'], async req => {
     throw new HttpError(422, 'over_owner_cap', `Another handover just used the budget: ${est}¢ no longer fits under your owner limit.`)
   }
   // Credits are real: the handover takes them from the team balance (one compare-and-swap) and is refused when they run out.
+  await openCredits(store, me.projectId)
   const needCredits = Math.ceil(est / CENTS_PER_CREDIT)
-  if (!(await store.reserveCredits(TEAM_ID, needCredits))) {
+  if (!(await store.reserveCredits(me.projectId, needCredits))) {
     await store.releaseSpend(me.projectId, o, est)
-    const have = (await store.credits(TEAM_ID))?.credits ?? 0
+    const have = (await store.credits(me.projectId))?.credits ?? 0
     try { await appendLedger(store, { who: 'Hardy', what: 'Refused a handover: not enough team credits', allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ }
     throw new HttpError(422, 'no_credits', `The team has ${have} credits and this handover needs ${needCredits}. Buy credits on the Credits screen.`, { have, need: needCredits })
   }
@@ -83,7 +87,7 @@ export default route(['GET', 'POST', 'PUT'], async req => {
     await store.insertRun({ project_id: me.projectId, task_id: t.task_id, note_id: noteId, owner: o, state: 'running', started_at: now, last_step_at: now, window_end: new Date(nowMs + 8 * 3_600_000).toISOString(), handover_cap_cents: b.capCents as number, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: taskMinutes, step_timeout_minutes: worker === 'agent' ? idle : 60, retries: 0, max_retries: 1, step_count: 0, ticket_done: false, blocked_reason: null, ...(worker === 'agent' ? { worker } : {}) })
   }
   const skipped = sel.filter(t => !moved.includes(t.task_id)).reduce((n, t) => n + t.est_cents, 0)
-  if (skipped) { await store.releaseSpend(me.projectId, o, skipped); await store.releaseCredits(TEAM_ID, needCredits - Math.ceil((est - skipped) / CENTS_PER_CREDIT)) }
+  if (skipped) { await store.releaseSpend(me.projectId, o, skipped); await store.releaseCredits(me.projectId, needCredits - Math.ceil((est - skipped) / CENTS_PER_CREDIT)) }
   const spent = est - skipped
   await store.insertNote({ project_id: me.projectId, id: noteId, owner: o, away_label: away, task_ids: moved, cap_cents: b.capCents as number, allowed_branches: allowed, report_back: report, created_at: now })
   const row = await appendLedger(store, { who: me.name, what: `Handed over ${moved.length} task${moved.length === 1 ? '' : 's'} (${away})`, allowed_by: me.name, model: 'none', kind: 'handovers', project_id: me.projectId })

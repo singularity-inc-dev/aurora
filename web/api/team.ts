@@ -1,6 +1,6 @@
 import { HttpError, bodyOf, q1, route } from './_lib/http.js'
 import { PIN_MIN, checkPin, fakeCheck, hashPin, pinValid, requireMember } from './_lib/auth.js'
-import { ACCOUNT_ACTIONS, EMAIL, NAME, accountsGet, accountsPost, emailOf, recordWrongPin, sessionFor, startVerify } from './_lib/accounts.js'
+import { ACCOUNT_ACTIONS, EMAIL, NAME, accountsGet, accountsPost, emailOf, recordWrongPin, sessionFor, startVerify, PROJECT } from './_lib/accounts.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
 import type { Member, OnboardingState } from './_lib/types.js'
@@ -11,14 +11,13 @@ import { onboardingSteps } from './_lib/onboarding.js'
 import { limit } from './_lib/ratelimit.js'
 
 /** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
-const LIMITS: Record<string, number> = { signin: 10, create: 5, repo: 20, 'github-connect': 10, 'github-return': 10, onboarding: 30, waitlist: 5 }
+const LIMITS: Record<string, number> = { signin: 10, create: 5, signup: 5, repo: 20, 'github-connect': 10, 'github-return': 10, onboarding: 30, waitlist: 5 }
 
 /**
  * One function for accounts (Vercel's free plan allows 12 functions). vercel.json rewrites
  *   /api/team/create  /api/team/member  /api/team/repo  /api/auth/signin  /api/team/onboarding  /api/team/github-connect  /api/team/github-return  /api/waitlist   to this file with ?action=...
  * GET /api/team: names and roles only. Nothing here ever returns a PIN, a hash or a salt.
  */
-const PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,39}$/
 const DEFAULT_CAP = () => { const n = parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10); return Number.isFinite(n) && n >= 0 ? n : 1000 }
 const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
@@ -55,7 +54,7 @@ export default route(['GET', 'POST'], async req => {
     const proj = await store.project(me.projectId)
     const members = await store.members(me.projectId)
     if (action === 'onboarding') return { body: await onboardingState(me.projectId, proj, members.length) }
-    return { body: { project: proj?.name ?? null, members: members.map(m => view(m, me.role === 'admin')), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, github: { appOn: appConfigured(), connected: !!proj?.github_installation_id } } }
+    return { body: { project: proj?.solo ? null : proj?.name ?? null, members: members.map(m => view(m, me.role === 'admin')), me: { name: me.name, role: me.role }, repoUrl: proj?.repo_url ?? null, github: { appOn: appConfigured(), connected: !!proj?.github_installation_id } } }
   }
   if (action) limit(req, 'auth:' + action, LIMITS[action] ?? 30)
   const b = bodyOf(req)
@@ -85,6 +84,20 @@ export default route(['GET', 'POST'], async req => {
     await appendLedger(store, { who: cap1(name), what: `Created the team "${proj.name}"`, allowed_by: cap1(name), model: 'none', kind: 'manual', project_id: proj.id })
     const verify = await startVerify(store, m)
     return { status: 201, body: { ...session(m, proj.name), verify } }
+  }
+
+  if (action === 'signup') {
+    // A person, not a team: they get a space of their own. It becomes a team when they create one inside Aurora.
+    const name = text(b.name, 24), email = emailOf(b.email)
+    if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'Use one word for your name: 2 to 24 letters, numbers, - or _.')
+    if (!EMAIL.test(email)) throw new HttpError(400, 'bad_email', 'Enter a valid email address.')
+    if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', `The PIN must be at least ${PIN_MIN} characters.`)
+    if ((await store.membersByEmail(email)).some(m => m.email_verified_at)) throw new HttpError(409, 'email_taken', 'This address already has an account. Sign in instead.')
+    const proj = await store.createProject(`solo ${crypto.randomUUID()}`); if (!proj) throw new HttpError(500, 'server', 'Something went wrong on the server.')
+    await store.patchProject(proj.id, { solo: true })
+    const m = await addMember(proj.id, name, b.pin, 'admin', email)
+    await appendLedger(store, { who: cap1(name), what: 'Created their account', allowed_by: cap1(name), model: 'none', kind: 'manual', project_id: proj.id })
+    return { status: 201, body: { ...session(m, 'Just you'), verify: await startVerify(store, m) } }
   }
 
   if (action === 'repo') {
@@ -147,6 +160,19 @@ export default route(['GET', 'POST'], async req => {
   }
 
   if (action === 'signin') {
+    if (b.email !== undefined && b.project === undefined) {
+      // By email: every space with this address is tried, newest first. An unknown address takes as long as a known one and gets the same answer.
+      const email = emailOf(b.email), pin = typeof b.pin === 'string' ? b.pin.slice(0, 200) : '', wrong = new HttpError(401, 'bad_signin', 'The email or PIN is not right.')
+      const all = EMAIL.test(email) ? (await store.membersByEmail(email)).slice(0, 5) : [], open = all.filter(m => !(m.locked_until && Date.parse(m.locked_until) > Date.now()))
+      if (!all.length) { await fakeCheck(pin); throw wrong }
+      if (!open.length) throw new HttpError(429, 'locked', 'Too many wrong PINs. Wait 10 minutes and try again.')
+      let hit: Member | null = null
+      for (const m of open) if (await checkPin(pin, m)) { hit = m; break }
+      if (!hit) { for (const m of open) await recordWrongPin(store, m.project_id, m); throw wrong }
+      if (hit.failed_attempts || hit.locked_until) await store.patchMember(hit.id, { failed_attempts: 0, locked_until: null }, {})
+      const p = await store.project(hit.project_id); if (!p) throw wrong
+      return { body: { ...session(hit, p.solo ? 'Just you' : p.name), emailVerified: !!hit.email_verified_at, hasEmail: true } }
+    }
     const project = text(b.project, 40), name = text(b.name, 24), pin = typeof b.pin === 'string' ? b.pin.slice(0, 200) : ''
     const proj = project && name ? await store.projectByName(project) : null
     const m = proj ? await store.member(proj.id, name) : null

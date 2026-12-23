@@ -1,6 +1,9 @@
 import { createRoot } from 'react-dom/client'
-import './theme.css'
-import App from './App'
+import AppNext from './next/AppNext'
 import { captureGithubReturn } from './githubReturn'
+
 captureGithubReturn()
-createRoot(document.getElementById('root')!).render(<App />)
+// Stripe sends the browser back with ?billing=success or ?billing=cancelled: open the right page and clean the address.
+const paid = new URLSearchParams(location.search).get('billing')
+if (paid) history.replaceState(null, '', location.pathname + (paid === 'success' ? '#paid' : '#credits'))
+createRoot(document.getElementById('root')!).render(<AppNext />)

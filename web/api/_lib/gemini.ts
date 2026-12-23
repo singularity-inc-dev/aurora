@@ -1,6 +1,7 @@
 import { HttpError } from './http.js'
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+export const modelReady = () => keys().length > 0
 const keys = () => [1, 2, 3, 4].map(i => process.env[`GEMINI_KEY_${i}`]).filter((k): k is string => !!k && k.trim().length > 0).map(k => k.trim())
 let cursor = 0
 
@@ -14,7 +15,7 @@ If asked to do something that needs the Handover page or an Approve tap, say whe
  * Calls Gemini server-side. On a 429 it moves to the next key (round-robin, starting after the last limited key).
  * Keys travel in a header, are never put in a URL, and are never logged or returned.
  */
-export async function generate(history: Array<{ role: 'user' | 'model'; text: string }>, opts: { system?: string; json?: boolean; maxTokens?: number } = {}): Promise<string> {
+export async function generate(history: Array<{ role: 'user' | 'model'; text: string }>, opts: { system?: string; json?: boolean; maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
   const ks = keys()
   if (!ks.length) throw new HttpError(503, 'not_configured', 'Hardy is not connected to a model on this server.')
   const start = cursor % ks.length
@@ -23,7 +24,7 @@ export async function generate(history: Array<{ role: 'user' | 'model'; text: st
     let r: Response
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-        method: 'POST', signal: AbortSignal.timeout(9000),
+        method: 'POST', signal: AbortSignal.timeout(opts.timeoutMs ?? 9000),
         headers: { 'content-type': 'application/json', 'x-goog-api-key': ks[idx] },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: opts.system ?? HARDY_SYSTEM }] },

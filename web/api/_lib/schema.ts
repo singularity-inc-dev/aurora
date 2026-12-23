@@ -21,4 +21,9 @@ export const SCHEMA_CHECKS: SchemaCheck[] = [
   { migration: '011', table: 'invites', column: 'token_hash' },
   { migration: '011', table: 'admin_transfers', column: 'status' },
   { migration: '012', table: 'mail_tests', column: 'member' },
+  { migration: '013', table: 'projects', column: 'settings' },
+  { migration: '013', table: 'task_events', column: 'card' },
+  { migration: '013', table: 'agents', column: 'shared' },
+  { migration: '013', table: 'job_messages', column: 'body' },
+  { migration: '013', table: 'reports', column: 'sent' },
 ]

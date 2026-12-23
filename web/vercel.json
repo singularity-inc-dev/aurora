@@ -1,7 +1,10 @@
 {
   "functions": {
     "api/*.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
+    },
+    "api/agent/*.ts": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

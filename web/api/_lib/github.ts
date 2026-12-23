@@ -11,7 +11,7 @@ export const repoSlug = (url: string | null | undefined) => { const m = /^https:
  * where GitHub gives a reason (protection, conflict) that one line is shown, and nothing else from its answer.
  * Cases: app uninstalled / suspended / repo removed (disconnect), rate limit, moved branch, protection, conflict, already merged.
  */
-export async function mergeBranch(installationId: string, slug: string, branch: string, headSha: string, title: string): Promise<{ pr: number; mergeSha: string; already?: boolean }> {
+export async function mergeBranch(installationId: string, slug: string, branch: string, headSha: string, title: string, method: 'squash' | 'merge' = 'squash'): Promise<{ pr: number; mergeSha: string; already?: boolean }> {
   const [owner, name] = slug.split('/')
   const token = await installationToken(installationId, name)
   const gh = <T>(path: string, init?: RequestInit) => asInstallation<T>(token, `/repos/${slug}${path}`, init)
@@ -35,7 +35,11 @@ export async function mergeBranch(installationId: string, slug: string, branch: 
     if (made.status !== 201 || !made.body?.number) fail('pull request', made.status, made)
     pr = made.body.number!
   }
-  const m = await gh<{ merged?: boolean; sha?: string; message?: string }>(`/pulls/${pr}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: 'squash', sha: headSha }) })
+  // Jobs use a merge commit, because a later job may already be built on this branch and a squash would make its history clash.
+  // A repo that only allows squash merges still works: GitHub says 405 and the squash is tried once.
+  const put = (how: string) => gh<{ merged?: boolean; sha?: string; message?: string }>(`/pulls/${pr}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: how, sha: headSha }) })
+  let m = await put(method)
+  if (method === 'merge' && m.status === 405 && /merge commits? (are|is) not allowed/i.test(reasonOf(m.body))) m = await put('squash')
   if (m.status === 200 && m.body?.merged) return { pr, mergeSha: m.body.sha ?? '' }
   if (m.status === 409) throw new HttpError(409, 'branch_moved', 'GitHub says the pull request head changed. Nothing was merged.')
   if (m.rateLimited) fail('merge', m.status, m)

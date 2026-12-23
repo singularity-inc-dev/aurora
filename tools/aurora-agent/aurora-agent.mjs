@@ -1,22 +1,29 @@
 #!/usr/bin/env node
-// Aurora agent bridge. Runs next to YOUR Claude Code or Codex. Node 18+, no dependencies, no keys inside.
-//   AURORA_URL            e.g. https://your-site.vercel.app   (no trailing slash)
-//   AURORA_AGENT_TOKEN    the token you minted in Aurora (POST /api/agent/token)
-// Commands:
-//   next                         fetch your queued note and print the brief (saves it inside .git)
-//   heartbeat [--spent CENTS]    tell Hardy you are still working
-//   watch [--every SECONDS]      send a heartbeat on a timer until you press Ctrl+C
-//   report --tests passed|failed|not-tested [--base origin/main] [--summary "text"]
-//   report --test-cmd "npm test" runs your tests here and reports the result from the exit code
-import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+// Aurora helper. Runs next to YOUR Claude Code or Codex, with your own login. Node 18+, no dependencies, no keys inside.
+//
+//   node aurora-agent.mjs run --url https://your-aurora-site --key KEY --tool claude|codex --test-cmd "npm test"
+//
+// "run" asks Aurora for work, starts your Claude Code or Codex on it, runs your tests, pushes the branch and reports back. It keeps going
+// until you press Ctrl+C. The address, key, tool and test command are remembered inside .git, so next time "node aurora-agent.mjs run" is enough.
+// It only pushes aurora/... branches. It never merges, and Aurora never sees your Claude or Codex login.
+//   --base origin/main     the branch new work starts from (found by itself when left out)
+//   --agent-args "..."     extra words for claude or codex, for example --agent-args "--model opus"
+//   --once                 stop after one step
+//
+// Older commands for single task notes (settings AURORA_URL and AURORA_AGENT_TOKEN):
+//   next | heartbeat [--spent CENTS] | watch [--every SECONDS] | report --tests passed|failed|not-tested | report --test-cmd "npm test"
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { appendFileSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { basename } from 'node:path'
 
-const URL_ = (process.env.AURORA_URL || '').replace(/\/+$/, ''), TOKEN = process.env.AURORA_AGENT_TOKEN || ''
-const die = m => { console.error('aurora-agent: ' + m); process.exit(1) }
-if (!URL_ || !TOKEN) die('set AURORA_URL and AURORA_AGENT_TOKEN first.')
 const [cmd = 'help', ...rest] = process.argv.slice(2)
 const flag = (n, d) => { const i = rest.indexOf('--' + n); return i >= 0 && rest[i + 1] !== undefined ? rest[i + 1] : d }
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim()
+// Never waits for a password, and never hangs all night.
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim()
+const die = m => { console.error('aurora-agent: ' + m); process.exit(1) }
+if (cmd === 'run') await run()
+const URL_ = (process.env.AURORA_URL || '').replace(/\/+$/, ''), TOKEN = process.env.AURORA_AGENT_TOKEN || ''
+if (!URL_ || !TOKEN) die('set AURORA_URL and AURORA_AGENT_TOKEN first.')
 // Saved inside .git so `git add -A` can never commit it into your branch.
 const FILE = git('rev-parse', '--absolute-git-dir') + '/aurora-task.json'
 
@@ -66,3 +73,168 @@ Give this brief to your agent. When it is done, run: aurora-agent.mjs report --t
   console.log(`Reported ${files.length} file(s), ${changedLines} line(s), tests ${tests}. Hardy's verdict: ${r.verdict ?? 'unchanged'}.`)
   console.log('Remember: push the branch yourself. Only your owner can merge, with Approve.')
 } else console.log('Commands: next | heartbeat [--spent CENTS] | watch [--every SECONDS] | report --tests passed|failed|not-tested [--base origin/main] [--summary "..."] | report --test-cmd "npm test"')
+
+// ---------------------------------------------------------------- run: work through jobs by itself
+async function run() {
+  const say = m => console.log(new Date().toTimeString().slice(0, 5) + '  ' + m), sleep = ms => new Promise(r => setTimeout(r, ms)), tryGit = (...a) => { try { return git(...a) } catch { return null } }
+  let dir; try { dir = git('rev-parse', '--absolute-git-dir'); process.chdir(git('rev-parse', '--show-toplevel')) } catch { die('run this inside your project folder (a git repository).') }
+  const conf = dir + '/aurora-agent.json', old = existsSync(conf) ? JSON.parse(readFileSync(conf, 'utf8')) : {}
+  const url = (flag('url', old.url) || '').replace(/\/+$/, ''), key = flag('key', old.key), tool = flag('tool', old.tool), extra = flag('agent-args', old.extra || '')
+  let test = flag('test-cmd', old.test)
+  if (!url || !key) die('copy the whole line from the Agents page in Aurora: it carries the address and your key.')
+  if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(url)) die('the address must start with https://')
+  if (tool !== 'claude' && tool !== 'codex') die('add --tool claude or --tool codex.')
+  if (!test) { try { const t = JSON.parse(readFileSync('package.json', 'utf8')).scripts?.test; if (t && !/no test specified/.test(t)) test = 'npm test' } catch { /* not a Node project */ } }
+  if (!test) die('add --test-cmd "the command that runs your tests". Without tests Hardy cannot prove anything, so it would send the work back.')
+  const base = flag('base', old.base) || tryGit('symbolic-ref', '--short', 'refs/remotes/origin/HEAD') || ['origin/main', 'origin/master'].find(b => tryGit('rev-parse', '--verify', '--quiet', b))
+  if (!base) die('could not find your main branch. Add --base origin/yourbranch.')
+  // This helper and its proof file must never end up in a commit. Everything else of yours has to be committed first, so nothing gets mixed in.
+  const skip = dir + '/info/exclude', have = existsSync(skip) ? readFileSync(skip, 'utf8').split('\n') : []
+  for (const f of [basename(process.argv[1]), 'aurora-proof.json']) if (!have.includes('/' + f)) appendFileSync(skip, `\n/${f}\n`)
+  const mess = () => git('status', '--porcelain')
+  if (mess()) die('there are files here that are not committed. Commit them, stash them, or add them to .gitignore first, so nothing of yours gets mixed in.')
+  const program = process.env.AURORA_AGENT_BIN || tool
+  const win = process.platform === 'win32' // there, claude and codex are started through the command prompt
+  if (spawnSync(program, ['--version'], { stdio: 'ignore', shell: win }).status !== 0) die(`could not start "${tool}". Install it and sign in once, then try again.`)
+  try { git('push', '--quiet', '--dry-run', 'origin', 'HEAD:refs/heads/aurora/can-i-push') } catch (e) { die('git cannot push from this folder, so no work could be handed in. Get "git push" working here first.\n' + String(e.stderr || e.message).trim()) }
+  writeFileSync(conf, JSON.stringify({ url, key, tool, test, base, extra }), { mode: 0o600 })
+  const home = tryGit('symbolic-ref', '--short', 'HEAD')
+
+  const call = async (path, body) => {
+    const r = await fetch(url + '/api/agent/' + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000) })
+    const j = await r.json().catch(() => ({}))
+    if (r.status === 401) die(j.message || 'this key no longer works. Connect again on the Agents page.')
+    if (!r.ok) throw Object.assign(new Error(j.message || 'Aurora answered ' + r.status), { status: r.status, code: j.code })
+    return j
+  }
+  const brief = t => `You are one step of a larger job that runs while the owner is away. Do only this step, then stop.
+
+JOB: ${t.title}
+WHAT MUST BE TRUE AT THE END OF THE WHOLE JOB: ${t.outcome}
+${t.asked.map(a => '- ' + a).join('\n')}
+${t.filled.length ? 'ALSO AGREED:\n' + t.filled.map(a => '- ' + a).join('\n') + '\n' : ''}${t.answer ? 'DECIDED: ' + t.answer + '\n' : ''}${t.left.length ? 'NOT PART OF THE JOB:\n' + t.left.map(a => '- ' + a).join('\n') + '\n' : ''}
+YOUR STEP (${t.step.n} of ${t.step.of}): ${t.step.title}
+${t.done.length ? 'ALREADY DONE BY EARLIER STEPS:\n' + t.done.map(a => '- ' + a).join('\n') + '\n' : ''}${t.step.sentBack ? '\nTHE LAST TRY WAS SENT BACK. Fix this first: ' + t.step.sentBack + (t.undo?.length ? ' (The helper has already put those files back. Leave them alone.)' : '') + '\n' : ''}
+RULES
+- Change only files inside: ${t.scope.join(', ')}
+- At most ${t.maxLines} changed lines in this step.
+- The project's tests (${test}) must pass when you finish. Do not weaken, skip or delete existing tests.
+- Do not commit, push, merge or change branches. The helper does that.
+${t.teamRules.map(a => '- ' + a).join('\n')}
+${t.notes.length ? '\nNOTES FROM THE PEOPLE (newest last):\n' + t.notes.map(a => '- ' + a).join('\n') + '\n' : ''}
+CHECKS THE FINISHED JOB HAS TO PASS
+${t.checks.filter(c => c.kind === 'proof').map(c => `- [${c.id}] ${c.text} (${c.how})`).join('\n') || '- the project tests'}
+For every check your step makes true, write a real automated test for it and list it in a file called aurora-proof.json in the project folder:
+[{"check":"ID","test":"path/of/the/test/file::name of the test","note":"what it proves, one line"}]
+Never list a test that does not exist. When you are done, answer with one or two plain sentences on what you did.`
+
+  /** Words Claude Code and Codex use when the plan's usage limit is reached or their servers are busy. Those pass with time, so the step waits instead of failing. */
+  const BUSY = /hit your .{0,40}limit|(usage|session|weekly|rate) limit|limit (was )?reached|out of .{0,20}usage|resets? (at|in|on|\d)|overloaded|too many requests|quota|\b(429|503|529)\b/i
+  const WAIT = Number(process.env.AURORA_WAIT_MS) || 15 * 60_000, TEST_MAX = Number(process.env.AURORA_TEST_MS) || 30 * 60_000, AGENT_MAX = 4 * 3_600_000, label = tool === 'claude' ? 'Claude Code' : 'Codex'
+  const short = x => String(x).trim().split('\n')[0].slice(0, 200).replace(/[.\s]+$/, '')
+  /** Keeps the step while waiting. False when Aurora took it back (stopped, out of time or out of credits). */
+  const hold = async (t, note) => { for (let left = WAIT; left > 0; left -= 60_000) { try { await call('heartbeat', { taskId: t.taskId, ...(note ? { note } : {}) }); note = null } catch (e) { if (e.status === 409) return false } await sleep(Math.min(left, 60_000)) } return true }
+
+  const ask = (t, again) => new Promise(done => {
+    // Claude Code may edit files and run your test command, nothing else. Codex may write inside this folder only. Both read the brief from their input.
+    const words = extra.match(/"[^"]*"|\S+/g)?.map(w => w.replace(/^"|"$/g, '')) ?? []
+    const args = tool === 'claude' ? ['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits', '--max-budget-usd', Math.max(0.5, t.centsLeft / 100).toFixed(2), '--allowedTools', `Bash(${test} *)`, ...words] : ['exec', '--sandbox', 'workspace-write', ...words, '-']
+    const p = spawn(program, win ? args.map(a => '"' + a.replace(/"/g, '\\"') + '"') : args, { stdio: ['pipe', 'pipe', 'pipe'], shell: win })
+    const stop = () => { if (win) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']); else p.kill() }
+    let out = '', err = '', lost = null
+    p.stderr.on('data', d => { err = (err + d).slice(-2000); process.stderr.write(d) })
+    p.stdout.on('data', d => { out = (out + d).slice(-200_000) }); p.stdin.on('error', () => {}); p.stdin.end(brief(t) + (again ? '\n\nYou were interrupted before you finished. Half-done changes in the folder are yours: continue from them.' : ''))
+    const beat = setInterval(() => call('heartbeat', { taskId: t.taskId }).catch(e => { if (e.status === 409) { lost = e.message; stop() } }), 60_000)
+    let late = false; const limit = setTimeout(() => { late = true; stop() }, AGENT_MAX)
+    const end = code => {
+      clearInterval(beat); clearTimeout(limit)
+      let text = out.trim(), cents = 0, kind = code === 0 ? 'ok' : 'error'
+      try { const j = JSON.parse(out); text = j.result ?? ''; cents = Math.round((j.total_cost_usd ?? 0) * 100); if (j.is_error) kind = j.subtype === 'error_max_budget_usd' ? 'budget' : 'error' } catch { /* plain text */ }
+      if (kind === 'error') { text = text || err.trim().split('\n').pop() || ''; if (BUSY.test(text)) kind = 'busy' }
+      if (late) { kind = 'error'; text = 'it worked for 4 hours without finishing this step' }
+      done({ kind, lost, cents, text: String(text).trim().slice(-600) })
+    }
+    p.on('error', () => end(1)); p.on('close', end)
+  })
+
+  let working = false, ran = false, used = 0 // ran = the agent was started, so a failure from here on counts as a try; used = what it says that cost, in cents
+  const work = async t => {
+    say(`"${t.title}", step ${t.step.n} of ${t.step.of}: ${t.step.title}${t.step.tryNo > 1 ? ` (try ${t.step.tryNo})` : ''}`)
+    if (mess()) throw new Error('there are files in the project folder that are not committed. Commit or stash them')
+    // Whatever the server says, this helper only ever touches aurora/... branches.
+    if (![t.branch, ...t.bases].every(b => /^aurora\/[a-z0-9-]{1,60}$/.test(b)) || (t.headSha && !/^[0-9a-f]{40}$/.test(t.headSha))) throw new Error('Aurora named a branch this helper is not allowed to touch.')
+    working = true; ran = false; used = 0
+    git('fetch', '--quiet', 'origin')
+    const there = tryGit('rev-parse', '--verify', '--quiet', 'origin/' + t.branch)
+    git('checkout', '--quiet', '-B', t.branch, there ? 'origin/' + t.branch : base)
+    const bases = t.bases.map(b => 'origin/' + b).filter(b => tryGit('rev-parse', '--verify', '--quiet', b)) // one that is gone was merged, so main already has it
+    if (!there) for (const b of bases) git('merge', '--quiet', '--no-edit', b)
+    /** Where this job's own work begins: the oldest commit on this branch that already holds everything it was built on. */
+    const begin = () => { if (!bases.length) return git('merge-base', base, 'HEAD'); let at = 'HEAD'; for (const c of git('rev-list', '--first-parent', 'HEAD').split('\n')) { if (!bases.every(b => tryGit('merge-base', '--is-ancestor', b, c) !== null)) break; at = c } return git('rev-parse', at) }
+    // A step is measured from the last accepted commit, so an earlier refused try cannot hide.
+    const from = t.headSha && tryGit('merge-base', '--is-ancestor', t.headSha, 'HEAD') !== null ? t.headSha : begin()
+    // Files an earlier try changed outside the job are put back here, because the agent may not use git itself.
+    for (const p of t.undo ?? []) { if (tryGit('cat-file', '-e', `${from}:${p}`) !== null) git('--literal-pathspecs', 'checkout', '--quiet', from, '--', p); else tryGit('--literal-pathspecs', 'rm', '--quiet', '--force', '--', p) }
+    rmSync('aurora-proof.json', { force: true })
+    let a; ran = true
+    for (let again = false; ; again = true) {
+      a = await ask(t, again); used += a.cents
+      if (a.lost) break
+      if (a.kind !== 'busy') break
+      const wait = `${label} cannot work right now: ${short(a.text)}. The helper tries again every ${Math.max(1, Math.round(WAIT / 60_000))} minutes.`; say(wait)
+      if (!(await hold(t, again ? null : wait))) a.lost = 'the job was stopped or its time is over.'
+      if (a.lost) break
+    }
+    if (a.lost) { say('Aurora took this step back: ' + a.lost); putAside(); working = false; return }
+    if (a.kind !== 'ok') {
+      const why = a.kind === 'budget' ? 'it used up the credits this job may spend' : a.text || 'it gave no reason'
+      say(`${label} stopped: ${why}`); putAside(); working = false
+      const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: git('rev-parse', 'HEAD'), tests: 'not-tested', files: [], agentError: why, spentCents: used })
+      if (v.verdict === 'again') { say('Trying again in a minute.'); await sleep(Math.min(WAIT, 60_000)) } else say('Hardy stopped the job: ' + v.reason)
+      return
+    }
+    let proof = []; try { proof = JSON.parse(readFileSync('aurora-proof.json', 'utf8')) } catch { /* no proof file */ } rmSync('aurora-proof.json', { force: true })
+    git('add', '-A'); if (git('diff', '--cached', '--name-only')) git('commit', '--quiet', '-m', `${t.step.title}\n\nAurora job: ${t.title}`)
+    say('running your tests: ' + test)
+    const beat = setInterval(() => call('heartbeat', { taskId: t.taskId }).catch(() => {}), 60_000)
+    const r = await new Promise(done => {
+      const p = spawn(test, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], detached: !win, env: { CI: 'true', ...process.env } }) // CI makes test tools run once instead of watching
+      let o = '', late = false; const keep = d => { o = (o + d).slice(-4000) }; p.stdout.on('data', keep); p.stderr.on('data', keep)
+      const limit = setTimeout(() => { late = true; if (win) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']); else try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }, TEST_MAX)
+      const end = code => { clearTimeout(limit); done({ code: late ? 1 : code, o: late ? `${o}\nThe tests were stopped: they did not finish in ${Math.round(TEST_MAX / 60_000)} minutes.` : o }) }
+      p.on('close', end); p.on('error', () => end(1))
+    }); clearInterval(beat)
+    if (mess()) { tryGit('stash', 'push', '--quiet', '--include-untracked', '-m', 'Aurora: left behind by the tests'); say('your tests left files behind that are not in .gitignore. They are in "git stash".') }
+    const head = git('rev-parse', 'HEAD')
+    const files = git('diff', '--numstat', '--no-renames', '-z', from, 'HEAD').split('\0').filter(Boolean).map(l => { const [x, y, ...p] = l.split('\t'); return { path: p.join('\t'), added: +x || 0, removed: +y || 0 } })
+    git('push', '--quiet', '--force-with-lease', 'origin', `HEAD:refs/heads/${t.branch}`)
+    // The tail of a failing test run goes back so the next try knows what broke. Lines that look like secrets are left out.
+    const tail = r.code === 0 ? undefined : r.o.replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter(l => !/(key|secret|token|password)\s*[:=]/i.test(l)).join('\n').slice(-1100)
+    const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: head, tests: r.code === 0 ? 'passed' : 'failed', testTail: tail, files, proof: Array.isArray(proof) ? proof : [], summary: a.text, spentCents: used })
+    working = false
+    say({ done: 'Hardy took it.', finished: 'Hardy took it. The job is finished and waits for approval.', again: 'Hardy sent it back: ' + v.reason, stuck: 'Hardy stopped the job: ' + v.reason }[v.verdict] ?? v.verdict)
+  }
+
+  /** Half-finished agent work is kept in the stash, never deleted. */
+  const putAside = () => { if (mess()) tryGit('stash', 'push', '--quiet', '--include-untracked', '-m', 'Aurora: unfinished step') }
+  const bye = () => { if (home) tryGit('checkout', '--quiet', home); process.exit(0) }
+  process.on('SIGINT', () => { if (working) { putAside(); say('stopped in the middle of a step. The half-done work is in "git stash", and Aurora puts the step back in line after 20 minutes.') } else say('stopped.'); bye() })
+  say(`connected to ${url}. Waiting for work. Keep this window open and the computer awake.`)
+  let quiet = false, told = ''
+  for (;;) {
+    let t = null
+    try { t = (await call('next')).task; if (quiet) { say('back online.'); quiet = false } } catch (e) { if (!quiet) { say('Aurora cannot be reached (' + e.message + '). Trying again.'); quiet = true } }
+    if (t) {
+      try { await work(t); told = '' } catch (e) {
+        working = false
+        const why = short(e.stderr || e.message), mine = /not committed/.test(why); say('this step failed here: ' + why)
+        tryGit('merge', '--abort'); if (!mine) putAside()
+        if (ran && e.status !== 409) await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: git('rev-parse', 'HEAD'), tests: 'not-tested', files: [], agentError: `the helper could not hand it in: ${why}`, spentCents: used }).catch(() => {})
+        else if (told !== t.taskId + why) await call('heartbeat', { taskId: t.taskId, note: `The helper on this computer cannot start the step: ${why}. It keeps trying.` }).then(() => { told = t.taskId + why }).catch(() => {})
+        ran = false; await sleep(Math.min(WAIT, 30_000))
+      }
+      if (rest.includes('--once')) bye()
+    }
+    else { if (rest.includes('--once')) bye(); await sleep(20_000) }
+  }
+}

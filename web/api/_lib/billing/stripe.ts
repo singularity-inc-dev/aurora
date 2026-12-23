@@ -48,7 +48,6 @@ export function verifySignature(raw: string, header: string | undefined, secret:
 export const signForTest = (raw: string, secret: string, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')}`
 
 // Prices (cents). Prices are not decided yet (the Credits screen says so); change them here only.
-export const TEAM_ID = 'aurora-team'
 export const PACK_CREDITS = 500
 export const PACK_CENTS = 1000
 export const SEAT_CENTS = 2500

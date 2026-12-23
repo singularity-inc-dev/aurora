@@ -2,8 +2,8 @@
 import { classify, type Area, type PlanTask } from './planCheck.js'
 import { normalizeClaim } from './claims.js'
 
-/** Exchange rate: 1 credit = 17 cents ($85 per 500 credits, from the Credits screen). */
-export const CENTS_PER_CREDIT = 17
+/** Exchange rate: 1 credit = 2 cents, the price of the credit pack that is on sale (500 credits for $10, see billing/stripe.ts). */
+export const CENTS_PER_CREDIT = 2
 
 export type Refusal = { code: string; message: string; conflicts?: Array<{ task: string; with: string; owner: string; keeper: string; keeperOwner: string; reason: 'area_owner' | 'earlier_claim' }> }
 const isCents = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0

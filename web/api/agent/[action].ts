@@ -3,11 +3,12 @@ import next from '../_lib/agent/next.js'
 import report from '../_lib/agent/report.js'
 import heartbeat from '../_lib/agent/heartbeat.js'
 import token from '../_lib/agent/token.js'
+import step from '../_lib/agent/step.js'
 import { clientIp, hit } from '../_lib/ratelimit.js'
 
-// One function for the whole agent API: /api/agent/next, /report, /heartbeat, /token.
-// (Vercel's free plan allows 12 functions per deployment, so these four share one.)
-const handlers: Record<string, (req: Req, res: any) => Promise<void>> = { next, report, heartbeat, token }
+// One function for the whole agent API: /api/agent/next, /report, /heartbeat, /token, /step.
+// (Vercel's free plan allows 12 functions per deployment, so these share one.)
+const handlers: Record<string, (req: Req, res: any) => Promise<void>> = { next, report, heartbeat, token, step }
 export default async (req: Req, res: any) => {
   const h = handlers[q1(req.query.action) ?? '']
   if (!h) { res.setHeader('Cache-Control', 'no-store'); res.status(404).json({ ok: false, code: 'not_found', message: 'Unknown agent route.' }); return }

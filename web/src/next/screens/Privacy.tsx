@@ -1,0 +1,22 @@
+import type { ReactNode } from 'react'
+import { CONTACT_EMAIL } from '../../landing/site'
+import { ThemeSwitch } from '../ui'
+import { Lockup } from './Outside'
+
+const Part = ({ t, children }: { t: string; children: ReactNode }) => <section><h2 style={{ fontSize: 19, margin: '34px 0 10px' }}>{t}</h2>{children}</section>
+const List = ({ items }: { items: ReactNode[] }) => <ul style={{ listStyle: 'disc', paddingLeft: 20, margin: '10px 0', display: 'grid', gap: 6 }}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+
+export default function Privacy() {
+  return (<><header className="o-top"><Lockup /><ThemeSwitch /></header>
+    <main style={{ maxWidth: 720, margin: '4vh auto 100px', padding: '0 24px', fontSize: 15.5, lineHeight: 1.65 }}>
+      <h1 style={{ font: "700 34px/1.2 'Space Grotesk',Inter,sans-serif" }}>What we store, and why</h1><p className="cap" style={{ marginTop: 8 }}>Last updated 24 December 2026.</p>
+      <Part t="Your account"><p>When you create an account or join a team, we store:</p><List items={['your name, email address and role, and the team name if you make one,', 'your PIN as a salted hash, never the PIN itself,', 'the GitHub project you link and, if you connect it, the number of the GitHub App installation.']} /><p>Invite links and 6-digit codes are stored as a hash, work once and run out: links after 7 days, codes after 10 minutes. We keep a short record of when a code was sent, to limit sends to 3 an hour.</p></Part>
+      <Part t="Your jobs"><List items={['the words you write, what Hardy understood, the checks and your answers,', 'the messages on a job, and one or two sentences each agent writes after a step,', 'the names of changed files and how many lines changed. We do not store your code,', 'if a test run fails, the last lines of its output, so the next try knows what broke. Lines that look like passwords or keys are left out, but do not print secrets in your tests,', 'reports, rules, credit balances and the ledger of what happened and who allowed it.']} /></Part>
+      <Part t="Your agents"><p>Claude Code and Codex run on your own computer with your own login. Aurora never sees that login. The helper gets a key from Aurora that can only take steps and report them. We store which tool it is, when it last called in, and whether you share it.</p></Part>
+      <Part t="Where reports go"><p>Reports go by email to the person who handed the job over and the admin. If an admin connects Discord or Slack, the report and its PDF also go there, and we keep that webhook link or bot token encrypted. Email passes through Resend or the mail server this Aurora uses. We send no marketing email.</p></Part>
+      <Part t="Who else sees your work"><List items={[<><b>GitHub.</b> If you connect the Aurora GitHub App, it can write to that one project only. It reads file names and changed lines when you ask to see them, and merges only when you approve. We use a short-lived token each time and do not keep it.</>, <><b>Google Gemini.</b> Hardy's reading and chat send your job text, your rules, the file names of a connected project and your question to Google's Gemini API. Do not type secrets into either.</>, <><b>Stripe, test mode only.</b> Paying opens Stripe's own page. We store the Stripe references, not card numbers, and no real money moves.</>, <><b>Vercel and Supabase</b> host the site and the database. Vercel may keep standard server logs, which can include IP addresses.</>]} /></Part>
+      <Part t="Your browser"><p>We set no cookies and run no analytics or trackers. Your browser keeps your session for this tab only, your dark or light choice, and a job you have written but not sent. The site loads three fonts from Google Fonts, so Google can see your IP address when you open it. To slow down repeated requests, our server counts them per IP address in memory for about a minute.</p></Part>
+      <Part t="Waiting list"><p>If you joined the earlier "Join a pilot" list, we store your email, team size, your answer if you wrote one, and the time.</p></Part>
+      <Part t="Delete your data"><p>We never sell your data and never share it for marketing. To delete it, write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you used. We remove your account. Ledger rows about work already approved stay, including the name written in them, because the chain would break if we changed them.</p></Part>
+    </main></>)
+}

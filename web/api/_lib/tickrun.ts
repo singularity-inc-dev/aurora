@@ -14,7 +14,7 @@ export interface TickReport { checked: number; actions: Array<{ task: string; pr
  */
 export async function runTick(store: Store, now = Date.now()): Promise<TickReport> {
   const report: TickReport = { checked: 0, actions: [], workerCalls: 0 }
-  const all = await store.runs()
+  const all = (await store.runs()).filter(r => !r.note_id.startsWith('j-')) // jobs have their own limits: see tickJobs
   const spentByNote = new Map<string, number>()
   for (const r of all) spentByNote.set(r.note_id, (spentByNote.get(r.note_id) ?? 0) + r.task_spent_cents)
 

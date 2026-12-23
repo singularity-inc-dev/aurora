@@ -1,0 +1,49 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { Changes, Data, Job } from './types'
+
+/** Everything a person can do. Each one asks the server and answers true when it worked; a refusal is shown on screen by the provider. */
+export interface Actions {
+  read: (b: { ask: string; back: Job['back']; capCredits: number; agents: string[] | null; id?: string }) => Promise<string | null>
+  edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; stepAgent?: { step: string; agent: string } }) => Promise<boolean>
+  go: (ids: string[]) => Promise<boolean>
+  stop: (id: string) => Promise<boolean>
+  retry: (id: string) => Promise<boolean>
+  drop: (id: string) => Promise<boolean>
+  approve: (job: Job) => Promise<boolean>
+  decline: (id: string, reason: string) => Promise<boolean>
+  say: (id: string, text: string) => Promise<boolean>
+  swap: (id: string, first: string) => Promise<boolean>
+  answerSwap: (id: string, yes: boolean) => Promise<boolean>
+  settings: (patch: Record<string, unknown>, done?: string) => Promise<boolean>
+  testPlace: (id: string) => Promise<boolean>
+  connect: (tool: 'claude' | 'codex', agentId?: string) => Promise<string | null>
+  share: (id: string, shared: boolean) => Promise<boolean>
+  disconnect: (id: string) => Promise<boolean>
+  changes: (id: string) => Promise<Changes | null>
+  pdf: (id: string) => Promise<boolean>
+  /** Checks every line of the team's ledger against the one before it. */
+  checkLedger: () => Promise<{ ok: boolean; brokenAt: number | null } | null>
+  /** Account and team calls: /api/team?action=... Answers the body, or null after showing why not. */
+  team: (action: string, body: Record<string, unknown>, done?: string) => Promise<Record<string, any> | null>
+  pay: (kind: 'seats' | 'credits', seats: number) => Promise<boolean>
+  billing: () => Promise<boolean>
+  signOut: () => void
+}
+export interface Store { data: Data; act: Actions; note?: string }
+const Ctx = createContext<Store | null>(null)
+export const useStore = () => { const s = useContext(Ctx); if (!s) throw new Error('No data provider'); return s }
+export const StoreProvider = ({ value, children }: { value: Store; children: ReactNode }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>
+
+const NOBODY = { member: '', role: 'member' as const, colour: 4 as const, email: null, checked: false }
+/** Works without a store too, so the front page can show a review card before anyone signs in. */
+export const usePerson = () => { const s = useContext(Ctx); return (id: string): Data['people'][number] => s?.data.people.find(p => p.id === id) ?? { ...NOBODY, id, name: id ? id[0].toUpperCase() + id.slice(1) : 'Someone' } }
+export const useJob = (id: string): Job | undefined => useStore().data.jobs.find(j => j.id === id)
+
+/** Page names live in the address as #home or #job-t-abc, so Back works and a page can be bookmarked. "#/home" and "#/join/KEY" work as well. */
+export const go = (page: string) => { location.hash = page }
+export const pageNow = () => { try { return decodeURIComponent(location.hash.replace(/^#\/?/, '')) } catch { return '' } }
+export function usePage(): string {
+  const [p, set] = useState(pageNow)
+  useEffect(() => { const h = () => { set(pageNow()); window.scrollTo(0, 0) }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  return p
+}
