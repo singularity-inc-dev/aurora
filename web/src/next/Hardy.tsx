@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 /**
  * Hardy's figure. The options come from proof (chalk, the end-of-proof square and the cricket G. H. Hardy loved), from the sky the
@@ -26,6 +26,29 @@ function Moon({ fill, hands = true }: { fill?: number; hands?: boolean }) {
     <g transform="rotate(-17 18 15) translate(-1.6 1.7) scale(.84)"><Cap /><path className="m-badge" d="M19.8 12 24 8l4.2 4" /></g>
     {hands && <><Mitt x={6.2} y={33.5} side="l" /><Mitt x={37.6} y={35} side="r" /></>}</>
 }
+
+/** What Hardy wears. Every shape is one unit: units turn green from the bottom left as the job gets done, so the jumper shows how far it is. */
+const cols = (n: number, from: number, step: number) => Array.from({ length: n }, (_, i) => from + i * step)
+const star = (x: number, y: number, r: number) => <path d={`M${x} ${y - r}Q${x + r * 0.16} ${y - r * 0.16} ${x + r} ${y}Q${x + r * 0.16} ${y + r * 0.16} ${x} ${y + r}Q${x - r * 0.16} ${y + r * 0.16} ${x - r} ${y}Q${x - r * 0.16} ${y - r * 0.16} ${x} ${y - r}z`} />
+const rows = (n: number, from: number, step: number) => Array.from({ length: n }, (_, i) => from - i * step)
+const PATTERNS = {
+  peaks: { line: true, units: rows(8, 39.2, 3.3).flatMap(y => cols(5, 11, 5.2).map(x => <path d={`M${x} ${+(y + 1.1).toFixed(2)}l2.6-2.4 2.6 2.4`} />)) },
+  waves: { line: true, units: rows(8, 38.9, 3.3).flatMap(y => cols(5, 11, 5.2).map(x => <path d={`M${x} ${+y.toFixed(2)}q1.3-2.5 2.6 0t2.6 0`} />)) },
+  spots: { line: false, units: rows(9, 38.5, 2.75).flatMap((y, i) => cols(i % 2 ? 8 : 9, i % 2 ? 12.87 : 11.28, 3.18).map(x => <circle cx={x} cy={y} r="1" />)) },
+  jumper: { line: true, units: cols(9, 12, 3).map(x => <path d={`M${x} 13v28`} />) },
+  pixels: { line: false, units: rows(9, 38.4, 2.9).flatMap((y, i) => cols(9, 12.4, 2.9).map(x => { const w = +(2.55 - i * 0.2).toFixed(2); return <rect x={+(x - w / 2).toFixed(2)} y={+(y - w / 2).toFixed(2)} width={w} height={w} rx=".35" /> })) },
+  stars: { line: false, units: [star(14, 37.3, 1.9), star(19.3, 34.2, 1.5), star(24.2, 37.6, 1.8), star(29, 33.8, 1.6), star(34, 37, 2), star(13.6, 31, 1.4), star(34.5, 30.6, 1.5), star(13.4, 24.6, 1.3), star(34.8, 23.8, 1.3), star(13.8, 18.8, 1.2), star(34.2, 18.6, 1.2)] },
+} as const
+type PatternId = keyof typeof PATTERNS
+/** Hardy: the square that ends a proof, with round corners, two small hands, a cricket cap with the Aurora peak, and a pattern all over, except for the face. */
+function Square({ pattern, fill, hands = true }: { pattern: PatternId; fill?: number; hands?: boolean }) {
+  const id = useId(), { units, line } = PATTERNS[pattern], lit = fill === undefined ? -1 : Math.round(fill * units.length)
+  return <><clipPath id={id}><rect x="11" y="14" width="26" height="26" rx="6.5" /></clipPath><Feet x={24} y={37.8} gap={12} /><rect className="m-ink" x="11" y="14" width="26" height="26" rx="6.5" />
+    <g clipPath={`url(#${id})`}><g className={'m-pat' + (line ? ' line' : '')}>{(units as readonly ReactNode[]).map((u, i) => <g key={i} className={lit < 0 ? '' : i < lit ? 'on' : 'off'} style={{ animationDelay: `${(i / units.length) * 1.6}s` }}>{u}</g>)}</g><rect className="m-ink" x="14.6" y="17.4" width="18.8" height="13.6" rx="6" /></g>
+    <Eyes x={24} y={22.9} gap={9.4} r={2.2} /><path className="m-smile" d="M22 27.2q2 1.8 4 0" /><g transform="translate(0 1.2)"><Cap /><path className="m-badge" d="M19.8 12.3 24 8.3l4.2 4" /></g>
+    {hands && <><g className="m-hand l"><circle cx="8.4" cy="31.5" r="3.6" /></g><g className="m-hand r"><circle cx="39.6" cy="31.5" r="3.6" /></g></>}</>
+}
+const isPattern = (id: string): id is PatternId => id in PATTERNS
 
 export const FIGURES = {
   fielder: { name: 'The Fielder', kind: 'Fielder family', from: 'The end-of-proof square, wearing the cricket cap.', draw: <><Feet x={24} y={37.5} gap={12} /><rect className="m-ink" x="11" y="14" width="26" height="26" rx="5.5" /><Eyes x={24} y={27} gap={10} r={2.3} /><Cap y={1.5} /></> },
@@ -55,10 +78,16 @@ export const FIGURES = {
   runner: { name: 'The Runner', kind: 'Fielder family', from: 'Halfway through the handover, with the baton already in hand.', draw: <><path className="m-rush" d="M1.5 22h6M3 28.500h4.500M1.5 35H7" /><path className="m-leg l" d="M20 37v6" /><path className="m-leg r" d="M29 37v6" /><g transform="rotate(7 24 28)"><Body bare /><Eyes x={26} y={26.5} gap={9.5} r={2.3} /><Cap y={1.5} /></g><path className="m-arm" d="M34 32h6.5" /><rect className="m-cap" x="39.5" y="24" width="4.6" height="14.5" rx="2.3" transform="rotate(14 41.8 31)" /></> },
   ball: { name: 'The Ball', kind: 'Fielder family', from: 'A cricket ball that put the cap on. The roundest of the family.', draw: <><Feet x={24} y={39} gap={11} /><circle className="m-ink" cx="24" cy="27" r="15" /><path className="m-seam" d="M13.2 18.500q4 8.5 0 17M34.8 18.500q-4 8.5 0 17" /><Eyes x={24} y={26.5} gap={8.6} r={2.2} /><path className="m-smile" d="M22 31.800q2 1.7 4 0" /><Cap y={.6} /></> },
   moonie: { name: 'Moon Fielder', kind: 'Your pick', from: 'A moon in the cricket cap. Its dark side is made of Aurora dots, and they light up as the job gets done.', draw: <Moon /> },
-} satisfies Record<string, { name: string; kind: 'Your pick' | 'Fielder family' | 'You liked' | 'Sky and space' | 'General'; from: string; draw: ReactNode }>
+  peaks: { name: 'Peak Jumper', kind: 'Square, with hands', from: 'The Aurora peak, knitted all over him. Like a northern winter jumper.', draw: <Square pattern="peaks" /> },
+  waves: { name: 'Aurora Waves', kind: 'Square, with hands', from: 'Ribbons of northern lights, rolling all around him.', draw: <Square pattern="waves" /> },
+  spots: { name: 'All Dots', kind: 'Square, with hands', from: 'The dot grid of the whole app, worn from top to bottom.', draw: <Square pattern="spots" /> },
+  jumper: { name: 'Club Stripes', kind: 'Square, with hands', from: 'Straight stripes, like an old cricket club blazer.', draw: <Square pattern="jumper" /> },
+  pixels: { name: 'Pixel Fade', kind: 'Square, with hands', from: 'Squares that shrink as they rise, exactly as the Aurora logo fades.', draw: <Square pattern="pixels" /> },
+  stars: { name: 'Night Sky', kind: 'Square, with hands', from: 'Eleven stars, like the sky he works under.', draw: <Square pattern="stars" /> },
+} satisfies Record<string, { name: string; kind: 'Square, with hands' | 'Your pick' | 'Fielder family' | 'You liked' | 'Sky and space' | 'General'; from: string; draw: ReactNode }>
 
 /** The figure the whole app uses. The preview changes it to show the options. */
-let chosen: FigureId = 'moonie'
+let chosen: FigureId = 'peaks'
 export const setFigure = (id: FigureId) => { if (id in FIGURES) chosen = id }
 export const figureNow = () => chosen
 const WORD: Record<Mood, string> = { idle: 'Hardy', work: 'Hardy is working', done: 'Hardy has something for you', sleep: 'Hardy is resting', stuck: 'Hardy needs you' }
@@ -66,11 +95,11 @@ const WORD: Record<Mood, string> = { idle: 'Hardy', work: 'Hardy is working', do
 export default function Hardy({ mood = 'idle', size: px = 72, label, figure = chosen, fill, hands }: { mood?: Mood; size?: number; label?: string; figure?: FigureId; fill?: number; hands?: boolean }) {
   return (
     <svg className={`hy hy-${mood} m-${figure}`} width={px} height={px} viewBox="0 0 48 48" role="img" aria-label={label ?? WORD[mood]}>
-      <g className="m-all">{figure === 'moonie' ? <Moon fill={fill} hands={hands} /> : FIGURES[figure].draw}</g>
+      <g className="m-all">{isPattern(figure) ? <Square pattern={figure} fill={fill} hands={hands} /> : figure === 'moonie' ? <Moon fill={fill} hands={hands} /> : FIGURES[figure].draw}</g>
       <path className="m-yes" d="M39.5 5.5l2.6 2.6 4.8-5.4" /><g className="m-z"><circle cx="38.5" cy="12" r="1" /><circle cx="41.5" cy="8.5" r="1.4" /><circle cx="45" cy="4.5" r="1.8" /></g><g className="m-ask"><rect x="41" y="3.5" width="2.6" height="7.5" rx="1.3" /><circle cx="42.3" cy="13.6" r="1.5" /></g>
     </svg>)
 }
 /** The same figure, still, for the small round face next to a message. */
-export const HardyHead = ({ size: px }: { size: number }) => <svg className={'hy hy-still m-' + chosen} width={px} height={px} viewBox={chosen === 'moonie' ? '4.5 5 36 38' : '3 1 42 44'} aria-hidden="true">{chosen === 'moonie' ? <Moon hands={false} /> : FIGURES[chosen].draw}</svg>
+export const HardyHead = ({ size: px }: { size: number }) => <svg className={'hy hy-still m-' + chosen} width={px} height={px} viewBox={isPattern(chosen) ? '6.5 4 37 39' : chosen === 'moonie' ? '4.5 5 36 38' : '3 1 42 44'} aria-hidden="true">{isPattern(chosen) ? <Square pattern={chosen} hands={false} /> : chosen === 'moonie' ? <Moon hands={false} /> : FIGURES[chosen].draw}</svg>
 /** Two small hands on the top edge of a card, while Hardy looks over it. */
 export const Holding = () => <span className="hold" aria-hidden="true">{[0, 1].map(i => <svg key={i} width="17" height="21" viewBox="0 0 17 21"><rect x="1" y="1" width="15" height="19" rx="7.5" /><path d="M6 13v4M11 13v4" /></svg>)}</span>
