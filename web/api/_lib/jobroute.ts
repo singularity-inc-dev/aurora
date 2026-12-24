@@ -1,10 +1,11 @@
 import { HttpError, bodyOf, q1, str, type Req } from './http.js'
 import type { Principal } from './auth.js'
 import { askHardy } from './ask.js'
-import { answerSwap, askSwap, changesOf, dropDraft, editJob, goJobs, jobOf, limitJob, readJob, retryJob, stopJob, tickJobs } from './jobs.js'
+import { answerPass, answerSwap, askSwap, passJob, repeatJob, changesOf, dropDraft, editJob, goJobs, jobOf, limitJob, readJob, retryJob, stopJob, tickJobs } from './jobs.js'
 import { limit } from './ratelimit.js'
 import { agentNames, deliver, pdfName, reportPdf } from './reports.js'
 import { changeSettings } from './settings.js'
+import { branchesOf, chatSay, here, noteDrop, noteSave, projIn, projectDrop, projectSave } from './space.js'
 import { appState } from './state.js'
 import { getStore } from './store.js'
 import { appendLedger } from './ledger.js'
@@ -12,14 +13,16 @@ import type { ReportRow, Task } from './types.js'
 
 /**
  * Everything the job screens do, inside the one /api/handover function (Vercel's free plan allows 12 functions).
- * GET  ?action=state | changes&id= | pdf&id=
- * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | settings | test-place | agent
+ * GET  ?action=state | changes&id= | pdf&id= | branches&project=
+ * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | pass | pass-answer | repeat | settings | test-place | agent
+ *      | project | project-drop | note | note-drop | chat | ask | here (the last two answer without the state)
  * Every POST answers with the fresh state, so the screen never has to guess what happened.
  */
 export async function jobRoute(action: string, req: Req, me: Principal): Promise<{ status?: number; body: Record<string, unknown> }> {
   const store = getStore()
   if (req.method === 'GET') {
     if (action === 'state') { await tickJobs(store, me.projectId); return { body: { state: await appState(store, me, req) } } }
+    if (action === 'branches') return { body: { ...(await branchesOf(store, me, q1(req.query.project))) } }
     if (action === 'changes') return { body: { ...(await changesOf(store, me, q1(req.query.id))) } }
     if (action === 'pdf') {
       const r = (await store.reports(me.projectId)).find(x => x.id === q1(req.query.id)), t = r && (await store.task(r.task_id)), p = await store.project(me.projectId)
@@ -37,6 +40,27 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   else if (action === 'limits') await limitJob(store, me, b)
   else if (action === 'retry') await retryJob(store, me, b.id)
   else if (action === 'drop') await dropDraft(store, me, b.id)
+  else if (action === 'here') { limit(req, 'here', 90); return { body: { ...(await here(store, me, b)) } } }
+  else if (action === 'ask') {
+    limit(req, 'chat', 20)
+    const text = str(b.text, 2000); if (!text) throw new HttpError(400, 'bad_message', 'Write a question of up to 2000 characters.')
+    const past = (Array.isArray(b.past) ? b.past : []).slice(-8).map(x => x as Record<string, unknown>).filter(x => typeof x?.text === 'string').map(x => ({ role: x.me === true ? 'user' as const : 'model' as const, text: String(x.text).slice(0, 2000) }))
+    return { body: { reply: (await askHardy(me, text, past)).reply } }
+  }
+  else if (action === 'project') extra.id = await projectSave(store, me, b)
+  else if (action === 'project-drop') await projectDrop(store, me, b.id)
+  else if (action === 'note') extra.id = await noteSave(store, me, b)
+  else if (action === 'note-drop') await noteDrop(store, me, b.id)
+  else if (action === 'chat') {
+    limit(req, 'chat', 20)
+    const text = str(b.text, 2000), p = await projIn(store, me.projectId, b.project); if (!text) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')
+    await chatSay(store, me, p.id, text)
+    // Hardy only speaks up when he is called, so people can talk to each other.
+    if (/(^|\s)@?hardy\b/i.test(text)) await chatSay(store, me, p.id, (await askHardy(me, text.replace(/@hardy\b/gi, 'Hardy'), [])).reply, 'hardy')
+  }
+  else if (action === 'pass') await passJob(store, me, b)
+  else if (action === 'pass-answer') await answerPass(store, me, b)
+  else if (action === 'repeat') await repeatJob(store, me, b)
   else if (action === 'swap') Object.assign(extra, await askSwap(store, me, b))
   else if (action === 'swap-answer') await answerSwap(store, me, b)
   else if (action === 'settings') await changeSettings(store, me, b)
@@ -55,8 +79,9 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
     const what = a.tool === 'claude' ? 'Claude Code' : 'Codex'
     if (b.remove === true) await store.deleteAgent(a.id)
     else if (typeof b.shared === 'boolean') await store.patchAgent(a.id, { shared: b.shared })
+    else if (typeof b.live === 'boolean') await store.patchAgent(a.id, { live: b.live })
     else throw new HttpError(400, 'bad_request', 'Nothing to change.')
-    await appendLedger(store, { who: me.name, what: b.remove === true ? `Disconnected ${what}` : `${b.shared ? 'Shared' : 'Stopped sharing'} ${what} with the team`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
+    await appendLedger(store, { who: me.name, what: b.remove === true ? `Disconnected ${what}` : typeof b.live === 'boolean' ? `${b.live ? 'Switched on' : 'Switched off'} the live code view for ${what}` : `${b.shared ? 'Shared' : 'Stopped sharing'} ${what} with the team`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
   }
   else if (action === 'test-place') {
     limit(req, 'test-place', 3)

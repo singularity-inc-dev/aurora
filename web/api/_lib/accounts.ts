@@ -82,7 +82,7 @@ const usable = (i: InviteRow | null, now = Date.now()) => !!i && !i.used_at && !
 const BAD_INVITE = new HttpError(404, 'invalid_invite', 'This invite link is not valid or has expired. Ask your team admin for a new one.')
 
 /** Actions that need a signed-in member (the public ones are pin-forgot, pin-reset and join). */
-export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel', 'team-make', 'switch', 'join-more'])
+export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel', 'team-make', 'team-new', 'switch', 'join-more'])
 
 type Result = { status?: number; body: Record<string, unknown> }
 
@@ -185,6 +185,19 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!(await store.patchProject(p.id, { name, solo: false }))) throw new HttpError(409, 'team_taken', 'That team name is taken.')
     await ledger(store, p.id, me.name, `Created the team "${name}"`)
     return { status: 201, body: { ...sessionFor((await store.memberById(me.memberId))!, name) } }
+  }
+  if (action === 'team-new') {
+    // One more team for the same person: same name, same PIN. Only with a checked address, because switching between spaces goes by it.
+    const m = (await store.memberById(me.memberId))!, name = text(b.name, 40)
+    if (!PROJECT.test(name)) throw new HttpError(400, 'bad_project', 'A team name is 2 to 40 letters, numbers, spaces, - or _.')
+    if (!m.email || !m.email_verified_at) throw new HttpError(409, 'email_not_verified', 'Check your email address first (Preferences, Account). You switch between teams with it.')
+    if ((await store.membersByEmail(m.email)).length >= 10) throw new HttpError(409, 'too_many', 'You are already in 10 spaces.')
+    const p = await store.createProject(name); if (!p) throw new HttpError(409, 'team_taken', 'That team name is taken.')
+    const more: Member = { id: crypto.randomUUID(), project_id: p.id, name: m.name, role: 'admin', email: m.email, email_verified_at: m.email_verified_at, pin_hash: m.pin_hash, pin_salt: m.pin_salt, failed_attempts: 0, locked_until: null, created_at: nowIso() }
+    await store.insertMember(more); await store.insertCap({ project_id: p.id, owner: m.name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
+    await store.openCredits(p.id, 50) // enough to try it; the full pilot credits come once per person, not once per team
+    await ledger(store, p.id, m.name, `Created the team "${name}"`)
+    return { status: 201, body: { ...sessionFor(more, name) } }
   }
   if (action === 'switch') {
     // Only between spaces where the same address was checked, so nobody can walk into a space by typing someone's email.

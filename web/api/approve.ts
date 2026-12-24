@@ -3,7 +3,8 @@ import { requireMember } from './_lib/auth.js'
 import { projectOf } from './_lib/types.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
-import { mergeBranch, repoSlug } from './_lib/github.js'
+import { mergeBranch } from './_lib/github.js'
+import { projOf, setInstallation } from './_lib/space.js'
 import { appConfigured } from './_lib/githubapp.js'
 import { getStore } from './_lib/store.js'
 import { builtOnRefusal, startReady } from './_lib/jobs.js'
@@ -36,18 +37,18 @@ export default route(['POST'], async req => {
   // to it (the installation was checked with GitHub when it was connected). The merge uses a short-lived token for that one repo.
   // No server-wide token exists, so no team can reach another team's repo. If GitHub refuses, the claim is released so the owner can retry or decline.
   let real = ''
-  const proj = await store.project(me.projectId)
-  const linked = repoSlug(proj?.repo_url), installation = proj?.github_installation_id ?? null
+  const proj = await projOf(store, me.projectId, t).catch(e => { if (e instanceof HttpError && e.status === 404) return null; throw e })
+  const linked = proj?.repo ?? null, installation = proj?.installation ?? null, into = t.card?.base ?? proj?.base ?? null
   const canMerge = t.external && linked !== null && !!installation && appConfigured()
   if (canMerge) {
     try {
-      const m = await mergeBranch(installation!, linked!, t.branch, sha, t.title, t.card ? 'merge' : 'squash')
+      const m = await mergeBranch(installation!, linked!, t.branch, sha, t.title, t.card ? 'merge' : 'squash', into)
       real = m.already ? ` (PR #${m.pr} was already merged on GitHub)` : ` as PR #${m.pr} on GitHub`
     } catch (e) {
       await store.patchTask(id, { outcome: null, merged_at: null }, { outcome: 'accepted', head_sha: sha })
       if (e instanceof HttpError) {
         // The App was uninstalled, suspended or lost the repo: say so and mark the team as not connected, so nobody keeps tapping Approve into a wall.
-        if (e.extra?.disconnect) { try { await store.setGithubInstallation(me.projectId, null) } catch { /* best effort */ } }
+        if (e.extra?.disconnect) { try { await setInstallation(store, me.projectId, proj!, null) } catch { /* best effort */ } }
         try { await appendLedger(store, { who: 'Hardy', what: e.extra?.disconnect ? `GitHub disconnected (${e.code.replace(/_/g, ' ')}): "${t.title}" was not merged` : `Refused to merge "${t.title}": ${e.code.replace(/_/g, ' ')}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ }
       }
       throw e
@@ -56,5 +57,5 @@ export default route(['POST'], async req => {
   await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval', project_id: me.projectId })
   if (t.card) await startReady(store, me.projectId)
   const why = !linked ? 'GitHub not linked' : !appConfigured() ? 'real merges are not switched on for this Aurora server yet' : !installation ? 'GitHub not connected' : 'this task has no branch on GitHub'
-  return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in the default branch.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }
+  return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in ${into ?? 'the default branch'}.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }
 })

@@ -11,7 +11,10 @@ export const creditsOf = (j: Pick<Job, 'spend'>) => j.spend.reduce((n, s) => n +
 export const OPEN: Job['state'][] = ['draft', 'queued', 'working']
 
 /** The same planner the server starts jobs with (api/_lib/plan), turned into a time line. Drafts show where they would go. */
-export function planOf(jobs: Job[], areas: Data['areas']): Plan {
+export function planOf(jobs: Job[], areas: Array<Pick<Data['areas'][number], 'path' | 'owner'>>): Plan {
+  // Jobs that start from different branches never meet, so each branch is planned by itself, as on the server.
+  const lanes = [...new Set(jobs.map(j => j.lane))]
+  if (lanes.length > 1) { const all = lanes.map(l => planOf(jobs.filter(j => j.lane === l), areas)), bad = all.find(p => !p.ok); return bad ?? { ok: true, slots: all.flatMap(p => (p.ok ? p.slots : [])), clashes: all.flatMap(p => p.clashes) } }
   const open = jobs.filter(j => OPEN.includes(j.state)), by = new Map(open.map(j => [j.id, j]))
   const p = planJobs(open.map(j => ({ id: j.id, owner: j.owner, title: j.title, writes: j.writes, reads: j.reads, claimedAt: j.claimedAt, yields: j.yields, started: j.state === 'working' })), areas)
   if (!p.ok) return p

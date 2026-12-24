@@ -5,10 +5,10 @@ import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
 import type { Member, OnboardingState } from './_lib/types.js'
 import { parseRepoInput } from './_lib/repo.js'
-import { repoSlug } from './_lib/github.js'
 import { appConfigured, appSlug, installationCoversRepo, newNonce, readState, signState } from './_lib/githubapp.js'
 import { onboardingSteps } from './_lib/onboarding.js'
 import { limit } from './_lib/ratelimit.js'
+import { linkRepo, projIn, setInstallation } from './_lib/space.js'
 
 /** Calls per minute per caller address. Sign-in is the tightest: it is where PIN guessing happens. */
 const LIMITS: Record<string, number> = { signin: 10, create: 5, signup: 5, repo: 20, 'github-connect': 10, 'github-return': 10, onboarding: 30, waitlist: 5 }
@@ -105,13 +105,11 @@ export default route(['GET', 'POST'], async req => {
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can link the project repo.')
     const r = parseRepoInput(b.url)
     if (!r.ok) throw new HttpError(400, 'bad_repo_url', r.message)
-    const proj = await store.project(me.projectId)
-    if (!proj) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    const proj = await projIn(store, me.projectId, b.project)
     // Linking is a label, free for any team and any repo. Saying the same repo again changes nothing and is not an error.
-    if (proj.repo_url === r.url) return { body: { repoUrl: r.url, slug: r.slug, already: true, connected: !!proj.github_installation_id } }
-    if (!(await store.setRepoUrl(me.projectId, r.url))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
-    // A GitHub connection was checked against the old repo only: a new repo needs its own check.
-    if (proj.github_installation_id) await store.setGithubInstallation(me.projectId, null)
+    if (proj.repo === r.slug) return { body: { repoUrl: r.url, slug: r.slug, already: true, connected: !!proj.installation } }
+    // A GitHub connection was checked against the old repo only: a new repo needs its own check (linkRepo forgets the old one).
+    await linkRepo(store, me, proj.id, r.url)
     await appendLedger(store, { who: me.name, what: `repo linked: ${r.url.slice('https://'.length)}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { body: { repoUrl: r.url, slug: r.slug, already: false, connected: false } }
   }
@@ -120,9 +118,9 @@ export default route(['GET', 'POST'], async req => {
     const me = await requireMember(req)
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only an admin can connect GitHub.')
     if (!appConfigured()) throw new HttpError(503, 'github_app_off', 'Real merges are not switched on for this Aurora server yet. Approvals are recorded in the ledger only.')
-    const proj = await store.project(me.projectId)
-    if (!repoSlug(proj?.repo_url)) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
-    const nonce = newNonce()
+    const proj = await projIn(store, me.projectId, b.project)
+    if (!proj.repo) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
+    const nonce = `${newNonce()}~${proj.id}` // the project travels inside the signed, single-use state
     if (!(await store.beginGithubConnect(me.projectId, nonce))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
     return { body: { url: `https://github.com/apps/${appSlug()}/installations/new?state=${encodeURIComponent(signState(me.projectId, nonce))}` } }
   }
@@ -137,11 +135,11 @@ export default route(['GET', 'POST'], async req => {
     if (!st || st.team !== me.projectId) throw new HttpError(400, 'bad_state', 'This connect link is not valid or has expired. Start again with "Connect GitHub".')
     if (!/^\d{1,15}$/.test(installationId)) throw new HttpError(400, 'bad_installation', 'GitHub did not send a usable installation. Start again with "Connect GitHub".')
     if (!(await store.takeGithubNonce(me.projectId, st.nonce))) throw new HttpError(400, 'bad_state', 'This connect link was already used or replaced. Start again with "Connect GitHub".')
-    const proj = await store.project(me.projectId)
-    const slug = repoSlug(proj?.repo_url)
+    const proj = await projIn(store, me.projectId, st.nonce.split('~')[1])
+    const slug = proj.repo
     if (!slug) throw new HttpError(409, 'no_repo', 'Link your GitHub repo first, then connect GitHub.')
     if (!(await installationCoversRepo(installationId, slug))) throw new HttpError(400, 'not_covered', `The Aurora GitHub App is not installed on ${slug}. Start again and choose that repo when GitHub asks.`)
-    if (!(await store.setGithubInstallation(me.projectId, installationId))) throw new HttpError(404, 'not_found', 'That team no longer exists.')
+    await setInstallation(store, me.projectId, proj, installationId)
     await appendLedger(store, { who: me.name, what: `GitHub connected for ${slug}`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
     return { body: { connected: true, slug } }
   }

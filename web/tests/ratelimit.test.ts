@@ -37,9 +37,9 @@ describe('rate limiting', () => {
     // the old sample-team entry no longer exists
     expect((await call(team, 'POST', { action: 'demo' }, { name: 'tom' }, ip('4.4.4.4'))).status).toBe(404)
   })
-  it('agent bridge: 121st call in a minute is refused with Retry-After', async () => {
+  it('agent bridge: 241st call in a minute is refused with Retry-After', async () => {
     const h = { ...ip('5.5.5.5'), authorization: 'Bearer ' + issueAgentToken('Tom').token }
-    for (let i = 0; i < 120; i++) expect((await call(agent, 'GET', { action: 'next' }, undefined, h)).status).toBe(200)
+    for (let i = 0; i < 240; i++) expect((await call(agent, 'GET', { action: 'next' }, undefined, h)).status).toBe(200)
     const r = await call(agent, 'GET', { action: 'next' }, undefined, h)
     expect(r.status).toBe(429); expect(Number(r.set['Retry-After'])).toBeGreaterThan(0)
   })

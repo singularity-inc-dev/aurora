@@ -17,6 +17,7 @@ export interface Task {
   done_when?: string | null    // the owner's own words for "this task is finished when ..." (migration 009)
   project_id?: string
   card?: Card | null           // what Hardy understood, the steps and the checks (migration 013)
+  repo_id?: string | null      // which of the team's projects (migration 014); empty = the first one
   external?: boolean           // true = reported by an agent on the owner's own machine (a real git branch)
 }
 export type RunState = 'running' | 'handed_back' | 'blocked' | 'failed' | 'stopped'
@@ -59,6 +60,7 @@ export interface CardStep {
   id: string; title: string; minutes: number; agent: string | null
   state: 'waiting' | 'working' | 'again' | 'done'; tries: number
   files: Array<{ path: string; added: number; removed: number }>; sha: string | null; summary: string | null; reason: string | null; done_at: string | null
+  model?: string | null; effort?: string | null; why?: string | null   // what this step runs on, and why Auto picked it
   outside?: string[]           // files the refused try changed outside the job; the helper puts them back first
 }
 /** tests = the project's own tests, run by the helper. proof = a test the agent names for this check. you = only a person can judge it. */
@@ -72,13 +74,21 @@ export interface Card {
   cap_credits: number; hardy_credits: number; back: 'night' | 'weekend' | 'days'
   hours?: number               // the time limit once the job starts; absent on older jobs, which use `back`
   queued_at: string | null
+  base?: string | null         // the branch the work starts from and is merged into; empty = the project's main branch
+  model?: string; effort?: string                         // what the person picked: 'auto' or a name from models.ts
+  files_seen?: number          // how many file names Hardy could read while making the card
+  pass?: { to: string; from: string; at: string } | null  // offered to a teammate, who has not answered yet
+  repeat?: string | null       // made by itself from this repeating job
   after: string[]              // jobs whose finished branches this one was built on
   yields: string[]             // jobs this one agreed to let go first
   swap: { by: string; from: string } | null
   /** The last time this finished job was merged with the other finished ones and tested. key = every job and commit in that try. */
   together?: { key: string; state: 'running' | 'done'; at: string; with: string[]; result?: 'passed' | 'failed' | 'conflict'; detail?: string } | null
 }
-export interface AgentRow { id: string; project_id: string; member_id: string; tool: 'claude' | 'codex'; shared: boolean; last_seen_at: string | null; created_at: string }
+export interface AgentRow { id: string; project_id: string; member_id: string; tool: 'claude' | 'codex'; shared: boolean; last_seen_at: string | null; created_at: string; repo_id?: string | null; live?: boolean; info?: { branches?: string[]; base?: string; at?: string } | null }
+/** One row of the shared workspace (migration 014). `data` depends on `kind`; space.ts holds the shapes. */
+export type RowKind = 'project' | 'note' | 'chat' | 'live' | 'here' | 'repeat'
+export interface SpaceRow { id: string; project_id: string; kind: RowKind; data: Record<string, any>; rev: number; updated_at: string }
 export interface JobMessage { id: string; project_id: string; task_id: string; who: string; body: string; created_at: string }
 export type SentState = 'sent' | 'off' | string
 export interface ReportRow { id: string; project_id: string; task_id: string; title: string; step: string; lines: string[]; sent: Record<string, SentState>; created_at: string }
@@ -87,6 +97,7 @@ export interface ProjectSettings {
   every?: 'step' | 'end'
   gmail?: ChannelSetting; discord?: ChannelSetting & { secret?: string | null }; slack?: ChannelSetting & { secret?: string | null; channel?: string | null }
   rules?: Array<{ id: string; text: string; from: string; at: string }>
-  areas?: Array<{ path: string; owner: string }>
+  areas?: Array<{ path: string; owner: string; repo?: string | null }>
+  first?: { name?: string; base?: string | null; colour?: number }   // the first project's own name and main branch
   limits?: { cap: number; tries: number; lines: number }
 }

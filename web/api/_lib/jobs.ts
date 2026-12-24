@@ -6,7 +6,8 @@ import { normalizeClaim, outsideClaims } from './core/index.js'
 import { appendLedger } from './ledger.js'
 import { generate, modelReady } from './gemini.js'
 import { appConfigured, asInstallation, installationToken } from './githubapp.js'
-import { repoSlug } from './github.js'
+import { choose, isEffort, modelOf } from './models.js'
+import { branchIn, laneOf, learn, liveEnd, liveSave, nextTime, notesFor, projIn, projOf, repeatIn, repoIdOf, viewId, type Proj, type Repeat } from './space.js'
 import { planJobs, type PlanJob } from './plan.js'
 import { agentNames, report } from './reports.js'
 import { settingsOf } from './settings.js'
@@ -82,12 +83,12 @@ const step = (title: string, minutes: number): CardStep => ({ id: uid(), title, 
 const TESTS: Omit<CardCheck, 'id'> = { text: 'Everything that worked before still works', how: 'Your own tests, run after every step', kind: 'tests', state: 'waiting', proof: null }
 
 /** The files in the linked repo, when the GitHub App is connected. Names only; no code is read. */
-async function fileList(store: Store, project: string): Promise<string[]> {
-  const p = await store.project(project), slug = repoSlug(p?.repo_url)
-  if (!slug || !p?.github_installation_id || !appConfigured()) return []
+async function fileList(p: Proj, base: string | null): Promise<string[]> {
+  const slug = p.repo
+  if (!slug || !p.installation || !appConfigured()) return []
   try {
-    const token = await installationToken(p.github_installation_id, slug.split('/')[1])
-    const r = await asInstallation<{ tree?: Array<{ path?: string; type?: string }> }>(token, `/repos/${slug}/git/trees/HEAD?recursive=1`)
+    const token = await installationToken(p.installation, slug.split('/')[1])
+    const r = await asInstallation<{ tree?: Array<{ path?: string; type?: string }> }>(token, `/repos/${slug}/git/trees/${encodeURIComponent(base ?? 'HEAD')}?recursive=1`)
     return (r.body?.tree ?? []).filter(x => x.type === 'blob' && x.path && !/(^|\/)(node_modules|dist|build|vendor)\//.test(x.path)).map(x => x.path!).slice(0, 700)
   } catch { return [] }
 }
@@ -119,42 +120,53 @@ export function fromModel(ask: string, raw: string): Reading {
 }
 
 /** Steps go to the owner of the files when that person shares an agent, then to your own agents in turn, so a second agent looks at the first one's work. */
-function assign(steps: CardStep[], me: Principal, agents: AgentRow[], allowed: string[] | null, areaOwners: string[], members: Array<{ id: string; name: string }>) {
+function assign(steps: CardStep[], me: Principal, all: AgentRow[], allowed: string[] | null, areaOwners: string[], members: Array<{ id: string; name: string }>, model = 'auto', effort = 'auto') {
+  // A picked model runs in one tool only, so only agents with that tool can take the steps.
+  const tool = modelOf(model)?.tool, agents = tool ? all.filter(a => a.tool === tool) : all
   const ok = agents.filter(a => (a.member_id === me.memberId || a.shared) && (!allowed || allowed.includes(a.id))), mine = ok.filter(a => a.member_id === me.memberId)
   const theirs = ok.find(a => a.member_id !== me.memberId && areaOwners.includes(members.find(m => m.id === a.member_id)?.name.toLowerCase() ?? ''))
   const pool = mine.length ? mine : ok
-  return steps.map((s, i) => ({ ...s, agent: theirs && steps.length > 1 && i === steps.length - 1 ? theirs.id : pool.length ? pool[i % pool.length].id : null }))
+  return steps.map((s, i) => fit({ ...s, agent: theirs && steps.length > 1 && i === steps.length - 1 ? theirs.id : pool.length ? pool[i % pool.length].id : null }, all, model, effort))
 }
+/** Writes on the step what it will run on, so the card can show it before anyone says yes. */
+const fit = (s: CardStep, agents: AgentRow[], model = 'auto', effort = 'auto'): CardStep => { const a = agents.find(x => x.id === s.agent); return a ? { ...s, ...choose(s, a.tool, model, effort) } : { ...s, model: null, effort: null, why: null } }
+const modelIn = (v: unknown) => { if (v === undefined || v === 'auto') return 'auto'; const m = modelOf(v); if (!m) throw new HttpError(400, 'bad_model', 'Pick a model from the list.'); return m.id }
+const effortIn = (v: unknown) => { if (v === undefined) return 'auto'; if (!isEffort(v)) throw new HttpError(400, 'bad_effort', 'Pick how hard the model should think from the list.'); return v }
 
+const newTask = (team: string, owner: string, x: Pick<Task, 'title' | 'claims' | 'est_cents' | 'repo_id'> & { card: Card }): Task => {
+  const slug = x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'job'
+  return { ...x, task_id: `t-${Date.now().toString(36)}-${uid().slice(0, 4)}`, project_id: team, owner, agent: 'own', task_kind: 'job', branch: `aurora/${slug}-${uid().slice(0, 4)}`, status: 'proposed',
+    proposed_at: now(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] }
+}
 export async function readJob(store: Store, me: Principal, b: Record<string, unknown>): Promise<Task> {
   const ask = one(b.ask, 4000); if (ask.length < 8) throw new HttpError(400, 'too_short', 'Write what should be finished when you come back.')
   const project = await store.project(me.projectId), s = settingsOf(project)
   const asked = b.capCredits !== undefined, capCredits = asked ? Number(b.capCredits) : s.limits.cap; if (!Number.isInteger(capCredits) || capCredits < 10 || capCredits > CAP_MAX) throw new HttpError(400, 'bad_cap', CAP_WORDS)
   const back = b.back === 'weekend' || b.back === 'days' ? b.back : 'night'
+  const old = b.id ? await jobOf(store, me, b.id) : null
+  if (old && (old.status !== 'proposed' || old.card.queued_at)) throw new HttpError(409, 'started', 'This job is already handed over.')
+  const home = b.project === undefined && old ? await projOf(store, me.projectId, old) : await projIn(store, me.projectId, b.project), repo = repoIdOf(home), base = b.base === undefined ? old?.card.base ?? home.base : branchIn(b.base), model = modelIn(b.model ?? old?.card.model), effort = effortIn(b.effort ?? old?.card.effort)
+  let seen = 0
   let r = fromWords(ask), why: string | null = modelReady() ? null : 'off'
   if (modelReady()) {
-    const files = await fileList(store, me.projectId)
-    const prompt = `JOB:\n${ask}\n\nRULES THIS TEAM GAVE YOU:\n${s.rules.map(x => '- ' + x.text).join('\n') || 'none'}\n\nFILES IN THE PROJECT:\n${files.join('\n') || 'not available; suggest likely paths and say in "risk" that you could not see the project'}`
+    const [files, rows] = await Promise.all([fileList(home, base), store.rows(me.projectId, ['note'])]), shared = notesFor(rows, home.id); seen = files.length
+    const prompt = `JOB:\n${ask}\n\nRULES THIS TEAM GAVE YOU:\n${s.rules.map(x => '- ' + x.text).join('\n') || 'none'}\n\nSHARED NOTES OF THIS PROJECT:\n${shared.map(n => `# ${n.title}\n${n.body}`).join('\n\n') || 'none'}\n\nFILES IN THE PROJECT:\n${files.join('\n') || 'not available; suggest likely paths and say in "risk" that you could not see the project'}`
     try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000 })) }
     catch (e) { why = e instanceof HttpError && e.code === 'rate_limited' ? 'busy' : 'failed' }
   }
-  const [agents, members, runs, tasks] = await Promise.all([store.agents(me.projectId), store.members(me.projectId), store.runs(me.projectId), store.tasks(me.projectId)]), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null
-  const owners = s.areas.filter(a => r.writes.some(w => outsideClaims([w], [a.path]).length === 0)).map(a => a.owner)
+  const [every, members, runs, tasks] = await Promise.all([store.agents(me.projectId), store.members(me.projectId), store.runs(me.projectId), store.tasks(me.projectId)]), agents = every.filter(a => viewId(a) === home.id), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null
+  const owners = s.areas.filter(a => (a.repo ?? null) === repo && r.writes.some(w => outsideClaims([w], [a.path]).length === 0)).map(a => a.owner)
   const { title, writes, ...rest } = r
-  const card: Card = { rev: 1, ...rest, steps: assign(rest.steps, me, agents, allowed, owners, members), cap_credits: capCredits, hardy_credits: 0, back, queued_at: null, after: [], yields: [], swap: null }
+  const card: Card = { rev: 1, ...rest, steps: assign(rest.steps, me, agents, allowed, owners, members, model, effort), cap_credits: capCredits, hardy_credits: 0, back, queued_at: null, base, model, effort, files_seen: seen, after: [], yields: [], swap: null }
   card.hardy_credits = hardyCredits(card)
   const mins = card.steps.reduce((n, x) => n + x.minutes, 0), best = suggest(mins, mins * agentRate(runs, tasks) + card.hardy_credits, s.limits.cap)
   if (!asked) card.cap_credits = best.cap
   card.hours = b.hours !== undefined ? hoursIn(b.hours) : b.back !== undefined ? WINDOW_H[back] : best.hours
-  const old = b.id ? await jobOf(store, me, b.id) : null
-  if (old && (old.status !== 'proposed' || old.card.queued_at)) throw new HttpError(409, 'started', 'This job is already handed over.')
-  const patch = { title, claims: writes, card, est_cents: card.cap_credits * CENTS_PER_CREDIT }
+  const patch = { title, claims: writes, card, ...(repo || old?.repo_id ? { repo_id: repo } : {}), est_cents: card.cap_credits * CENTS_PER_CREDIT }
   let t: Task
   if (old) t = (await store.patchTask(old.task_id, { ...patch, card: { ...card, rev: old.card.rev + 1 } }, { status: 'proposed' })) ?? old
   else {
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'job'
-    t = { ...patch, task_id: `t-${Date.now().toString(36)}-${uid().slice(0, 4)}`, project_id: me.projectId, owner: me.owner, agent: 'own', task_kind: 'job', branch: `aurora/${slug}-${uid().slice(0, 4)}`, status: 'proposed',
-      proposed_at: now(), approved_at: null, started_at: null, finished_at: null, checks_result: null, outcome: null, reject_reason: null, handed_off_to: null, head_sha: null, branch_head: null, pr_ref: null, merged_at: null, ready_state: null, evidence: null, agent_note: null, acceptance: [] }
+    t = newTask(me.projectId, me.owner, patch)
     await store.insertTask(t)
   }
   await say(store, t, 'Hardy', `Read the job "${title}" and wrote a review card${why ? ` from ${cap(me.owner)}'s own words` : ''}`, 'agents', me.name, why ? 'none' : 'gemini')
@@ -171,7 +183,8 @@ export async function editJob(store: Store, me: Principal, b: Record<string, unk
     await store.patchTask(t.task_id, { claims: w }, { status: 'proposed' })
   }
   const st = b.stepAgent && typeof b.stepAgent === 'object' ? (b.stepAgent as Record<string, unknown>) : null
-  if (st) { const a = await store.agent(String(st.agent)); if (!a || a.project_id !== me.projectId || (a.member_id !== me.memberId && !a.shared)) throw new HttpError(403, 'not_shared', 'That agent is not shared with you.') }
+  if (st) { const a = await store.agent(String(st.agent)); if (!a || a.project_id !== me.projectId || (a.member_id !== me.memberId && !a.shared)) throw new HttpError(403, 'not_shared', 'That agent is not shared with you.'); if (viewId(a) !== viewId(t)) throw new HttpError(409, 'other_project', 'That agent works in another project.') }
+  const agents = (await store.agents(me.projectId)).filter(a => viewId(a) === viewId(t)), base = b.base === undefined ? undefined : branchIn(b.base), model = b.model === undefined ? undefined : modelIn(b.model), effort = b.effort === undefined ? undefined : effortIn(b.effort), members = model === undefined ? [] : await store.members(me.projectId)
   const cc = b.capCredits === undefined ? null : Number(b.capCredits); if (cc !== null && (!Number.isInteger(cc) || cc < 10 || cc > CAP_MAX)) throw new HttpError(400, 'bad_cap', CAP_WORDS)
   const hh = b.hours === undefined ? null : hoursIn(b.hours)
   if (cc !== null) await store.patchTask(t.task_id, { est_cents: cc * CENTS_PER_CREDIT }, { status: 'proposed' })
@@ -185,6 +198,10 @@ export async function editJob(store: Store, me: Principal, b: Record<string, unk
     if (cc !== null) c.cap_credits = cc
     if (hh !== null) c.hours = hh
     if (st) c.steps = c.steps.map(x => (x.id === st.step ? { ...x, agent: String(st.agent) } : x))
+    if (base !== undefined) c.base = base
+    if (effort !== undefined) c.effort = effort
+    if (model !== undefined) { c.model = model; c.steps = assign(c.steps, me, agents, null, [], members, model, c.effort) }
+    c.steps = c.steps.map(x => fit(x, agents, c.model, c.effort))
     c.hardy_credits = hardyCredits(c)
     return c
   })
@@ -193,10 +210,11 @@ export async function editJob(store: Store, me: Principal, b: Record<string, unk
 // ---- 2. Hand over, and decide what starts now ----
 export async function goJobs(store: Store, me: Principal, ids: unknown) {
   const want = list(ids, 10, 80); if (!want.length) throw new HttpError(400, 'no_jobs', 'Pick a job to hand over.')
-  const agents = await store.agents(me.projectId), ts: Array<Task & { card: Card }> = []
+  const all = await store.agents(me.projectId), ts: Array<Task & { card: Card }> = []
   for (const id of want) {
     const t = await jobOf(store, me, id)
     if (t.status !== 'proposed' || t.card.queued_at) throw new HttpError(409, 'started', `"${t.title}" is already handed over.`)
+    const agents = all.filter(a => viewId(a) === viewId(t))
     if (!t.claims.length) throw new HttpError(422, 'no_files', `"${t.title}": say which files or folders the job may change. Hardy stops anything outside them.`)
     for (const s of t.card.steps) { const a = agents.find(x => x.id === s.agent); if (!a) throw new HttpError(422, 'no_agent', `"${t.title}" has no agent for "${s.title}". Connect Claude Code or Codex on the Agents page, then pick it on the card.`); if (a.member_id !== me.memberId && !a.shared) throw new HttpError(422, 'not_shared', `The agent picked for "${s.title}" is no longer shared. Pick another one.`) }
     ts.push(t)
@@ -216,12 +234,15 @@ const planOf = (t: Task): PlanJob => ({ id: t.task_id, owner: t.owner, title: t.
 /** Starts every queued job whose turn it is. A job that waited is built on top of the finished work it waited for. */
 export async function startReady(store: Store, project: string) {
   const tasks = await store.tasks(project), active = tasks.filter(t => queued(t) || running(t) || finished(t)); if (!active.some(queued)) return
-  const plan = planJobs(active.map(planOf), settingsOf(await store.project(project)).areas)
-  if (!plan.ok) return // jobs waiting on each other in a circle: the Queue page says so and a person decides
-  for (const t of active.filter(queued)) {
-    const before = [...new Set(plan.before[t.task_id])]
-    if (before.some(id => { const p = active.find(x => x.task_id === id)!; return !finished(p) })) continue
-    await start(store, t, before)
+  const areas = settingsOf(await store.project(project)).areas
+  for (const lane of new Set(active.map(laneOf))) {
+    const mine = active.filter(t => laneOf(t) === lane), plan = planJobs(mine.map(planOf), areas.filter(a => (a.repo ?? null) === (mine[0].repo_id ?? null)))
+    if (!plan.ok) continue // jobs waiting on each other in a circle: the Queue page says so and a person decides
+    for (const t of mine.filter(queued)) {
+      const before = [...new Set(plan.before[t.task_id])]
+      if (before.some(id => { const p = mine.find(x => x.task_id === id)!; return !finished(p) })) continue
+      await start(store, t, before)
+    }
   }
 }
 async function start(store: Store, t: Task, after: string[]) {
@@ -245,26 +266,28 @@ export async function nextStep(store: Store, me: Principal) {
   await tickJobs(store, me.projectId)
   const [tasks, runs, agents, members, project] = await Promise.all([store.tasks(me.projectId), store.runs(me.projectId), store.agents(me.projectId), store.members(me.projectId), store.project(me.projectId)]), mine = callsFor(me, agents)
   const pick = tasks.filter(running).filter(t => { const s = current(t.card!); return s && mine(s) && usable(t, agents.find(a => a.id === s.agent), members) }).sort((a, b) => (a.started_at ?? '').localeCompare(b.started_at ?? ''))[0]
-  if (!pick) return togetherTask(store, me, tasks)
+  if (!pick) return togetherTask(store, me, tasks, agents.find(a => a.id === me.agentId))
   const s0 = current(pick.card!)!, fresh = s0.state !== 'working'
-  const t = (await store.patchCard(pick.task_id, c => { const s = current(c); if (!s || s.id !== s0.id) return null; if (s.state !== 'working') { s.state = 'working'; s.tries++ } return c })) ?? pick
+  const t = (await store.patchCard(pick.task_id, c => { const s = current(c); if (!s || s.id !== s0.id) return null; if (s.state !== 'working') { Object.assign(s, fit(s, agents, c.model, c.effort)); s.state = 'working'; s.tries++ } return c })) ?? pick
   await store.patchRun(t.task_id, { last_step_at: now() }, { state: 'running' })
   const c = t.card!, s = current(c)!, n = c.steps.indexOf(s) + 1, run = runs.find(r => r.task_id === t.task_id), agent = (await agentNames(store, me.projectId))(s.agent)
   if (fresh) await say(store, t, agent, `Took step ${n} of ${c.steps.length}: ${s.title}`, 'agents', cap(t.owner), 'own agent')
-  const msgs = (await store.messages(me.projectId)).filter(m => m.task_id === t.task_id && !m.who.startsWith('agent:') && m.who !== 'hardy').slice(-10), set = settingsOf(project)
+  const msgs = (await store.messages(me.projectId)).filter(m => m.task_id === t.task_id && !m.who.startsWith('agent:') && m.who !== 'hardy').slice(-10), set = settingsOf(project), shared = notesFor(await store.rows(me.projectId, ['note']), viewId(t))
   return {
-    kind: 'step', taskId: t.task_id, title: t.title, branch: t.branch, bases: c.after.map(id => tasks.find(x => x.task_id === id)?.branch).filter(Boolean), headSha: [...c.steps].reverse().find(x => x.sha)?.sha ?? null,
+    kind: 'step', base: c.base ?? null, model: s.model ?? null, effort: s.effort ?? null, shared, live: !!agents.find(a => a.id === s.agent)?.live, taskId: t.task_id, title: t.title, branch: t.branch, bases: c.after.map(id => tasks.find(x => x.task_id === id)?.branch).filter(Boolean), headSha: [...c.steps].reverse().find(x => x.sha)?.sha ?? null,
     outcome: c.outcome, asked: c.asked, filled: c.guesses.map(g => g.text), left: c.left, answer: c.question ? `${c.question.text} ${c.question.options[c.question.pick]}` : null, step: { id: s.id, n, of: c.steps.length, title: s.title, tryNo: s.tries, last: n === c.steps.length, sentBack: s.reason }, undo: s.outside ?? [],
     done: c.steps.filter(x => x.state === 'done').map(x => `${x.title}${x.summary ? `: ${x.summary}` : ''}`), checks: c.checks.map(k => ({ id: k.id, text: k.text, how: k.how, kind: k.kind })), scope: t.claims, reads: c.reads, teamRules: set.rules.map(r => r.text), notes: msgs.map(m => `${cap(m.who)}: ${m.body.replace(TYPED, '')}`),
     maxLines: set.limits.lines, centsLeft: run ? Math.max(0, run.task_cap_cents - run.task_spent_cents) : 0, quietMinutes: QUIET_MS / 60_000,
   }
 }
 /** "Still working." A note (the agent waits for its usage limit, say) is shown in the job's chat. */
-export async function beat(store: Store, me: Principal, t: Task, spent: number | null, note: string | null = null) {
-  const s = current(t.card!), run = (await store.runs(me.projectId)).find(r => r.task_id === t.task_id)
-  if (!running(t) || !run || run.state !== 'running' || !s || s.state !== 'working' || !callsFor(me, await store.agents(me.projectId))(s)) throw new HttpError(409, 'run_not_running', 'This step is no longer yours. Stop work.')
+export async function beat(store: Store, me: Principal, t: Task, spent: number | null, note: string | null = null, live: unknown = null): Promise<{ live: boolean }> {
+  const s = current(t.card!), agents = await store.agents(me.projectId), a = agents.find(x => x.id === s?.agent), run = (await store.runs(me.projectId)).find(r => r.task_id === t.task_id)
+  if (!running(t) || !run || run.state !== 'running' || !s || s.state !== 'working' || !callsFor(me, agents)(s)) throw new HttpError(409, 'run_not_running', 'This step is no longer yours. Stop work.')
   if (note) await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: `agent:${s.agent}`, body: note.slice(0, 400), created_at: now() })
   await store.patchRun(t.task_id, { last_step_at: now(), ...(spent !== null && spent > run.task_spent_cents ? { task_spent_cents: spent } : {}) }, { state: 'running' })
+  if (a && live) try { await liveSave(store, me.projectId, a, t, s.id, live) } catch { /* the live view is extra: work never stops for it */ }
+  return { live: !!a?.live }
 }
 
 /** An agent finished a step. Hardy looks at what can be checked from here and either takes it or sends it back with the reason. */
@@ -278,6 +301,8 @@ export async function stepDone(store: Store, me: Principal, b: Record<string, un
   const project = await store.project(me.projectId), set = settingsOf(project), name = (await agentNames(store, me.projectId))(s.agent), n = t.card.steps.indexOf(s) + 1, of = t.card.steps.length, last = n === of
   const out = [...sent.filter(f => !f.clean).map(f => f.path), ...outsideClaims(sent.filter(f => f.clean).map(f => f.clean!), t.claims)], lines = files.reduce((x, f) => x + f.added + f.removed, 0), summary = one(b.summary, 600)
   const spent = Number(b.spentCents); if (Number.isFinite(spent) && spent > 0) { const run = (await store.runs(me.projectId)).find(r => r.task_id === id); if (run) await store.patchRun(id, { task_spent_cents: run.task_spent_cents + Math.round(spent) }, { state: 'running' }) }
+  await liveEnd(store, id)
+  if (typeof b.learned === 'string') try { await learn(store, me.projectId, viewId(t), name, b.learned.slice(0, 1500)) } catch { /* notes are extra */ }
   const broke = one(b.agentError, 300), nothing = !files.length && !(last && t.card.steps.some(x => x.files.length))
   const wrong = broke ? (broke.startsWith('the helper ') ? cap(broke) : `The agent stopped before it finished: ${broke}`) : out.length ? `These files are outside the job: ${out.slice(0, 5).join(', ')}. Undo those changes.`
     : tests === 'failed' ? `The project's tests fail after this step.${one(b.testTail, 1200) ? ` The end of the output: ${one(b.testTail, 1200)}` : ''}`
@@ -334,16 +359,22 @@ const TRY_MS = 45 * 60_000
 /** Only the tips: a job that was built on another one already contains it. */
 const tips = (tasks: Task[]) => { const f = tasks.filter(t => finished(t) && t.head_sha), inside = new Set<string>(), dig = (id: string) => { for (const a of tasks.find(t => t.task_id === id)?.card?.after ?? []) if (!inside.has(a)) { inside.add(a); dig(a) } }; f.forEach(t => dig(t.task_id)); return f.filter(t => !inside.has(t.task_id)).sort((a, b) => a.task_id.localeCompare(b.task_id)).slice(0, 6) }
 const setKey = (ts: Task[]) => ts.map(t => `${t.task_id}@${t.head_sha!.slice(0, 12)}`).join('+')
-async function togetherTask(store: Store, me: Principal, tasks: Task[]) {
+/** The finished jobs one agent can test together: its own project, one starting branch. */
+const groupOf = (tasks: Task[], a: AgentRow | undefined) => { const f = a ? tasks.filter(t => finished(t) && viewId(t) === viewId(a)) : []; return [...new Set(f.map(laneOf))].map(l => tips(f.filter(t => laneOf(t) === l))).filter(g => g.length > 1) }
+async function togetherTask(store: Store, me: Principal, tasks: Task[], a: AgentRow | undefined) {
   if (!me.agentId) return null
-  const ts = tips(tasks); if (ts.length < 2) return null
+  for (const ts of groupOf(tasks, a)) { const x = await tryTogether(store, ts); if (x) return x }
+  return null
+}
+async function tryTogether(store: Store, ts: Task[]) {
+  if (ts.length < 2) return null
   const key = setKey(ts), held = ts[0].card!.together
   if (held?.key === key && (held.state === 'done' || Date.now() - Date.parse(held.at) < TRY_MS)) return null
   const mine = await store.patchCard(ts[0].task_id, c => (c.together?.key === key && c.together.at !== held?.at ? null : { ...c, together: { key, state: 'running', at: now(), with: ts.slice(1).map(t => t.task_id) } }))
-  return mine?.card?.together?.key === key ? { kind: 'together', key, jobs: ts.map(t => ({ title: t.title, branch: t.branch, headSha: t.head_sha })) } : null
+  return mine?.card?.together?.key === key ? { kind: 'together', key, base: ts[0].card!.base ?? null, jobs: ts.map(t => ({ title: t.title, branch: t.branch, headSha: t.head_sha })) } : null
 }
 export async function togetherDone(store: Store, me: Principal, x: Record<string, unknown>) {
-  const ts = tips(await store.tasks(me.projectId)), result = x.result === 'passed' || x.result === 'failed' || x.result === 'conflict' ? x.result : null
+  const mine = me.agentId ? await store.agent(me.agentId) : null, ts = groupOf(await store.tasks(me.projectId), mine ?? undefined).find(g => setKey(g) === x.key) ?? [], result = x.result === 'passed' || x.result === 'failed' || x.result === 'conflict' ? x.result : null
   if (!me.agentId || !result) throw new HttpError(400, 'bad_request', 'A connected agent has to send passed, failed or conflict.')
   if (ts.length < 2 || x.key !== setKey(ts) || ts[0].card!.together?.key !== x.key) return { ok: true, old: true } // someone decided a job meanwhile: this answer is about another set
   const detail = one(x.detail, 600), names = ts.map(t => `"${t.title}"`).join(' and ')
@@ -367,6 +398,7 @@ export async function mirror(store: Store, me: Principal, x: Record<string, unkn
 async function stuckJob(store: Store, t: Task, why: string, by: string | null = null) {
   const c = t.card!, n = c.steps.filter(s => s.state === 'done').length
   if (!(await store.patchTask(t.task_id, { status: 'handed_back', finished_at: now(), ready_state: 'blocked', checks_result: 'not-tested', evidence: [{ check: by ? 'stopped' : 'run', ok: false, detail: why }] }, { status: 'handed_over' }))) return
+  await liveEnd(store, t.task_id)
   await store.patchCard(t.task_id, x => { const y = current(x); if (y?.state !== 'working') return null; y.state = 'waiting'; return x })
   await store.patchRun(t.task_id, { state: 'blocked', blocked_reason: why.slice(0, 500) }, { state: 'running' })
   await say(store, t, by ?? 'Hardy', `Stopped "${t.title}"${by ? ` after ${n} of ${c.steps.length} steps` : `: ${why.slice(0, 200)}`}`, by ? 'manual' : 'blocked', by ?? 'Team rule')
@@ -388,6 +420,7 @@ export async function tickJobs(store: Store, project: string, at = Date.now()) {
       await say(store, t, 'Hardy', `The agent went quiet during "${s.title}". The step is waiting again`, 'blocked', 'Team rule')
     }
   }
+  await tickRepeats(store, project, at)
   await startReady(store, project)
 }
 
@@ -442,6 +475,62 @@ export async function answerSwap(store: Store, me: Principal, b: Record<string, 
   await say(store, t, me.name, `${yes ? 'Agreed' : 'Said no'} to letting another job go before "${t.title}"`, 'manual'); await startReady(store, me.projectId)
 }
 
+/** Offering a job to a teammate, for a shift change or a holiday. Nothing moves until they say yes. */
+export async function passJob(store: Store, me: Principal, b: Record<string, unknown>) {
+  const t = await jobOf(store, me, b.id); if (t.outcome) throw new HttpError(409, 'finished', 'This job is already decided.')
+  if (b.to === null) { await store.patchCard(t.task_id, c => ({ ...c, pass: null })); return }
+  const to = (await store.members(me.projectId)).find(m => m.name.toLowerCase() === String(b.to ?? '').toLowerCase()); if (!to || to.id === me.memberId) throw new HttpError(400, 'bad_person', 'Pick someone else in this team.')
+  await store.patchCard(t.task_id, c => ({ ...c, pass: { to: to.name.toLowerCase(), from: me.owner, at: now() } }))
+  await say(store, t, me.name, `Offered "${t.title}" to ${to.name}`, 'manual')
+}
+export async function answerPass(store: Store, me: Principal, b: Record<string, unknown>) {
+  const t = await jobOf(store, me, b.id, false), p = t.card.pass; if (p?.to !== me.owner) throw new HttpError(404, 'not_found', 'Nobody is offering you this job.')
+  if (b.yes !== true) { await store.patchCard(t.task_id, c => ({ ...c, pass: null })); await say(store, t, me.name, `Said no to taking over "${t.title}"`, 'manual'); return }
+  // Steps still to do may only use agents the new person can use: shared ones, or their own.
+  const agents = (await store.agents(me.projectId)).filter(a => viewId(a) === viewId(t)), can = agents.filter(a => a.shared || a.member_id === me.memberId), mine = agents.filter(a => a.member_id === me.memberId), next = mine[0] ?? can[0]
+  if (t.card.steps.some(s => s.state !== 'done' && !can.some(a => a.id === s.agent)) && !next) throw new HttpError(422, 'no_agent', 'Connect your own Claude Code or Codex in this project first. The agents on this job are not shared with you.')
+  if (!(await store.patchTask(t.task_id, { owner: me.owner }, { owner: t.owner, outcome: null }))) throw new HttpError(409, 'busy', 'This job just changed. Try again.')
+  await store.patchCard(t.task_id, c => ({ ...c, pass: null, swap: null, steps: c.steps.map(s => (s.state === 'done' || can.some(a => a.id === s.agent) ? s : fit({ ...s, agent: next.id, state: s.state === 'working' ? 'waiting' : s.state }, agents, 'auto', c.effort))) }))
+  const run = (await store.runs(me.projectId)).find(r => r.task_id === t.task_id); if (run) await store.patchRun(t.task_id, { owner: me.owner }, { state: run.state })
+  await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: 'hardy', body: `${cap(p.from)} passed this job to ${me.name}. The plan, the checks and everything done so far came along.`, created_at: now() })
+  await say(store, t, me.name, `Took over "${t.title}" from ${cap(p.from)}`, 'handovers')
+}
+
+// ---- Repeating jobs: the same card, already agreed, handed over again by itself ----
+export async function repeatJob(store: Store, me: Principal, b: Record<string, unknown>) {
+  if (typeof b.repeat === 'string') {
+    const r = await store.row(b.repeat); if (!r || r.kind !== 'repeat' || r.project_id !== me.projectId) throw new HttpError(404, 'not_found', 'That repeating job is gone.')
+    if (r.data.owner !== me.owner && me.role !== 'admin') throw new HttpError(403, 'not_owner', `This is ${cap(r.data.owner)}'s repeating job.`)
+    if (b.remove === true) await store.dropRow(r.id)
+    else if (typeof b.on === 'boolean') await store.changeRow(r.id, d => ({ ...d, on: b.on, skipped: null, next: nextTime(d.days, d.time, d.tz) }))
+    else { const w = repeatIn(b); await store.changeRow(r.id, d => ({ ...d, ...w, skipped: null })) }
+    return
+  }
+  const t = await jobOf(store, me, b.id), when = repeatIn(b), c = t.card
+  if (!t.claims.length || c.steps.some(s => !s.agent)) throw new HttpError(422, 'not_ready', 'The card needs its files and an agent for every step before it can repeat.')
+  if ((await store.rows(me.projectId, ['repeat'])).length >= 40) throw new HttpError(409, 'too_many', 'There are 40 repeating jobs already. Remove one first.')
+  const clean: Card = { ...c, rev: 1, queued_at: null, after: [], yields: [], swap: null, pass: null, together: null, repeat: null, checks: c.checks.filter(k => k.id !== OLD_TESTS).map(k => ({ ...k, state: k.kind === 'you' ? 'you' : 'waiting', proof: null })), steps: c.steps.map(s => ({ ...step(s.title, s.minutes), agent: s.agent, model: s.model, effort: s.effort, why: s.why })) }
+  const data: Repeat = { owner: me.owner, project: viewId(t), title: t.title, ...when, on: true, last: null, skipped: null, job: { title: t.title, claims: t.claims, est_cents: t.est_cents, card: clean } }
+  await store.putRow({ id: 'r-' + crypto.randomUUID(), project_id: me.projectId, kind: 'repeat', data })
+  await say(store, t, me.name, `Set "${t.title}" to repeat at ${when.time}`, 'manual')
+}
+async function tickRepeats(store: Store, team: string, at: number) {
+  for (const row of await store.rows(team, ['repeat'])) {
+    const r = row.data as Repeat; if (!r.on || Date.parse(r.next) > at) continue
+    let won = false
+    await store.changeRow(row.id, d => { won = false; if (!d.on || Date.parse(d.next) > at) return null; won = true; return { ...d, next: nextTime(d.days, d.time, d.tz, at) } }); if (!won) continue
+    const skip = async (why: string) => { await store.changeRow(row.id, d => ({ ...d, skipped: why })); await appendLedger(store, { who: 'Hardy', what: `Did not repeat "${r.title}": ${why}`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: team }) }
+    const last = r.last ? await store.task(r.last) : null; if (last && last.outcome === null) { await skip('the last one is still waiting for a decision'); continue }
+    if (!(await store.members(team)).some(m => m.name.toLowerCase() === r.owner)) { await skip(`${cap(r.owner)} is no longer in the team`); continue }
+    const card = structuredClone(r.job.card) as Card, agents = await store.agents(team); if (card.steps.some(s => !agents.some(a => a.id === s.agent))) { await skip('one of its agents was disconnected'); continue }
+    if (!(await store.reserveCredits(team, card.hardy_credits))) { await skip(`Hardy needs ${card.hardy_credits} credits`); continue }
+    card.queued_at = now(); card.repeat = row.id; card.steps = card.steps.map(s => ({ ...s, id: uid() })); card.checks = card.checks.map(k => ({ ...k, id: uid() }))
+    const t = newTask(team, r.owner, { title: r.job.title, claims: r.job.claims, est_cents: r.job.est_cents, card, ...(r.project === 'first' ? {} : { repo_id: r.project }) }); await store.insertTask(t)
+    await store.changeRow(row.id, d => ({ ...d, last: t.task_id, skipped: null }))
+    await say(store, t, 'Hardy', `Handed over "${t.title}" again, as ${cap(r.owner)} set it to repeat`, 'handovers', cap(r.owner))
+  }
+}
+
 /** Approve is refused while the work this job was built on is not approved: its branch contains that work. */
 export async function builtOnRefusal(store: Store, t: Task): Promise<string | null> {
   for (const id of t.card?.after ?? []) {
@@ -455,12 +544,12 @@ export const canApprove = (t: Task) => checkApprove(t, t.owner, t.head_sha ?? ''
 
 /** What changed, read live from GitHub. Aurora does not store any code. */
 export async function changesOf(store: Store, me: Principal, id: unknown) {
-  const t = await jobOf(store, me, id, false), p = await store.project(me.projectId), slug = repoSlug(p?.repo_url)
+  const t = await jobOf(store, me, id, false), p = await projOf(store, me.projectId, t), slug = p.repo
   const link = slug ? `https://github.com/${slug}/compare/${t.branch.split('/').map(encodeURIComponent).join('/')}` : null
-  if (!slug || !p?.github_installation_id || !appConfigured()) return { files: null, link, why: slug ? 'Connect GitHub on the Team page to see the lines here.' : 'Link your GitHub project on the Team page to see the lines here.' }
+  if (!slug || !p.installation || !appConfigured()) return { files: null, link, why: slug ? 'Connect GitHub on the Projects page to see the lines here.' : 'Link your GitHub repo on the Projects page to see the lines here.' }
   try {
-    const token = await installationToken(p.github_installation_id, slug.split('/')[1]), gh = <T>(path: string) => asInstallation<T>(token, `/repos/${slug}${path}`)
-    const main = (await gh<{ default_branch?: string }>('')).body?.default_branch ?? 'main'
+    const token = await installationToken(p.installation, slug.split('/')[1]), gh = <T>(path: string) => asInstallation<T>(token, `/repos/${slug}${path}`)
+    const main = t.card.base ?? (await gh<{ default_branch?: string }>('')).body?.default_branch ?? 'main'
     const after = t.card.after.length ? (await store.task(t.card.after[t.card.after.length - 1])) : null, base = after && after.outcome === null ? after.branch : main
     const r = await gh<{ files?: Array<{ filename: string; additions: number; deletions: number; patch?: string }> }>(`/compare/${encodeURIComponent(base)}...${encodeURIComponent(t.branch)}`)
     if (r.status !== 200) return { files: null, link, why: r.status === 404 ? 'The branch is not on GitHub yet.' : 'GitHub did not answer. Try again in a moment.' }

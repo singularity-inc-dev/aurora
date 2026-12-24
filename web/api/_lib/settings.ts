@@ -67,14 +67,14 @@ export async function changeSettings(store: Store, me: Principal, b: Record<stri
     await saveSettings(store, me, s => ({ ...s, limits })); await say(`Changed the limits: ${limits.cap} credits a job, ${limits.tries} tries, ${limits.lines} lines a step`); return
   }
   if (Array.isArray(b.areas)) {
-    const names = new Set((await store.members(me.projectId)).map(m => m.name.toLowerCase())), areas: Array<{ path: string; owner: string }> = []
+    const names = new Set((await store.members(me.projectId)).map(m => m.name.toLowerCase())), repo = typeof b.project === 'string' && b.project !== 'first' ? b.project.slice(0, 80) : null, areas: Array<{ path: string; owner: string; repo?: string | null }> = []
     for (const a of b.areas.slice(0, 100)) {
       const x = o(a), path = typeof x?.path === 'string' && !/[*?]/.test(x.path) ? normalizeClaim(x.path) : null, owner = String(x?.owner ?? '').toLowerCase()
       if (!path) throw new HttpError(400, 'bad_area', 'Write a folder or file, like src/auth.')
       if (!names.has(owner)) throw new HttpError(400, 'bad_area', 'Pick a person in this team.')
-      areas.push({ path, owner })
+      areas.push({ path, owner, ...(repo ? { repo } : {}) })
     }
-    await saveSettings(store, me, s => ({ ...s, areas })); await say('Changed who owns which files'); return
+    await saveSettings(store, me, s => ({ ...s, areas: [...(s.areas ?? []).filter(a => (a.repo ?? null) !== repo), ...areas] })); await say('Changed who owns which files'); return
   }
   const ch = o(b.channel)
   if (ch && (ch.id === 'gmail' || ch.id === 'discord' || ch.id === 'slack')) {

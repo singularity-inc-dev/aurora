@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type RowKind, type SpaceRow, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 
 export class ConflictError extends Error {}
@@ -116,6 +116,13 @@ export interface Store {
   insertMessage(m: JobMessage): Promise<void>
   reports(project: string): Promise<ReportRow[]>
   insertReport(r: ReportRow): Promise<void>
+  // Shared workspace (migration 014). Reading answers [] when the table is not there yet, so everything older keeps working; writing says which migration is missing.
+  rows(project: string, kinds: RowKind[]): Promise<SpaceRow[]>
+  row(id: string): Promise<SpaceRow | null>
+  putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>): Promise<void>
+  /** Read, change, write only if nobody else changed it meanwhile. `change` returns null to leave it as it is. */
+  changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null): Promise<SpaceRow | null>
+  dropRow(id: string): Promise<void>
   /** Does this table (and column) exist? Used only by /api/health. 'error' = storage did not answer properly. */
   probe(table: string, column: string): Promise<'ok' | 'missing' | 'error'>
 }
@@ -224,6 +231,12 @@ class MemoryStore implements Store {
   async insertMessage(m: JobMessage) { this.ms.push({ ...m }) }
   async reports(project: string) { return this.rp.filter(m => m.project_id === project).map(m => structuredClone(m)) }
   async insertReport(r: ReportRow) { this.rp.push(structuredClone(r)) }
+  sr: SpaceRow[] = []
+  async rows(project: string, kinds: RowKind[]) { return this.sr.filter(r => r.project_id === project && kinds.includes(r.kind)).sort((a, b) => a.updated_at.localeCompare(b.updated_at)).map(r => structuredClone(r)) }
+  async row(id: string) { const r = this.sr.find(x => x.id === id); return r ? structuredClone(r) : null }
+  async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { const old = this.sr.find(x => x.id === r.id); this.sr = this.sr.filter(x => x.id !== r.id).concat({ ...structuredClone(r), rev: (old?.rev ?? 0) + 1, updated_at: new Date().toISOString() }) }
+  async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) { const x = this.sr.find(y => y.id === id); if (!x) return null; const next = change(structuredClone(x.data)); if (next) Object.assign(x, { data: structuredClone(next), rev: x.rev + 1, updated_at: new Date().toISOString() }); return structuredClone(x) }
+  async dropRow(id: string) { this.sr = this.sr.filter(x => x.id !== id) }
   async markEventLedgered(id: string, seq: number) { const x = this.se.find(y => y.event_id === id); if (x) x.ledger_seq = seq }
   async lastStripeEvent() { const x = [...this.se].sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at)).pop(); return x ? { ...x } : null }
   async customer(team: string) { const x = this.sc.find(y => y.team_id === team); return x ? { ...x } : null }
@@ -394,6 +407,23 @@ class SupabaseStore implements Store {
     }
     throw new HttpError(409, 'busy', 'Someone else changed this job at the same moment. Try again.')
   }
+  private async space<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'space_unavailable', 'Projects and the workspace are not switched on yet (the database needs migration 014).'); throw e } }
+  async rows(project: string, kinds: RowKind[]) {
+    try { return (await this.space<SpaceRow[]>(`space_rows?project_id=eq.${encodeURIComponent(project)}&kind=in.(${kinds.join(',')})&select=*&order=updated_at.desc&limit=400`)).reverse() }
+    catch (e) { if (e instanceof HttpError && e.code === 'space_unavailable') return []; throw e }
+  }
+  async row(id: string) { return (await this.space<SpaceRow[]>(`space_rows?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { await this.space('space_rows?on_conflict=id', { method: 'POST', body: JSON.stringify({ ...r, updated_at: new Date().toISOString() }), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
+  async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) {
+    for (let i = 0; i < 8; i++) {
+      const r = await this.row(id); if (!r) return null
+      const data = change(structuredClone(r.data)); if (!data) return r
+      const done = await this.space<SpaceRow[]>(`space_rows?id=eq.${encodeURIComponent(id)}&rev=eq.${r.rev}`, { method: 'PATCH', body: JSON.stringify({ data, rev: r.rev + 1, updated_at: new Date().toISOString() }) })
+      if (done.length) return done[0]
+    }
+    throw new HttpError(409, 'busy', 'Someone else changed this at the same moment. Try again.')
+  }
+  async dropRow(id: string) { await this.space(`space_rows?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }) }
   async deleteDraft(id: string) { return (await this.rest<Task[]>(`task_events?task_id=eq.${encodeURIComponent(id)}&status=eq.proposed`, { method: 'DELETE' })).length > 0 }
   async messages(project: string) { return (await this.jobsRest<JobMessage[]>(`job_messages?project_id=eq.${encodeURIComponent(project)}&select=*&order=created_at.desc&limit=500`)).reverse() }
   async insertMessage(m: JobMessage) { await this.jobsRest('job_messages', { method: 'POST', body: JSON.stringify(m) }) }

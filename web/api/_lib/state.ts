@@ -7,6 +7,8 @@ import { proofOf } from './core/index.js'
 import { modelReady } from './gemini.js'
 import { appConfigured } from './githubapp.js'
 import { repoSlug } from './github.js'
+import { EFFORTS, MODELS } from './models.js'
+import { FIRST, laneOf, liveOf, projectsFrom, viewId, type Repeat } from './space.js'
 import { TOOL_NAME, TYPED, agentRate, hoursOf, queued } from './jobs.js'
 import { CENTS_PER_CREDIT } from './rules.js'
 import { mailReady } from './mailer.js'
@@ -27,9 +29,9 @@ function jobView(t: Task & { card: Card }, run: Run | undefined, rate: number, a
   const by = new Map<string, number>(); for (const s of c.steps) by.set(s.agent ?? '', (by.get(s.agent ?? '') ?? 0) + s.minutes)
   const state: JobState = t.outcome === 'accepted' ? 'approved' : t.outcome === 'rejected' ? 'declined' : t.status === 'handed_back' ? (t.ready_state === 'ready' ? 'ready' : 'stuck') : t.status === 'handed_over' ? 'working' : queued(t) ? 'queued' : 'draft'
   return {
-    id: t.task_id, owner: t.owner, title: t.title, branch: t.branch, state, by: c.by, ask: c.ask, outcome: c.outcome, asked: c.asked, guesses: c.guesses, left: c.left, word: c.word, risk: c.risk, question: c.question,
+    id: t.task_id, project: viewId(t), lane: laneOf(t), base: c.base ?? null, model: c.model ?? 'auto', effort: c.effort ?? 'auto', seen: c.files_seen ?? 0, pass: c.pass ?? null, repeat: c.repeat ?? null, owner: t.owner, title: t.title, branch: t.branch, state, by: c.by, ask: c.ask, outcome: c.outcome, asked: c.asked, guesses: c.guesses, left: c.left, word: c.word, risk: c.risk, question: c.question,
     checks: c.checks.map(k => ({ id: k.id, text: k.text, how: k.how, kind: k.kind, state: k.state, proof: k.proof })),
-    steps: c.steps.map(s => ({ id: s.id, title: s.title, agent: s.agent, minutes: s.minutes, state: s.state, tries: s.tries, files: s.files, summary: s.summary, reason: s.reason, doneAt: s.done_at })),
+    steps: c.steps.map(s => ({ id: s.id, title: s.title, agent: s.agent, minutes: s.minutes, state: s.state, tries: s.tries, files: s.files, summary: s.summary, reason: s.reason, doneAt: s.done_at, model: s.model ?? null, effort: s.effort ?? null, why: s.why ?? null })),
     spend: [...[...by].map(([id, m]) => { const a = agents.find(x => x.id === id); return { who: a ? names.get(a.member_id) ?? '' : '', label: a ? `${cap(names.get(a.member_id) ?? 'Someone')}'s ${TOOL_NAME[a.tool]}` : 'No agent yet', credits: Math.max(1, Math.round(m * rate)) } }), { who: 'hardy', label: 'Hardy', credits: c.hardy_credits }],
     agentSpent: spent, cap: c.cap_credits, hours: hoursOf(c), endsAt: t.status === 'handed_over' ? run?.window_end ?? null : null, stopped: t.status === 'handed_back' && t.evidence?.[0]?.check === 'stopped' && t.outcome === null, writes: t.claims, reads: c.reads, claimedAt: Date.parse(c.queued_at ?? t.proposed_at ?? '') || 0, after: c.after, yields: c.yields, swap: c.swap,
     headSha: t.head_sha, reason: t.reject_reason, why: t.ready_state === 'blocked' ? t.evidence?.[0]?.detail ?? null : null, startedAt: t.started_at, finishedAt: t.finished_at,
@@ -39,10 +41,10 @@ function jobView(t: Task & { card: Card }, run: Run | undefined, rate: number, a
 /** Everything the screens show, for one signed-in person. Drafts stay with the person who wrote them. */
 export async function appState(store: Store, me: Principal, req: Req) {
   const now = Date.now()
-  const [project, members, agents, tasks, runs, reports, messages, ledger, opened] = await Promise.all([
-    store.project(me.projectId), store.members(me.projectId), store.agents(me.projectId), store.tasks(me.projectId), store.runs(me.projectId), store.reports(me.projectId), store.messages(me.projectId), store.ledgerTail(me.projectId, LEDGER_SHOWN), openCredits(store, me.projectId)])
+  const [rows, project, members, agents, tasks, runs, reports, messages, ledger, opened] = await Promise.all([
+    store.rows(me.projectId, ['project', 'note', 'chat', 'live', 'here', 'repeat']), store.project(me.projectId), store.members(me.projectId), store.agents(me.projectId), store.tasks(me.projectId), store.runs(me.projectId), store.reports(me.projectId), store.messages(me.projectId), store.ledgerTail(me.projectId, LEDGER_SHOWN), openCredits(store, me.projectId)])
   const mine = members.find(m => m.id === me.memberId)!, names = new Map(members.map(m => [m.id, m.name.toLowerCase()])), rate = agentRate(runs, tasks), credits = opened, s = settingsOf(project), admin = me.role === 'admin'
-  const jobs = tasks.filter((t): t is Task & { card: Card } => !!t.card && (t.owner === me.owner || t.status !== 'proposed' || !!t.card.queued_at))
+  const jobs = tasks.filter((t): t is Task & { card: Card } => !!t.card && (t.owner === me.owner || t.status !== 'proposed' || !!t.card.queued_at || t.card.pass?.to === me.owner))
   const busy = new Set(jobs.filter(t => t.status === 'handed_over').map(t => t.card.steps.find(x => x.state === 'working')?.agent ?? ''))
   const both = (t: Task & { card: Card }) => { const g = t.card.together; if (!g || g.state !== 'done' || t.outcome !== null) return null; const o = g.with.map(id => tasks.find(x => x.task_id === id)); return o.every(x => x && x.outcome === null && x.ready_state === 'ready') ? { result: g.result!, with: o.map(x => ({ id: x!.task_id, title: x!.title })), at: g.at } : null }
   const views = jobs.map(t => ({ ...jobView(t, runs.find(r => r.task_id === t.task_id), rate, agents, names), together: both(t) }))
@@ -53,13 +55,18 @@ export async function appState(store: Store, me: Principal, req: Req) {
   }
   const spaces = mine.email && mine.email_verified_at ? (await store.membersByEmail(mine.email)).filter(m => m.email_verified_at && m.project_id !== me.projectId) : []
   return {
+    projects: projectsFrom(project, rows).map(p => { const infos = agents.filter(a => viewId(a) === p.id && a.info?.branches?.length); return { id: p.id, name: p.name, repo: p.repo, connected: !!p.installation, base: p.base, main: p.base ?? infos[0]?.info?.base ?? null, colour: p.colour, branches: [...new Set(infos.flatMap(a => a.info!.branches!))] } }),
+    ...liveOf(rows, me.owner, now), models: MODELS, efforts: [...EFFORTS],
+    notes: rows.filter(r => r.kind === 'note').reverse().map(r => ({ id: r.id, project: String(r.data.project), title: String(r.data.title), body: String(r.data.body), by: String(r.data.by), at: String(r.data.at), rev: r.rev })),
+    chat: rows.filter(r => r.kind === 'chat').slice(-200).map(r => ({ id: r.id, project: String(r.data.project), from: String(r.data.who), text: String(r.data.text), at: String(r.data.at) })),
+    repeats: rows.filter(r => r.kind === 'repeat').map(r => { const d = r.data as Repeat; return { id: r.id, project: d.project ?? FIRST, owner: d.owner, title: d.title, days: d.days, time: d.time, tz: d.tz, next: d.next, on: d.on, last: d.last, skipped: d.skipped } }),
     now: new Date(now).toISOString(), me: me.owner, admin, team: project?.solo ? null : project?.name ?? null, repo: repoSlug(project?.repo_url), github: { app: appConfigured(), connected: !!project?.github_installation_id },
     email: { address: mine.email ?? null, checked: !!mine.email_verified_at }, on: { mail: mailReady(), model: modelReady(), stripe: !!process.env.STRIPE_SECRET_KEY?.trim() },
     spaces: await Promise.all(spaces.map(async m => { const p = await store.project(m.project_id); return { id: m.project_id, name: p?.solo ? 'Just you' : p?.name ?? 'A team' } })),
     people: members.map((m, i) => ({ id: m.name.toLowerCase(), member: m.id, name: m.name, role: m.role, colour: ((i % 4) + 1) as 1 | 2 | 3 | 4, email: admin || m.id === me.memberId ? m.email ?? null : null, checked: !!m.email_verified_at })),
     invites: admin ? await invitesFor(store, me.projectId, req) : [], transfers: await transfersFor(store, me),
-    agents: agents.map(a => ({ id: a.id, owner: names.get(a.member_id) ?? '', tool: TOOL_NAME[a.tool], state: agentState(a, busy, now), shared: a.shared, seenAt: a.last_seen_at })),
-    jobs: views, areas: s.areas, every: s.every, limits: s.limits, rules: s.rules,
+    agents: agents.map(a => ({ id: a.id, project: viewId(a), live: !!a.live, owner: names.get(a.member_id) ?? '', tool: TOOL_NAME[a.tool], state: agentState(a, busy, now), shared: a.shared, seenAt: a.last_seen_at })),
+    jobs: views, areas: s.areas.map(a => ({ path: a.path, owner: a.owner, project: a.repo ?? FIRST })), every: s.every, limits: s.limits, rules: s.rules,
     messages: messages.map(m => ({ id: m.id, job: m.task_id, from: m.who, text: m.body.replace(TYPED, ''), typed: m.body.startsWith(TYPED), at: m.created_at })),
     reports: reports.filter(r => jobs.some(t => t.task_id === r.task_id)).reverse().map(r => ({ id: r.id, job: r.task_id, title: r.title, step: r.step, lines: r.lines, sent: r.sent, at: r.created_at })),
     ledger: ledger.map(r => ({ seq: r.seq, at: r.ts, who: r.who, what: r.what, allowed: r.allowed_by, model: r.model, kind: r.kind, proof: proofOf(r.hash) })),

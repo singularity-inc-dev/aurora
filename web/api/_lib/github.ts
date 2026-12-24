@@ -11,14 +11,14 @@ export const repoSlug = (url: string | null | undefined) => { const m = /^https:
  * where GitHub gives a reason (protection, conflict) that one line is shown, and nothing else from its answer.
  * Cases: app uninstalled / suspended / repo removed (disconnect), rate limit, moved branch, protection, conflict, already merged.
  */
-export async function mergeBranch(installationId: string, slug: string, branch: string, headSha: string, title: string, method: 'squash' | 'merge' = 'squash'): Promise<{ pr: number; mergeSha: string; already?: boolean }> {
+export async function mergeBranch(installationId: string, slug: string, branch: string, headSha: string, title: string, method: 'squash' | 'merge' = 'squash', into: string | null = null): Promise<{ pr: number; mergeSha: string; already?: boolean }> {
   const [owner, name] = slug.split('/')
   const token = await installationToken(installationId, name)
   const gh = <T>(path: string, init?: RequestInit) => asInstallation<T>(token, `/repos/${slug}${path}`, init)
   const info = await gh<{ default_branch?: string }>('')
   if (info.status === 404 || info.status === 403 && !info.rateLimited) throw new HttpError(409, 'github_repo_removed', 'The Aurora GitHub App can no longer see this repo, so nothing was merged. An admin must connect GitHub again on the Team page.', { disconnect: true })
   if (info.status !== 200) fail('repo lookup', info.status, info)
-  const base = info.body?.default_branch || 'main'
+  const base = into || info.body?.default_branch || 'main'
   const ref = await gh<{ object?: { sha?: string } }>(`/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`)
   if (ref.status === 404) throw new HttpError(409, 'branch_gone', 'The branch is no longer on GitHub (deleted or renamed). Nothing was merged.')
   if (ref.status !== 200) fail('branch lookup', ref.status, ref)
