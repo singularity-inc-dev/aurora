@@ -24,7 +24,7 @@ function Talk({ job, message }: { job: Job; message: () => void }) {
   const dots = <span className="tk-dots" role="img" aria-label={`${done} of ${job.steps.length} steps done`}>{job.steps.map(s => <i key={s.id} className={s.state} />)}</span>
   return (<>
     <div className="tk-me"><p>{job.ask}</p></div>
-    <div className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b">
+    <div className="tk-hardy">{job.state === 'working' ? <Hardy mood={off ? 'sleep' : 'work'} fill={done / job.steps.length} size={46} label={`${done} of ${job.steps.length} steps done`} /> : <Face who="hardy" size={34} />}<div className="tk-b">
       {job.state === 'draft' && <><p>I have read it. About {hm(minutesOf(job))} of work and {creditsOf(job)} credits. Nothing has started.</p><div className="tk-act"><button className="n-btn go sm" onClick={() => go('review-' + job.id)}>Open the card</button></div></>}
       {job.state === 'queued' && <><p><b>{job.title}</b> is in line{first ? ` behind "${first.title}"` : ''}. It starts by itself.</p><div className="tk-act"><Do className="n-btn sm" run={() => act.stop(job.id)}>Take it out</Do><button className="n-btn sm quiet" onClick={() => go('queue')}>See the queue</button></div></>}
       {job.state === 'working' && <section className="tk-run" aria-label={`${job.title}, running`}><header><b>{job.title}</b>{dots}</header>

@@ -13,6 +13,20 @@ const Feet = ({ x, y, gap }: { x: number; y: number; gap: number }) => <><rect c
 const Body = ({ x = 11, w = 26, bare }: { x?: number; w?: number; bare?: boolean }) => <>{!bare && <Feet x={x + w / 2} y={37.5} gap={12} />}<rect className="m-ink" x={x} y="14" width={w} height="26" rx="5.5" /></>
 const Cap = ({ y = 0 }: { y?: number }) => <g className="m-cap" transform={`translate(0 ${y})`}><path d="M12.5 15.5C12.5 8.5 17.5 5 24 5s11.5 3.5 11.5 10.5z" /><rect x="29" y="12.7" width="13.5" height="3.4" rx="1.7" /><circle cx="24" cy="4.8" r="1.5" /></g>
 
+/** The dark side of the moon: a grid of dots inside the circle and outside the lit part. Nearest to the light first, so it fills from there. */
+const DARK = Array.from({ length: 12 }, (_, r) => Array.from({ length: 12 }, (_, c) => ({ x: 8.2 + c * 3.1, y: 10.6 + r * 3.1 }))).flat()
+  .filter(d => Math.hypot(d.x - 23, d.y - 26.5) < 14.9 && Math.hypot(d.x - 34, d.y - 18.5) < 11.3).sort((a, b) => Math.hypot(b.x - 34, b.y - 18.5) - Math.hypot(a.x - 34, a.y - 18.5))
+const Mitt = ({ x, y, side }: { x: number; y: number; side: 'l' | 'r' }) => <g className={'m-hand ' + side}><circle cx={x} cy={y} r="3.6" /><circle cx={x + (side === 'l' ? 2.4 : -2.4)} cy={y - 2.7} r="1.35" /></g>
+/** Hardy: a moon in a cricket cap. `fill` (0 to 1) is how much of the job is done; without it the dots only move with the mood. */
+function Moon({ fill, hands = true }: { fill?: number; hands?: boolean }) {
+  const lit = fill === undefined ? -1 : Math.round(fill * DARK.length)
+  return <><Feet x={21} y={39.6} gap={9.5} /><path className="m-ink" d="M23.2 11.5A15 15 0 1 0 37.8 29.6 12.4 12.4 0 0 1 23.2 11.5z" />
+    <g className="m-dark">{DARK.map((d, i) => <circle key={i} className={lit < 0 ? '' : i < lit ? 'on' : 'off'} style={{ animationDelay: `${(i / DARK.length) * 1.6}s` }} cx={d.x} cy={d.y} r={+(1.28 - (i / DARK.length) * 0.5).toFixed(2)} />)}</g>
+    <Eyes x={17.4} y={27.4} gap={7.8} r={2.05} /><path className="m-smile" d="M15.4 32.2q2 1.8 4 0" />
+    <g transform="rotate(-17 18 15) translate(-1.6 1.7) scale(.84)"><Cap /><path className="m-badge" d="M19.8 12 24 8l4.2 4" /></g>
+    {hands && <><Mitt x={6.2} y={33.5} side="l" /><Mitt x={37.6} y={35} side="r" /></>}</>
+}
+
 export const FIGURES = {
   fielder: { name: 'The Fielder', kind: 'Fielder family', from: 'The end-of-proof square, wearing the cricket cap.', draw: <><Feet x={24} y={37.5} gap={12} /><rect className="m-ink" x="11" y="14" width="26" height="26" rx="5.5" /><Eyes x={24} y={27} gap={10} r={2.3} /><Cap y={1.5} /></> },
   chalk: { name: 'Chalk', kind: 'You liked', from: 'A stick of chalk that writes the proof while you are away.', draw: <><path className="m-write" d="M6 42.500h32" /><g className="m-stick"><rect className="m-ink" x="17" y="7" width="14" height="33" rx="4.5" /><path className="m-band" d="M17 31.500h14" /><Eyes x={24} y={17.5} gap={6.4} r={1.7} /><path className="m-smile" d="M22.4 22q1.6 1.5 3.2 0" /></g></> },
@@ -40,21 +54,23 @@ export const FIGURES = {
   northerner: { name: 'The Northerner', kind: 'Fielder family', from: 'Dressed for where the northern lights are. Warm hat, ear flaps, one pompom.', draw: <><Body /><circle className="m-ink" cx="24" cy="4.3" r="3.3" /><path className="m-cap" d="M10 17C10 9.5 15.5 6 24 6s14 3.5 14 11z" /><rect className="m-cap" x="7.5" y="14" width="6.6" height="15" rx="3.3" /><rect className="m-cap" x="33.9" y="14" width="6.6" height="15" rx="3.3" /><rect className="m-cap lip" x="8.5" y="13.5" width="31" height="6" rx="3" /><Eyes x={24} y={27.5} gap={9} r={2.3} /></> },
   runner: { name: 'The Runner', kind: 'Fielder family', from: 'Halfway through the handover, with the baton already in hand.', draw: <><path className="m-rush" d="M1.5 22h6M3 28.500h4.500M1.5 35H7" /><path className="m-leg l" d="M20 37v6" /><path className="m-leg r" d="M29 37v6" /><g transform="rotate(7 24 28)"><Body bare /><Eyes x={26} y={26.5} gap={9.5} r={2.3} /><Cap y={1.5} /></g><path className="m-arm" d="M34 32h6.5" /><rect className="m-cap" x="39.5" y="24" width="4.6" height="14.5" rx="2.3" transform="rotate(14 41.8 31)" /></> },
   ball: { name: 'The Ball', kind: 'Fielder family', from: 'A cricket ball that put the cap on. The roundest of the family.', draw: <><Feet x={24} y={39} gap={11} /><circle className="m-ink" cx="24" cy="27" r="15" /><path className="m-seam" d="M13.2 18.500q4 8.5 0 17M34.8 18.500q-4 8.5 0 17" /><Eyes x={24} y={26.5} gap={8.6} r={2.2} /><path className="m-smile" d="M22 31.800q2 1.7 4 0" /><Cap y={.6} /></> },
-  moonie: { name: 'Moon Fielder', kind: 'Fielder family', from: 'The night sky\'s own Fielder: a young moon in the cap.', draw: <><path className="m-ink" d="M25.5 12A15 15 0 1 0 38.7 30 12 12 0 0 1 25.5 12z" /><Eyes x={18.5} y={28.5} gap={7.4} r={1.9} /><path className="m-smile" d="M16.7 33.200q1.9 1.7 3.8 0" /><g transform="rotate(-24 18 14) translate(-.5 2.3) scale(.78)"><Cap /></g><path className="m-star" d="M39 9.500c.4 2.7 1.3 3.6 4 4-2.7.4-3.6 1.3-4 4-.4-2.7-1.3-3.6-4-4 2.7-.4 3.6-1.3 4-4z" /></> },
-} satisfies Record<string, { name: string; kind: 'Fielder family' | 'You liked' | 'Sky and space' | 'General'; from: string; draw: ReactNode }>
+  moonie: { name: 'Moon Fielder', kind: 'Your pick', from: 'A moon in the cricket cap. Its dark side is made of Aurora dots, and they light up as the job gets done.', draw: <Moon /> },
+} satisfies Record<string, { name: string; kind: 'Your pick' | 'Fielder family' | 'You liked' | 'Sky and space' | 'General'; from: string; draw: ReactNode }>
 
 /** The figure the whole app uses. The preview changes it to show the options. */
-let chosen: FigureId = 'fielder'
+let chosen: FigureId = 'moonie'
 export const setFigure = (id: FigureId) => { if (id in FIGURES) chosen = id }
 export const figureNow = () => chosen
 const WORD: Record<Mood, string> = { idle: 'Hardy', work: 'Hardy is working', done: 'Hardy has something for you', sleep: 'Hardy is resting', stuck: 'Hardy needs you' }
 
-export default function Hardy({ mood = 'idle', size: px = 72, label, figure = chosen }: { mood?: Mood; size?: number; label?: string; figure?: FigureId }) {
+export default function Hardy({ mood = 'idle', size: px = 72, label, figure = chosen, fill, hands }: { mood?: Mood; size?: number; label?: string; figure?: FigureId; fill?: number; hands?: boolean }) {
   return (
     <svg className={`hy hy-${mood} m-${figure}`} width={px} height={px} viewBox="0 0 48 48" role="img" aria-label={label ?? WORD[mood]}>
-      <g className="m-all">{FIGURES[figure].draw}</g>
+      <g className="m-all">{figure === 'moonie' ? <Moon fill={fill} hands={hands} /> : FIGURES[figure].draw}</g>
       <path className="m-yes" d="M39.5 5.5l2.6 2.6 4.8-5.4" /><g className="m-z"><circle cx="38.5" cy="12" r="1" /><circle cx="41.5" cy="8.5" r="1.4" /><circle cx="45" cy="4.5" r="1.8" /></g><g className="m-ask"><rect x="41" y="3.5" width="2.6" height="7.5" rx="1.3" /><circle cx="42.3" cy="13.6" r="1.5" /></g>
     </svg>)
 }
 /** The same figure, still, for the small round face next to a message. */
-export const HardyHead = ({ size: px }: { size: number }) => <svg className={'hy hy-still m-' + chosen} width={px} height={px} viewBox="3 1 42 44" aria-hidden="true">{FIGURES[chosen].draw}</svg>
+export const HardyHead = ({ size: px }: { size: number }) => <svg className={'hy hy-still m-' + chosen} width={px} height={px} viewBox={chosen === 'moonie' ? '4.5 5 36 38' : '3 1 42 44'} aria-hidden="true">{chosen === 'moonie' ? <Moon hands={false} /> : FIGURES[chosen].draw}</svg>
+/** Two small hands on the top edge of a card, while Hardy looks over it. */
+export const Holding = () => <span className="hold" aria-hidden="true">{[0, 1].map(i => <svg key={i} width="17" height="21" viewBox="0 0 17 21"><rect x="1" y="1" width="15" height="19" rx="7.5" /><path d="M6 13v4M11 13v4" /></svg>)}</span>
