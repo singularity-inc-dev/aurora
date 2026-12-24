@@ -15,17 +15,18 @@ import Privacy from './screens/Privacy'
 import Terms from './screens/Terms'
 import Queue from './screens/Queue'
 import Projects from './screens/Projects'
+import CodeMap from './screens/CodeMap'
 import Space from './screens/Space'
 import LivePage from './screens/Live'
 import Flow, { FlowBar } from './screens/Flow'
 import './space.css'
 
 const WORK = [['home', 'Home', I.home], ['space', 'Workspace', I.space], ['flow', 'Workflow', I.flow], ['results', 'Results', I.sun]] as const
-const SET = [['projects', 'Projects', I.folder], ['team', 'Team and agents', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
+const SET = [['projects', 'Project map', I.map], ['team', 'Team and agents', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
 /** Pages that answer the same question share one place in the menu and one row of tabs. */
 const TABS: Record<string, ReadonlyArray<readonly [string, string, ReactNode]>> = { space: [['space', 'Board', I.space], ['live', 'Live code', I.live], ['queue', 'Queue', I.queue]], results: [['results', 'Finished jobs', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]], team: [['team', 'People', I.team], ['agents', 'Agents', I.agents]] }
 const PAGES: Array<readonly [string, string, ReactNode]> = [...[...WORK, ...SET].filter(x => x[0] !== 'team'), ['team', 'Team', I.team], ...Object.values(TABS).flatMap(t => t.slice(1))]
-const UNDER: Record<string, string> = { chat: 'home', review: 'home', handover: 'home', job: 'space', live: 'space', queue: 'space', result: 'results', reports: 'results', ledger: 'results', agents: 'team', plans: 'credits', pay: 'credits', paid: 'credits' }
+const UNDER: Record<string, string> = { map: 'projects', chat: 'home', review: 'home', handover: 'home', job: 'space', live: 'space', queue: 'space', result: 'results', reports: 'results', ledger: 'results', agents: 'team', plans: 'credits', pay: 'credits', paid: 'credits' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }
 const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', chat: 'Chat', ...Object.fromEntries(PAGES.map(x => [x[0], x[1]])) }
@@ -58,9 +59,9 @@ const Sub = ({ at, name }: { at: string; name: string }) => { const t = TABS[at]
 /** The screens of a signed-in person. `arg` is what follows the page name: a job, a report or a tab. */
 export function Inside({ name, arg }: { name: string; arg: string }) {
   const screen = () => { switch (name) {
-    case 'chat': return <HomeScreen chat={arg} />; case 'handover': return <HomeScreen words={arg} />; case 'review': return <HomeScreen card={arg} />; case 'queue': return <Queue />; case 'job': return <JobPage key={arg} id={arg} />
+    case 'chat': return <HomeScreen chat={arg} />; case 'handover': return <HomeScreen words={arg} hand={!arg} />; case 'review': return <HomeScreen card={arg} />; case 'queue': return <Queue />; case 'job': return <JobPage key={arg} id={arg} />
     case 'results': return <Results />; case 'result': return <Results id={arg} />; case 'reports': return <Reports id={arg} />; case 'ledger': return <LedgerPage />
-    case 'space': return <Space />; case 'live': return <LivePage />; case 'flow': return <Flow id={arg} />; case 'projects': return <Projects />
+    case 'space': return <Space />; case 'live': return <LivePage />; case 'flow': return <Flow id={arg} />; case 'projects': return <Projects />; case 'map': return <CodeMap key={arg} id={arg} />
     case 'agents': return <Agents />; case 'team': return <TeamPage />; case 'credits': return <Credits />; case 'plans': return <Plans />
     case 'pay': return <Pay key={arg} what={arg === 'credits' ? 'credits' : 'seats'} />; case 'paid': return <Paid />; case 'preferences': return <Preferences key={arg} first={arg} />; default: return <HomeScreen />
   } }

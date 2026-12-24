@@ -93,6 +93,8 @@ export interface SpaceRow { id: string; project_id: string; kind: RowKind; data:
 /** One conversation of one person with Hardy, and what was said in it (migration 015). */
 export interface Talk { id: string; project_id: string; member_id: string; repo_id: string | null; title: string; pinned: boolean; jobs: string[]; created_at: string; updated_at: string }
 export interface TalkLine { id: string; talk_id: string; who: 'me' | 'hardy'; body: string; task_id: string | null; created_at: string }
+/** The files of one project and who changed them, as the helper read them from git (migration 016). */
+export interface CodeMap { id: string; project_id: string; repo_id: string | null; sum: Record<string, unknown>; data: Record<string, unknown>; updated_at: string }
 export interface JobMessage { id: string; project_id: string; task_id: string; who: string; body: string; created_at: string }
 export type SentState = 'sent' | 'off' | string
 export interface ReportRow { id: string; project_id: string; task_id: string; title: string; step: string; lines: string[]; sent: Record<string, SentState>; created_at: string }
@@ -103,6 +105,6 @@ export interface ProjectSettings {
   gmail?: ChannelSetting; discord?: ChannelSetting & { secret?: string | null }; slack?: ChannelSetting & { secret?: string | null; channel?: string | null }
   rules?: Array<{ id: string; text: string; from: string; at: string }>
   areas?: Array<{ path: string; owner: string; repo?: string | null }>
-  first?: { name?: string; base?: string | null; colour?: number }   // the first project's own name and main branch
+  first?: { name?: string; base?: string | null; colour?: number; about?: string }   // the first project's own name, main branch and description
   limits?: { cap: number; tries: number; lines: number }
 }

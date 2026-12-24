@@ -9,6 +9,7 @@ export type Agent = Data['agents'][number]
 export type Report = Data['reports'][number]
 export type Channel = Data['channels'][number]
 export type Proj = Data['projects'][number]
+export type { CodeMapView as CodeMap, EveryProject, MapEvent } from '../../api/_lib/codemap'
 export type Talk = Data['talks'][number]
 export type Line = { id: string; who: 'me' | 'hardy'; text: string; job: string | null; at: string }
 export type Note = Data['notes'][number]

@@ -64,7 +64,7 @@ export default function LivePage() {
     go1('file'); const t = setTimeout(() => go1('line'), 1300); return () => clearTimeout(t)
   }, [key, big])
   const size = stage.current?.getBoundingClientRect(), people = here.filter(h => h.page === 'live' && h.x !== null && h.y !== null)
-  if (!on.length) return <div ref={stage}><Head title="Live" sub={project.name} /><div className="n-panel n-empty"><DotMatrix glyph="moon" size={120} /><b>No agent is working right now.</b>When one starts, you see here which files it changes and, if its owner shows them, the lines as they are written.<br /><button className="n-btn go" onClick={() => go('home')}>Hand over</button></div></div>
+  if (!on.length) return <div ref={stage} className="lv-none"><Head title="Live" sub={project.name} /><div className="n-panel n-empty"><DotMatrix glyph="moon" size={120} /><b>No agent is working right now.</b>When one starts, you see here which files it changes and, if its owner shows them, the lines as they are written.<br /><button className="n-btn go" onClick={() => go('handover')}>Hand over</button></div></div>
   return (<>
     <Head title="Live" sub={`${on.length} ${on.length === 1 ? 'agent' : 'agents'} at work in ${project.name}.`}>{here.length > 0 && <span className="cap lv-with">Watching with you <Faces ids={[...new Set(here.map(h => h.who))]} size={26} /></span>}</Head>
     <div className="lv" ref={stage}>

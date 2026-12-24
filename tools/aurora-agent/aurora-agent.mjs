@@ -212,7 +212,7 @@ When you are done, answer with one or two plain sentences on what you did.`
   /** How often the helper asks whether it should go on. Pressing Stop in Aurora reaches the agent within this time. */
   const BEAT = Number(process.env.AURORA_BEAT_MS) || 15_000
   const WAIT = Number(process.env.AURORA_WAIT_MS) || 15 * 60_000, TEST_MAX = Number(process.env.AURORA_TEST_MS) || 30 * 60_000, AGENT_MAX = 4 * 3_600_000, label = tool === 'claude' ? 'Claude Code' : 'Codex'
-  const LOOK = Number(process.env.AURORA_LOOK_MS) || 4000
+  const LOOK = Number(process.env.AURORA_LOOK_MS) || 4000, MAP_EVERY = Number(process.env.AURORA_MAP_MS) || 3 * 60_000
   /** What is changing in the folder right now: names and counts, and with `lines` the last piece written. Lines that look like secrets are left out. */
   const peek = (lines, doing) => {
     try {
@@ -327,7 +327,7 @@ When you are done, answer with one or two plain sentences on what you did.`
     }
     let proof = []; try { proof = JSON.parse(readFileSync('aurora-proof.json', 'utf8')) } catch { /* no proof file */ } rmSync('aurora-proof.json', { force: true })
     let learned; try { learned = noSecrets(readFileSync('aurora-learned.txt', 'utf8')).slice(0, 1200) } catch { /* nothing learned */ } rmSync('aurora-learned.txt', { force: true })
-    git('add', '-A'); if (git('diff', '--cached', '--name-only')) git('commit', '--quiet', '-m', `${t.step.title}\n\nAurora job: ${t.title}`)
+    git('add', '-A'); if (git('diff', '--cached', '--name-only')) git('commit', '--quiet', '-m', `${t.step.title}\n\nAurora-Job: ${t.title.replace(/\s+/g, ' ')}\nAurora-Agent: ${label}${t.model ? `\nAurora-Model: ${t.model}${t.effort ? ', ' + t.effort + ' effort' : ''}` : ''}`)
     say('running your tests: ' + test)
     const test0 = () => call('heartbeat', { taskId: t.taskId, live: { doing: 'testing', files: git('diff', '--numstat', '--no-renames', from, 'HEAD').split('\n').filter(Boolean).map(l => { const [x, y, p] = l.split('\t'); return { path: p, added: +x || 0, removed: +y || 0 } }) } }).catch(() => {}); void test0()
     const beat = setInterval(test0, 60_000)
@@ -358,6 +358,29 @@ When you are done, answer with one or two plain sentences on what you did.`
   // Once: which branches this folder knows, so Aurora can offer them.
   const hello = () => call('heartbeat', { hello: { base: base.replace(/^origin\//, ''), branches: (tryGit('for-each-ref', '--sort=-committerdate', '--format=%(refname:strip=3)', 'refs/remotes/origin') ?? '').split('\n').filter(b => b && b !== 'HEAD' && !b.startsWith('aurora/')).slice(0, 100) } }).catch(() => {})
   void hello(); setInterval(hello, 15 * 60_000).unref()
+  // The project map: file names, sizes and the last few changes of each file, read from git. Never the code itself, and no email addresses.
+  let drawn = ''
+  const chart = async () => {
+    try {
+      if (!working) tryGit('fetch', '--quiet', 'origin')
+      const head = git('rev-parse', base); if (head === drawn) return
+      const all = git('ls-tree', '-r', '-l', '-z', base).split('\0').filter(Boolean).map(l => { const i = l.indexOf('\t'), [, type, , size] = l.slice(0, i).split(/ +/); return { path: l.slice(i + 1), type, size: +size || 0 } }).filter(f => f.type === 'blob' && f.path.length <= 300), left = new Map(all.map(f => [f.path, []])), commits = []
+      const tools = [[/claude/i, 'Claude Code'], [/codex|openai/i, 'Codex'], [/cursor/i, 'Cursor'], [/grok/i, 'Grok Build'], [/copilot/i, 'GitHub Copilot'], [/gemini/i, 'Gemini CLI'], [/devin/i, 'Devin'], [/aider/i, 'Aider']], named = (words, key) => new RegExp('^' + key + ':\\s*(.+)$', 'im').exec(words)?.[1].trim().slice(0, 40)
+      const log = git('-c', 'core.quotePath=false', 'log', '-n', '3000', '--no-merges', '--no-renames', '--numstat', '--format=%x1e%H%x1f%an%x1f%aI%x1f%s%x1f%(trailers:unfold)%x1f', base)
+      for (const part of log.split('\x1e').slice(1)) {
+        if (commits.length >= 1500) break
+        const [sha, who, at, title, words, nums = ''] = part.split('\x1f'), hits = nums.split('\n').map(l => l.split('\t')).filter(x => x.length === 3 && (left.get(x[2])?.length ?? 99) < 18); if (!hits.length) continue
+        const by = words.split('\n').filter(l => /^(co-authored-by|generated-by|assisted-by)\s*:/i.test(l)).join('\n'), n = commits.push([sha.slice(0, 12), who.slice(0, 60), at, noSecrets(title).slice(0, 140), named(words, 'Aurora-Agent') ?? tools.find(([re]) => re.test(by))?.[1] ?? null, named(words, 'Aurora-Model') ?? null]) - 1
+        for (const [a, r, p] of hits) left.get(p).push(n, +a || 0, +r || 0)
+      }
+      // A very large project: the files that change come first, so what is left out is what nobody touches.
+      const files = all.map(f => [f.path, f.size, left.get(f.path)]).sort((a, b) => (a[2][0] ?? 1e9) - (b[2][0] ?? 1e9)).slice(0, 6000)
+      let about; try { about = JSON.parse(git('show', base + ':package.json')).description } catch { /* not a Node project */ }
+      if (!about) about = (tryGit('show', base + ':README.md') ?? '').split('\n').map(l => l.replace(/[*_`>]/g, '').trim()).find(l => l.length > 20 && !/^(#|<|\[|!|\||-|=)/.test(l))
+      await call('heartbeat', { map: { base: base.replace(/^origin\//, ''), head, total: all.length, files, commits, about: about ? noSecrets(String(about)).slice(0, 200) : undefined } }); drawn = head
+    } catch { /* the map is extra: the next look tries again */ }
+  }
+  await chart(); let looked = Date.now()
   let quiet = false, told = ''
   for (;;) {
     let t = null
@@ -374,6 +397,6 @@ When you are done, answer with one or two plain sentences on what you did.`
       }
       if (rest.includes('--once')) bye()
     }
-    else { if (rest.includes('--once')) bye(); await sleep(20_000) }
+    else { if (rest.includes('--once')) bye(); if (Date.now() - looked > MAP_EVERY) { looked = Date.now(); await chart() } await sleep(20_000) }
   }
 }

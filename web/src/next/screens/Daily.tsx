@@ -14,7 +14,7 @@ export function Results({ id }: { id?: string }) {
   const { data, act } = useStore(), person = usePerson(), [fresh, setNew] = useState('')
   const list = data.jobs.filter(j => ['ready', 'stuck', 'approved', 'declined'].includes(j.state)).sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')), open = list.filter(j => ['ready', 'stuck'].includes(j.state)), job = list.find(j => j.id === id) ?? open.find(j => j.owner === data.me) ?? list[0]
   const [tab, setTab] = useState<'proof' | 'changes'>('proof'), [no, setNo] = useState(false), [why, setWhy] = useState(''), [show, setShow] = useState<'open' | 'all'>(open.length ? 'open' : 'all')
-  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('home')}>Hand something over</button></div></>
+  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('handover')}>Hand something over</button></div></>
   const shown = (show === 'open' ? open : list).slice(0, 30), mine = job.owner === data.me, pass = job.checks.filter(c => c.state === 'pass').length, you = job.checks.filter(c => c.state === 'you'), files = job.steps.flatMap(s => s.files), rep = data.reports.find(r => r.job === job.id)
   const before = job.after.map(a => data.jobs.find(j => j.id === a)).filter((j): j is Job => !!j && !['approved'].includes(j.state))
   return (<>

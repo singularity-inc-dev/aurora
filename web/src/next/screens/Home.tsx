@@ -15,11 +15,11 @@ import Chats, { useChatPanel } from './Chats'
 import type { Job, Line } from '../types'
 
 const part = (h: number) => (h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening')
-const KEEP = 'aurora-unsent-job'
+const KEEP = 'aurora-unsent-job', MODE = 'aurora-unsent-hand'
 const read = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const write = (k: string, v: string) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { /* private window */ } }
 /** Puts the same words in the box on Home again, for a job that was declined or clashed. */
-export const handOverAgain = (job: Job) => { write(KEEP, job.ask); go('home') }
+export const handOverAgain = (job: Job) => { write(KEEP, job.ask); if (/^#\/?handover$/.test(location.hash)) location.hash = 'home'; setTimeout(() => go('handover')) }
 
 /** What a person wrote, springing up from the box it was typed in. */
 function Mine({ text, fresh }: { text: string; fresh?: boolean }) {
@@ -75,10 +75,10 @@ const seen = new Map<string, Line[]>()
 const PICKS = 'aurora-picks-'
 export const EFFORT = [['auto', 'Effort: auto'], ['low', 'Effort: low'], ['medium', 'Effort: medium'], ['high', 'Effort: high'], ['xhigh', 'Effort: extra high']].map(([value, label]) => ({ value, label }))
 /** Home is one conversation with Hardy. Write the job, check the card, press Go. `chat` is the saved conversation that is open, `card` the job whose card is open, `words` the draft whose words are being changed. */
-export default function Home({ card, words, chat }: { card?: string; words?: string; chat?: string }) {
+export default function Home({ card, words, chat, hand: start0 }: { card?: string; words?: string; chat?: string; /** opened to hand something over */ hand?: boolean }) {
   const { data, all, act, project, setProject } = useStore(), me = usePerson()(data.me), box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null), gone = useRef(false)
   const at = chat || all.talks.find(t => t.jobs.includes(card || words || '-'))?.id || '', now = useRef(at); now.current = at
-  const panel = useChatPanel(), [, again] = useState(0), [lost, setLost] = useState(false), [text, setText] = useState(read(KEEP)), [busy, setBusy] = useState<{ text: string; kind: 'job' | 'say' | 'ask'; talk: string } | null>(null), [to, setTo] = useState(''), [reading, setReading] = useState<string | null>(null), [newest, setNewest] = useState(''), [nudge, setNudge] = useState('')
+  const panel = useChatPanel(), [, again] = useState(0), [lost, setLost] = useState(false), [text, setText] = useState(read(KEEP)), [busy, setBusy] = useState<{ text: string; kind: 'job' | 'say' | 'ask'; talk: string } | null>(null), [to, setTo] = useState(''), [reading, setReading] = useState<string | null>(null), [newest, setNewest] = useState(''), [nudge, setNudge] = useState(''), [hand, setHand] = useState(!!start0 || read(MODE) === '1'), was = useRef(false)
   // Branch, model and effort are remembered for each project in this browser.
   const [picks, setPicks] = useState<{ base?: string; model?: string; effort?: string }>({}), branch = useBranches(project.id), save = (p: typeof picks) => { setPicks(p); write(PICKS + project.id, JSON.stringify(p)) }
   useEffect(() => { try { setPicks(JSON.parse(read(PICKS + project.id) || '{}')) } catch { setPicks({}) } }, [project.id])
@@ -88,13 +88,16 @@ export default function Home({ card, words, chat }: { card?: string; words?: str
   const jobs = lines.flatMap(l => (l.job ? [data.jobs.find(j => j.id === l.job)] : [])).filter((j): j is Job => !!j), draft = data.jobs.find(j => j.id === card && j.state === 'draft' && j.owner === data.me), change = data.jobs.find(j => j.id === words && j.state === 'draft' && j.owner === data.me)
   // A card that was opened from somewhere else belongs to no chat that is open: show its job under it.
   const talk = draft && !jobs.includes(draft) ? [...jobs, draft] : jobs, busyHere = busy?.talk === at ? busy : null, any = lines.length > 0 || talk.length > 0 || !!busyHere, back = () => go(now.current ? 'chat-' + now.current : 'home')
-  useEffect(() => { if (change) { setTo(''); setText(change.ask); box.current?.focus() } }, [change?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // #handover opens a new handover, #home a new chat. Words that were not sent yet come along.
+  useEffect(() => { if (start0) { setHand(true); setTo(''); setText(read(KEEP)); box.current?.focus() } else if (was.current && !at) setHand(false); was.current = !!start0 }, [start0]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { write(MODE, hand ? '1' : '') }, [hand])
+  useEffect(() => { if (change) { setTo(''); setHand(true); setText(change.ask); box.current?.focus() } }, [change?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!change) write(KEEP, text) }, [text, change])
   useEffect(() => { const b = box.current; if (b) { b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, 220) + 'px' } }, [text])
   const key = at + talk.map(j => j.id + j.state).join() + lines.length + busyHere?.text + reading + card; useEffect(() => { const t = setTimeout(() => { if (any) end.current?.scrollIntoView({ block: 'end' }) }, 60); return () => clearTimeout(t) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = talk.filter(j => ['queued', 'working', 'ready', 'stuck'].includes(j.state)), job = open.find(j => j.id === to), t = text.trim(), can = !busy && (job ? t.length > 0 : t.length >= 8), canAsk = !busy && !job && !change && t.length > 1
-  const missing = (kind: 'job' | 'ask') => { if (busy) return; setNudge(kind === 'ask' ? 'Write your question here first.' : t ? 'Say a little more: what should be finished?' : 'Write here what should be finished, then press Hand over.'); box.current?.focus() }
+  const open = talk.filter(j => ['queued', 'working', 'ready', 'stuck'].includes(j.state)), job = open.find(j => j.id === to), t = text.trim(), can = !busy && (job ? t.length > 0 : t.length >= 8), mode: 'say' | 'hand' | 'ask' = job ? 'say' : hand || change ? 'hand' : 'ask', canAsk = !busy && t.length > 1
+  const missing = (kind: 'job' | 'ask') => { if (busy) return; setNudge(kind === 'ask' ? 'Write your question here first.' : t ? 'Say a little more: what should be finished?' : 'Write here what should be finished, then press the arrow.'); box.current?.focus() }
   const ask = async () => {
     if (!canAsk) return missing('ask')
     const from = at; setBusy({ text: t, kind: 'ask', talk: from }); setText('')
@@ -110,33 +113,36 @@ export default function Home({ card, words, chat }: { card?: string; words?: str
     const r = await act.read({ ask: t, ...(change ? { id: change.id } : { base: picks.base || null, model: picks.model ?? 'auto', effort: picks.effort ?? 'auto', talk: from || undefined }) }); setBusy(null)
     if (gone.current) { if (r && !change) { await act.drop(r.id); if (r.talk && !from) void act.dropTalk(r.talk) } setText(t); return }
     if (!r) { setText(t); return }
+    if (!change) setHand(false)
     if (!change) add(r.talk ?? from, [r.line ?? { id: 'j' + r.id, who: 'me', text: t, job: r.id, at: new Date().toISOString() }])
     if (now.current !== from) return // they went to another chat meanwhile: the job waits in its own
     setReading(r.id); if (r.talk && r.talk !== from) go('chat-' + r.talk)
   }
+  const enter = () => (mode === 'ask' ? ask() : send()), said = lines[lines.length - 1]?.who === 'hardy' ? lines[lines.length - 2] : undefined
   const running = data.jobs.some(j => j.state === 'working' && j.owner === data.me), mood: Mood = talk.some(j => j.state === 'stuck') ? 'stuck' : running ? 'work' : 'idle'
   const start = useMemo(() => [{ done: data.agents.some(a => a.owner === data.me), to: 'agents', b: 'Connect your Claude Code or Codex' }, { done: !!data.repo, to: 'team', b: 'Link your GitHub project' }, { done: data.email.checked || !data.on.mail, to: 'preferences-account', b: 'Check your email address' }], [data]), left = start.filter(s => !s.done)
   return (
-    <div className={'hm-wrap' + (panel.open ? ' open' : '')}>{panel.open && <Chats at={at} close={() => panel.set(false)} small={panel.small} />}<div className="hm">
-      <div className="hm-top">{!panel.open && <button type="button" className="n-btn sm quiet" aria-label="Open your chats" onClick={() => panel.set(true)}>{I.past} Chats{all.talks.length > 0 && <i>{all.talks.length}</i>}</button>}<span className="hm-name">{tk?.title}</span>{any && !panel.open && <button type="button" className="n-btn sm quiet" onClick={() => { seen.delete(''); again(n => n + 1); go('home') }}>{I.plus} New chat</button>}</div>
+    <div className={'hm-wrap' + (panel.open ? ' open' : '')}>{panel.open && <Chats at={at} close={() => panel.set(false)} small={panel.small} />}{!panel.open && <button type="button" className="n-btn sm hm-chats" aria-label="Open your chats" onClick={() => panel.set(true)}>{I.past} Chats{all.talks.length > 0 && <i>{all.talks.length}</i>}</button>}<div className="hm">
+      <div className="hm-top"><span className="hm-name">{tk?.title}</span>{any && !panel.open && <button type="button" className="n-btn sm quiet" onClick={() => { seen.delete(''); again(n => n + 1); go('home') }}>{I.plus} New chat</button>}</div>
       {lost ? <div className="hm-empty"><Hardy mood="stuck" size={84} /><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
         : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><DotMatrix glyph="glass" size={64} turn /><p>Opening the chat</p></div>
-        : !any ? <div className="hm-empty"><Hardy mood={mood} size={104} /><h1>{part(new Date().getHours())}, {me.name}.</h1><p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p>
+        : !any ? <div className="hm-empty"><Hardy mood={mood} size={104} /><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
         {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</div>
         : <div className="hm-talk" aria-live="polite">
           {lines.map(l => { if (!l.job) return l.who === 'me' ? <Mine key={l.id} text={l.text} /> : <div key={l.id} className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b"><p className="tk-text"><Stream text={l.text} play={newest === l.id} /></p></div></div>
             const x = data.jobs.find(j => j.id === l.job); return !x ? <div key={l.id} className="tk-pair"><Mine text={l.text} /><p className="cap">This draft was deleted.</p></div>
               : reading === x.id ? <div key={l.id} className="tk-pair"><Mine text={l.text} /><Readout job={x} done={() => { setReading(null); go('review-' + x.id) }} /></div> : <Talk key={l.id} job={x} message={() => { setTo(x.id); box.current?.focus() }} /> })}
+          {said && !busyHere && mode !== 'hand' && !said.job && <button type="button" className="n-btn sm quiet hm-turn" onClick={() => { setText(said.text); setTo(''); setHand(true); box.current?.focus() }}>{I.hand} Make this a handover</button>}
           {draft && !jobs.includes(draft) && <Talk job={draft} message={() => { setTo(draft.id); box.current?.focus() }} />}
           {busyHere && <div className="tk-pair"><Mine text={busyHere.text} fresh /><div className="tk-hardy think"><DotMatrix glyph={busyHere.kind === 'job' ? 'glass' : 'arrow'} size={46} turn /><div className="tk-b"><p className="tk-think">{busyHere.kind === 'say' ? 'Passing it on' : busyHere.kind === 'ask' ? 'Thinking' : 'Reading your job and working out exactly what you mean'}</p>{busyHere.kind === 'job' && <div className="tk-act"><button className="n-btn sm quiet" onClick={() => { gone.current = true; setText(busyHere.text); setBusy(null) }}>Cancel</button></div>}</div></div></div>}
           <div ref={end} className="hm-end" /></div>}
-      <div className="hm-dock"><form className={`hm-box${nudge ? ' nudge' : ''}`} onSubmit={e => { e.preventDefault(); void send() }}>
+      <div className="hm-dock"><form className={`hm-box${nudge ? ' nudge' : ''}${mode === 'hand' ? ' hand' : ''}`} onSubmit={e => { e.preventDefault(); void enter() }}>
         {change && <p className="hm-note cap">Changing the words of "{change.title}". <button type="button" className="n-a" onClick={() => { setText(''); back() }}>Cancel</button></p>}
-        <label className="vh" htmlFor="hm">{job ? `Message about ${job.title}` : 'What should be finished when you come back?'}</label>
-        <textarea id="hm" ref={box} rows={1} maxLength={job ? 2000 : 4000} value={text} onChange={e => { setText(e.target.value); setNudge('') }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} placeholder={job ? `Tell Hardy something about "${job.title}"` : 'What should be finished when you come back?'} />
-        <div className="hm-bar">{open.length > 0 && !change && <><label className="vh" htmlFor="to">This is</label><span className="n-dd"><Dropdown id="to" label="What is this about" value={job ? to : 'new'} onChange={v => setTo(v === 'new' ? '' : v)} options={[{ value: 'new', label: 'New job' }, ...open.map(j => ({ value: j.id, label: `About: ${j.title}` }))]} /></span></>}
-          <span className={nudge ? 'cap hm-nudge' : 'cap'} role="status">{nudge ? nudge : job ? (job.state === 'working' ? 'The agent reads it before its next step.' : 'Hardy answers here.') : 'Nothing starts until you press Go.'}</span>
-          {job ? <button className="hm-send" disabled={!can} aria-label="Send">{I.up}</button> : <>{!change && <button type="button" className="n-btn quiet hm-ask" disabled={!!busy} onClick={() => void ask()} title="Only ask Hardy something. No job is made.">{I.chat} Ask</button>}<button className="n-btn go hm-hand" disabled={!!busy}>{I.hand} {change ? 'Read again' : 'Hand over'}</button></>}</div>
+        <label className="vh" htmlFor="hm">{job ? `Message about ${job.title}` : mode === 'hand' ? 'What should be finished when you come back?' : 'Ask Hardy'}</label>
+        <textarea id="hm" ref={box} rows={1} maxLength={job ? 2000 : 4000} value={text} onChange={e => { setText(e.target.value); setNudge('') }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enter() } }} placeholder={job ? `Tell Hardy something about "${job.title}"` : mode === 'hand' ? 'What should be finished when you come back?' : `Ask Hardy about ${project.name}`} />
+        <div className="hm-bar">{!change && <button type="button" className="hm-toggle" aria-pressed={mode === 'hand'} title={mode === 'hand' ? 'Switch off to only talk to Hardy' : 'Switch on to give Hardy a job'} onClick={() => { setTo(''); setHand(mode !== 'hand'); setNudge(''); box.current?.focus() }}>{I.hand} Hand over</button>}{open.length > 0 && mode !== 'hand' && <><label className="vh" htmlFor="to">This is</label><span className="n-dd"><Dropdown id="to" label="What is this about" value={job ? to : 'new'} onChange={v => setTo(v === 'new' ? '' : v)} options={[{ value: 'new', label: 'To Hardy' }, ...open.map(j => ({ value: j.id, label: `About: ${j.title}` }))]} /></span></>}
+          <span className={nudge ? 'cap hm-nudge' : 'cap'} role="status">{nudge ? nudge : job ? (job.state === 'working' ? 'The agent reads it before its next step.' : 'Hardy answers here.') : mode === 'hand' ? 'Nothing starts until you press Go.' : ''}</span>
+          <button className={'hm-send' + (mode === 'hand' ? ' go' : '')} disabled={!!busy} data-ready={mode === 'say' ? can : mode === 'ask' ? canAsk : can} aria-label={mode === 'hand' ? (change ? 'Read again' : 'Hand it over') : 'Send'} title={mode === 'hand' ? 'Hand it over (Enter)' : 'Send (Enter)'}>{I.up}</button></div>
       </form>
       {!change && <div className="hm-set" aria-label="Where and with what">
         <span className="n-dd ic">{I.folder}<label className="vh" htmlFor="h-p">Project</label><Dropdown id="h-p" label="Project" value={project.id} onChange={v => (v === '+' ? go('projects-new') : setProject(v))} options={[...all.projects.map(p => ({ value: p.id, label: p.name, hint: p.repo ?? undefined })), ...(all.admin ? [{ value: '+', label: 'New project…' }] : [])]} /></span>

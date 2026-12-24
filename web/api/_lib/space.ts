@@ -13,7 +13,7 @@ import type { AgentRow, Project, SpaceRow, Task } from './types.js'
  * A team's first project is the team row itself (as it always was); further ones are rows. Its id is 'first' outside the database.
  */
 export const FIRST = 'first'
-export interface Proj { id: string; name: string; repo: string | null; installation: string | null; base: string | null; colour: number }
+export interface Proj { id: string; name: string; repo: string | null; installation: string | null; base: string | null; colour: number; /** what it is, in a sentence */ about: string | null }
 const one = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 const uid = () => crypto.randomUUID()
 const say = (store: Store, me: Principal, what: string) => appendLedger(store, { who: me.name, what, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
@@ -23,8 +23,8 @@ export const noSecrets = (t: string) => t.split('\n').filter(l => !/(key|secret|
 export const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|@\{|\.lock(\/|$)))[A-Za-z0-9._\-/]{1,120}(?<![/.])$/
 export const branchIn = (v: unknown): string | null => { if (v === null || v === undefined || v === '') return null; const b = one(v, 130).replace(/^origin\//, ''); if (!BRANCH.test(b)) throw new HttpError(400, 'bad_branch', 'That is not a branch name.'); return b }
 
-const firstOf = (p: Project): Proj => ({ id: FIRST, name: p.settings?.first?.name ?? repoSlug(p.repo_url)?.split('/')[1] ?? 'My first project', repo: repoSlug(p.repo_url), installation: p.github_installation_id ?? null, base: p.settings?.first?.base ?? null, colour: p.settings?.first?.colour ?? 1 })
-const projOfRow = (r: SpaceRow): Proj => ({ id: r.id, name: r.data.name, repo: repoSlug(r.data.repo_url), installation: r.data.installation ?? null, base: r.data.base ?? null, colour: r.data.colour ?? 2 })
+const firstOf = (p: Project): Proj => ({ id: FIRST, name: p.settings?.first?.name ?? repoSlug(p.repo_url)?.split('/')[1] ?? 'My first project', repo: repoSlug(p.repo_url), installation: p.github_installation_id ?? null, base: p.settings?.first?.base ?? null, colour: p.settings?.first?.colour ?? 1, about: p.settings?.first?.about ?? null })
+const projOfRow = (r: SpaceRow): Proj => ({ id: r.id, name: r.data.name, repo: repoSlug(r.data.repo_url), installation: r.data.installation ?? null, base: r.data.base ?? null, colour: r.data.colour ?? 2, about: r.data.about ?? null })
 export const projectsFrom = (team: Project | null, rows: SpaceRow[]): Proj[] => (team ? [firstOf(team), ...rows.filter(r => r.kind === 'project').sort((a, b) => String(a.data.at).localeCompare(String(b.data.at))).map(projOfRow)] : [])
 /** The project a request names. No name = the first one. Another team's project does not exist here. */
 export async function projIn(store: Store, team: string, id: unknown): Promise<Proj> {
@@ -53,7 +53,7 @@ export async function setInstallation(store: Store, team: string, p: Proj, insta
 
 export async function projectSave(store: Store, me: Principal, b: Record<string, unknown>): Promise<string> {
   admin(me, 'add or change projects')
-  const name = one(b.name, 40), colour = Number(b.colour), base = b.base === undefined ? undefined : branchIn(b.base)
+  const name = one(b.name, 40), colour = Number(b.colour), base = b.base === undefined ? undefined : branchIn(b.base), about = typeof b.about === 'string' ? one(b.about.replace(/\s+/g, ' '), 200) : undefined
   if (b.id === undefined) {
     if (name.length < 2) throw new HttpError(400, 'bad_name', 'Give the project a name of 2 to 40 characters.')
     const rows = await store.rows(me.projectId, ['project']); if (rows.length >= 30) throw new HttpError(409, 'too_many', 'A team can have 30 projects.')
@@ -61,12 +61,12 @@ export async function projectSave(store: Store, me: Principal, b: Record<string,
     let url: string | null = null
     if (one(b.url, 300)) { const r = parseRepoInput(b.url); if (!r.ok) throw new HttpError(400, 'bad_repo_url', r.message); url = r.url }
     const id = 'p-' + uid()
-    await store.putRow({ id, project_id: me.projectId, kind: 'project', data: { name, repo_url: url, installation: null, base: base ?? null, colour: colour >= 1 && colour <= 6 ? colour : ((rows.length + 1) % 6) + 1, at: new Date().toISOString() } })
+    await store.putRow({ id, project_id: me.projectId, kind: 'project', data: { name, repo_url: url, installation: null, base: base ?? null, about: about || null, colour: colour >= 1 && colour <= 6 ? colour : ((rows.length + 1) % 6) + 1, at: new Date().toISOString() } })
     await say(store, me, `Added the project "${name}"${url ? ` (${url.slice(19)})` : ''}`); return id
   }
   const p = await projIn(store, me.projectId, b.id)
   if (b.name !== undefined && name.length < 2) throw new HttpError(400, 'bad_name', 'Give the project a name of 2 to 40 characters.')
-  const patch = { ...(name ? { name } : {}), ...(base !== undefined ? { base } : {}), ...(colour >= 1 && colour <= 6 ? { colour } : {}) }
+  const patch = { ...(name ? { name } : {}), ...(base !== undefined ? { base } : {}), ...(colour >= 1 && colour <= 6 ? { colour } : {}), ...(about !== undefined ? { about } : {}) }
   if (p.id === FIRST) await saveSettings(store, me, s => ({ ...s, first: { ...s.first, ...patch } })); else await store.changeRow(p.id, d => ({ ...d, ...patch }))
   if (one(b.url, 300)) { const r = parseRepoInput(b.url); if (!r.ok) throw new HttpError(400, 'bad_repo_url', r.message); if (r.slug !== p.repo) await linkRepo(store, me, p.id, r.url) }
   await say(store, me, `Changed the project "${name || p.name}"`); return p.id
@@ -76,7 +76,12 @@ export async function projectDrop(store: Store, me: Principal, id: unknown) {
   const p = await projIn(store, me.projectId, id); if (p.id === FIRST) throw new HttpError(409, 'first', 'The first project cannot be removed. Rename it instead.')
   const open = (await store.tasks(me.projectId)).filter(t => t.repo_id === p.id && t.outcome === null); if (open.length) throw new HttpError(409, 'has_jobs', `"${p.name}" still has ${open.length} open ${open.length === 1 ? 'job' : 'jobs'}. Finish or delete them first.`)
   for (const a of (await store.agents(me.projectId)).filter(x => x.repo_id === p.id)) await store.deleteAgent(a.id)
-  await store.dropRow(p.id); await say(store, me, `Removed the project "${p.name}" from Aurora. Nothing was changed on GitHub`)
+  await store.dropRow(p.id); await store.dropMap(`${me.projectId}:${p.id}`); await say(store, me, `Removed the project "${p.name}" from Aurora. Nothing was changed on GitHub`)
+}
+/** Fills in a description that nobody wrote yet. One a person wrote, or emptied on purpose, is left alone. */
+export async function projectAbout(store: Store, team: string, repo: string | null, about: string) {
+  if (repo) await store.changeRow(repo, d => (d.about === undefined || d.about === null ? { ...d, about } : null))
+  else { const p = await store.project(team), s = p?.settings ?? {}; if (p && s.first?.about === undefined) await store.swapSettings(team, { ...s, first: { ...s.first, about }, rev: (s.rev ?? 0) + 1 }, s.rev ?? null) }
 }
 /** Branch names, from GitHub when it is connected, else from the folder the helper runs in. */
 export async function branchesOf(store: Store, me: Principal, id: unknown): Promise<{ names: string[]; main: string | null; from: 'github' | 'helper' | null }> {

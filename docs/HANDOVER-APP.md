@@ -4,7 +4,7 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 
 ## Switch it on
 
-1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` , `014_projects_and_workspace.sql` and then `015_chats.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
+1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` , `014_projects_and_workspace.sql` , `015_chats.sql` and then `016_code_maps.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
 2. **Settings.** The same ones as before, in Vercel. `PILOT_CREDITS` is new and optional: how many of Hardy's credits a new space starts with (500 when left out).
 3. **Deploy**, then open `/api/health`. `green` must be `true` and `schema.missingMigrations` must be empty.
 
@@ -99,5 +99,14 @@ Not tested: a signed-in Claude Code or Codex, the live Supabase project, Gemini,
 
 - **Chats** (`#home`, `#chat-ID`): every conversation with Hardy is saved in `talks` and `talk_lines` (migration 015). Only the person who wrote a chat can list, open, rename, pin, find or delete it; the jobs handed over in it stay with the team. Keys pasted by accident are cut out before saving. Hardy reads the earlier lines from the database, never from the browser. A person's chats go with their account and are in "Download my data".
 - **Workflow** (`#flow`, `#flow-ID`, `#flow-all`): one drawing of what goes into what. `src/next/graph.ts` works it out from the job as it is; nothing about it is stored. Press a box for what went in and what came out, Replay for how it went, Everything for all jobs of the project.
-- **Menu**: Home, Workspace (Board, Live code, Queue), Workflow, Results (Finished jobs, Reports, Ledger), Projects, Team and agents, Credits, Preferences. Old addresses such as `#queue` and `#ledger` still work.
+- **Menu**: Home, Workspace (Board, Live code, Queue), Workflow, Results (Finished jobs, Reports, Ledger), Project map, Team and agents, Credits, Preferences. Old addresses such as `#queue` and `#ledger` still work.
 - **Before a merge** Aurora compares the exact commit on GitHub with the files the job may change, and refuses when a check on GitHub is red (`seenOnGithub`).
+
+## The project map
+
+- **Boxes** (`#projects`): every project of every team you are in, with its description, a small picture, and Expand. A project without a description borrows one from its `package.json` or README; what a person writes always wins.
+- **Map** (`#map-ID`): one dot is one file, one land is one part of the code, with a callout for each part. Colour the dots by part, last change, person or agent. Press a dot for who changed it, with which agent and model, what, when, and how many lines. Press a callout to go into that part.
+- **Where it comes from**, in this order: (1) the helper reads git in the project's folder when it starts and again when the main branch moves (`code_maps`, migration 016); (2) with GitHub connected and no helper, the files come from GitHub and the history of a file is asked for when you press it; (3) otherwise only files that Aurora's jobs changed.
+- **Which agent did it**: from Aurora's own jobs, and from names in the commit (`Aurora-Agent`, `Aurora-Model`, `Co-Authored-By`). When a commit names no agent, the map says so. It never guesses.
+- **Limits**: 6,000 files, 1,500 commits, the last 6 changes of each file. The code itself and email addresses are never sent for the map.
+- **2D on purpose**: in 3D, dots hide behind each other, words get hard to read, and phones slow down.

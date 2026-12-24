@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Branches, Changes, Data, Here, Job, Line, Live, Proj } from './types'
+import type { Branches, Changes, CodeMap, Data, EveryProject, Here, Job, Line, Live, MapEvent, Proj } from './types'
 
 /** Everything a person can do. Each one asks the server and answers true when it worked; a refusal is shown on screen by the provider. */
 export interface Actions {
@@ -21,8 +21,14 @@ export interface Actions {
   share: (id: string, shared: boolean) => Promise<boolean>
   /** Show the lines this agent writes to the team while it writes them. Only its owner can. */
   show: (id: string, live: boolean) => Promise<boolean>
-  project: (b: { id?: string; name?: string; url?: string; base?: string | null; colour?: number }) => Promise<string | null>
+  project: (b: { id?: string; name?: string; url?: string; base?: string | null; colour?: number; about?: string }) => Promise<string | null>
   dropProject: (id: string) => Promise<boolean>
+  /** Every file of a project and who changed it last. */
+  map: (id: string) => Promise<CodeMap | null>
+  /** The last changes of one file, asked of GitHub, for a map without history. */
+  touched: (id: string, path: string) => Promise<MapEvent[]>
+  /** The projects of every team this person is in. */
+  everyProject: () => Promise<EveryProject['spaces'] | null>
   branches: (id: string) => Promise<Branches | null>
   note: (b: { id?: string; rev?: number; title: string; body: string }) => Promise<string | null>
   dropNote: (id: string) => Promise<boolean>

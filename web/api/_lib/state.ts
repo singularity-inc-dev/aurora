@@ -56,7 +56,7 @@ export async function appState(store: Store, me: Principal, req: Req) {
   }
   const spaces = mine.email && mine.email_verified_at ? (await store.membersByEmail(mine.email)).filter(m => m.email_verified_at && m.project_id !== me.projectId) : []
   return {
-    projects: projectsFrom(project, rows).map(p => { const infos = agents.filter(a => viewId(a) === p.id && a.info?.branches?.length); return { id: p.id, name: p.name, repo: p.repo, connected: !!p.installation, base: p.base, main: p.base ?? infos[0]?.info?.base ?? null, colour: p.colour, branches: [...new Set(infos.flatMap(a => a.info!.branches!))] } }),
+    projects: projectsFrom(project, rows).map(p => { const infos = agents.filter(a => viewId(a) === p.id && a.info?.branches?.length); return { id: p.id, name: p.name, about: p.about, repo: p.repo, connected: !!p.installation, base: p.base, main: p.base ?? infos[0]?.info?.base ?? null, colour: p.colour, branches: [...new Set(infos.flatMap(a => a.info!.branches!))] } }),
     ...liveOf(rows, me.owner, now), models: MODELS, efforts: [...EFFORTS],
     notes: rows.filter(r => r.kind === 'note').reverse().map(r => ({ id: r.id, project: String(r.data.project), title: String(r.data.title), body: String(r.data.body), by: String(r.data.by), at: String(r.data.at), rev: r.rev })),
     chat: rows.filter(r => r.kind === 'chat').slice(-200).map(r => ({ id: r.id, project: String(r.data.project), from: String(r.data.who), text: String(r.data.text), at: String(r.data.at) })),

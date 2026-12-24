@@ -1,6 +1,7 @@
 import { HttpError, bodyOf, q1, str, type Req } from './http.js'
 import type { Principal } from './auth.js'
 import { askHardy } from './ask.js'
+import { everyProject, mapOf, touchedOf } from './codemap.js'
 import { answerPass, answerSwap, askSwap, passJob, repeatJob, changesOf, dropDraft, editJob, goJobs, jobOf, limitJob, readJob, retryJob, stopJob, tickJobs } from './jobs.js'
 import { limit } from './ratelimit.js'
 import { agentNames, deliver, pdfName, reportPdf } from './reports.js'
@@ -20,7 +21,7 @@ async function inTalk(me: Principal, b: Record<string, unknown>, t: Task): Promi
 
 /**
  * Everything the job screens do, inside the one /api/handover function (Vercel's free plan allows 12 functions).
- * GET  ?action=state | talk&id= | talks&q= | changes&id= | pdf&id= | branches&project=
+ * GET  ?action=state | projects | map&project= | touched&project=&path= | talk&id= | talks&q= | changes&id= | pdf&id= | branches&project=
  * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | pass | pass-answer | repeat | settings | test-place | agent
  *      | talk-save | talk-drop | project | project-drop | note | note-drop | chat | ask | here (the last two answer without the state)
  * Every POST answers with the fresh state, so the screen never has to guess what happened.
@@ -30,6 +31,9 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   if (req.method === 'GET') {
     if (action === 'state') { await tickJobs(store, me.projectId); return { body: { state: await appState(store, me, req) } } }
     if (action === 'branches') return { body: { ...(await branchesOf(store, me, q1(req.query.project))) } }
+    if (action === 'map') { limit(req, 'map', 30, 60_000, me.memberId); return { body: { map: await mapOf(store, me, q1(req.query.project)) } } }
+    if (action === 'touched') { limit(req, 'touched', 60, 60_000, me.memberId); return { body: await touchedOf(store, me, q1(req.query.project), q1(req.query.path)) } }
+    if (action === 'projects') return { body: await everyProject(store, me) }
     if (action === 'talk') { const t = await talkIn(store, me, q1(req.query.id)); return { body: { lines: (await store.talkLines(t.id)).map(lineView) } } }
     if (action === 'talks') { limit(req, 'find', 60, 60_000, me.memberId); return { body: { hits: await talkFind(store, me, q1(req.query.q) ?? '') } } }
     if (action === 'mine') {

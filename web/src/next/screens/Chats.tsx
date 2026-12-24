@@ -31,6 +31,7 @@ export default function Chats({ at, close, small }: { at: string; close: () => v
     <aside className="ch" aria-label="Your chats">
       <header><h2>Chats</h2><button type="button" className="n-icon" aria-label="Close your chats" title="Close your chats" onClick={close}>{I.side}</button></header>
       <button type="button" className="n-btn ch-new" onClick={() => { go('home'); if (small()) close(); setTimeout(() => document.getElementById('hm')?.focus(), 60) }}>{I.plus} New chat</button>
+      <button type="button" className="n-btn ch-hand" onClick={() => { go('handover'); if (small()) close() }}>{I.hand} New handover</button>
       <label className="ch-q">{I.find}<span className="vh">Search your chats</span><input value={q} maxLength={80} placeholder="Search your chats" onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ('') }} /></label>
       <div className="ch-list">
         {groups.map(([g, l]) => <section key={g} aria-label={g}><h3>{g}</h3><ul>{l.map(t => { const m = mark(t), line = hits?.find(h => h.id === t.id)?.line

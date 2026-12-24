@@ -112,7 +112,7 @@ export default function Flow({ id }: { id?: string }) {
   const wantAll = id === 'all', job = wantAll ? undefined : every.find(j => j.id === id) ?? data.jobs.find(j => j.id === id) ?? list[0] ?? rest[0], [on, setOn] = useState<string | null>(null), [sum, setSum] = useState(false), [play, setPlay] = useState(0), main = project.main ?? 'the main branch', key = job?.id ?? 'all'
   useEffect(() => { setOn(null); setPlay(0) }, [key])
   const names = { person: (p: string) => (p === data.me ? 'You' : person(p).name), agent }, l = job && live.find(x => x.job === job.id), g = job ? jobGraph(job, data, names, l, main, project.connected) : allGraph(every, data, names, main), n = g.nodes.find(x => x.id === on), mine = job?.owner === all.me
-  if (!every.length) return <div ref={stage}><Head title="Workflow" sub={project.name} /><div className="n-panel n-empty"><DotMatrix glyph="arrow" size={120} /><b>Nothing is on its way.</b>Hand something over and you see here what goes into what, step by step.<br /><button className="n-btn go" onClick={() => go('home')}>Hand over</button></div></div>
+  if (!every.length) return <div ref={stage}><Head title="Workflow" sub={project.name} /><div className="n-panel n-empty"><DotMatrix glyph="arrow" size={120} /><b>Nothing is on its way.</b>Hand something over and you see here what goes into what, step by step.<br /><button className="n-btn go" onClick={() => go('handover')}>Hand over</button></div></div>
   const step = n && job?.steps.find(s => 's-' + s.id === n.id || 'c-' + s.id === n.id), other = n?.job && n.job !== job?.id ? data.jobs.find(j => j.id === n.job) : undefined
   return (
     <div className="wf" ref={stage}>

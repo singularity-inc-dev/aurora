@@ -2,6 +2,7 @@ import { HttpError, bodyOf, route, str } from '../http.js'
 import { requireMemberOrAgent } from '../auth.js'
 import { beat, mirror } from '../jobs.js'
 import { getStore } from '../store.js'
+import { saveMap } from '../codemap.js'
 import { BRANCH } from '../space.js'
 import { projectOf } from '../types.js'
 
@@ -16,6 +17,8 @@ export default route(['POST'], async req => {
     try { await getStore().patchAgent(me.agentId, { info: { branches: names, base, at: new Date().toISOString() } }) } catch { /* before migration 014 */ }
     return { body: { ok: true } }
   }
+  // The files of the project and who changed them, read from git in the helper's folder. Names only, never the code.
+  if (b.map && typeof b.map === 'object') { await saveMap(getStore(), me, b.map as Record<string, unknown>); return { body: { ok: true } } }
   const id = str(b.taskId, 80)
   if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
   const store = getStore()

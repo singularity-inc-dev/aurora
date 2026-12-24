@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type RowKind, type SpaceRow, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type RowKind, type SpaceRow, CodeMap, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 
 export class ConflictError extends Error {}
@@ -129,6 +129,11 @@ export interface Store {
   /** Read, change, write only if nobody else changed it meanwhile. `change` returns null to leave it as it is. */
   changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null): Promise<SpaceRow | null>
   dropRow(id: string): Promise<void>
+  // The project map (migration 016). Reading answers nothing when the table is not there yet.
+  map(id: string): Promise<CodeMap | null>
+  mapSums(project: string): Promise<Array<Omit<CodeMap, 'data'>>>
+  putMap(m: CodeMap): Promise<void>
+  dropMap(id: string): Promise<void>
   // A person's own chats (migration 015). Reading answers [] when the tables are not there yet.
   talks(member: string): Promise<Talk[]>
   talk(id: string): Promise<Talk | null>
@@ -177,7 +182,7 @@ class MemoryStore implements Store {
   async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
   async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
   async deleteMember(id: string) { const n = this.mb.length; for (const t of this.tk.filter(x => x.member_id === id)) await this.dropTalk(t.id); this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
-  async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); for (const t of this.tk.filter(x => x.project_id === p)) await this.dropTalk(t.id); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
+  async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); this.cd = this.cd.filter(x => x.project_id !== p); for (const t of this.tk.filter(x => x.project_id === p)) await this.dropTalk(t.id); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
   mt: Array<{ team: string; member: string; created_at: string }> = []
   ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
   private ok(x: object, guard: Guard) { for (const [k, v] of Object.entries(guard)) if (((x as Record<string, unknown>)[k] ?? null) !== v) return false; return true }
@@ -255,6 +260,11 @@ class MemoryStore implements Store {
   async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { const old = this.sr.find(x => x.id === r.id); this.sr = this.sr.filter(x => x.id !== r.id).concat({ ...structuredClone(r), rev: (old?.rev ?? 0) + 1, updated_at: new Date().toISOString() }) }
   async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) { const x = this.sr.find(y => y.id === id); if (!x) return null; const next = change(structuredClone(x.data)); if (next) Object.assign(x, { data: structuredClone(next), rev: x.rev + 1, updated_at: new Date().toISOString() }); return structuredClone(x) }
   async dropRow(id: string) { this.sr = this.sr.filter(x => x.id !== id) }
+  cd: CodeMap[] = []
+  async map(id: string) { const m = this.cd.find(x => x.id === id); return m ? structuredClone(m) : null }
+  async mapSums(project: string) { return this.cd.filter(m => m.project_id === project).map(({ data: _, ...m }) => structuredClone(m)) }
+  async putMap(m: CodeMap) { this.cd = this.cd.filter(x => x.id !== m.id).concat(structuredClone(m)) }
+  async dropMap(id: string) { this.cd = this.cd.filter(x => x.id !== id) }
   tk: Talk[] = []; tl: TalkLine[] = []
   async talks(member: string) { return this.tk.filter(t => t.member_id === member).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(t => structuredClone(t)) }
   async talk(id: string) { const t = this.tk.find(x => x.id === id); return t ? structuredClone(t) : null }
@@ -365,6 +375,7 @@ class SupabaseStore implements Store {
     const q = `project_id=eq.${encodeURIComponent(p)}`
     const old = (await this.tasks(p)).map(t => t.task_id); for (let i = 0; i < old.length; i += 50) await this.rest(`branch_commits?task_id=in.(${old.slice(i, i + 50).map(encodeURIComponent).join(',')})`, { method: 'DELETE' })
     for (const t of ['space_rows', 'reports', 'job_messages', 'agents', 'runs', 'handover_notes', 'owner_caps', 'task_events']) await this.rest(`${t}?${q}`, { method: 'DELETE' })
+    await this.maps(`code_maps?${q}`, null, { method: 'DELETE' })
     try { await this.chats(`talks?${q}`, { method: 'DELETE' }) } catch (e) { if (!(e instanceof HttpError && e.code === 'chats_unavailable')) throw e }
     await this.rest(`invites?team=eq.${encodeURIComponent(p)}`, { method: 'DELETE' }); await this.rest(`projects?id=eq.${encodeURIComponent(p)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: null, github_installation_id: null }) })
   }
@@ -449,6 +460,12 @@ class SupabaseStore implements Store {
     try { return (await Promise.all([get(kinds.filter(k => k !== 'chat'), 1000), get(kinds.filter(k => k === 'chat'), 200)])).flat() }
     catch (e) { if (e instanceof HttpError && e.code === 'space_unavailable') return []; throw e }
   }
+  /** Before migration 016 there is no map: reading finds nothing, and writing is skipped so the helper's other calls go on. */
+  private async maps<T>(path: string, none: T, init?: RequestInit): Promise<T> { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') return none; throw e } }
+  async map(id: string) { return (await this.maps<CodeMap[]>(`code_maps?id=eq.${encodeURIComponent(id)}&select=*`, []))[0] ?? null }
+  mapSums(project: string) { return this.maps<Array<Omit<CodeMap, 'data'>>>(`code_maps?project_id=eq.${encodeURIComponent(project)}&select=id,project_id,repo_id,sum,updated_at`, []) }
+  async putMap(m: CodeMap) { await this.maps<unknown>('code_maps?on_conflict=id&select=id', null, { method: 'POST', body: JSON.stringify(m), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
+  async dropMap(id: string) { await this.maps(`code_maps?id=eq.${encodeURIComponent(id)}`, null, { method: 'DELETE' }) }
   private async chats<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'chats_unavailable', 'Saved chats are not switched on yet (the database needs migration 015).'); throw e } }
   async talks(member: string) { try { return await this.chats<Talk[]>(`talks?member_id=eq.${encodeURIComponent(member)}&select=*&order=updated_at.desc&limit=500`) } catch (e) { if (e instanceof HttpError && e.code === 'chats_unavailable') return []; throw e } }
   async talk(id: string) { return (await this.chats<Talk[]>(`talks?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
