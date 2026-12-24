@@ -90,11 +90,15 @@ export interface AgentRow { id: string; project_id: string; member_id: string; t
 /** One row of the shared workspace (migration 014). `data` depends on `kind`; space.ts holds the shapes. */
 export type RowKind = 'project' | 'note' | 'chat' | 'live' | 'here' | 'repeat'
 export interface SpaceRow { id: string; project_id: string; kind: RowKind; data: Record<string, any>; rev: number; updated_at: string }
+/** One conversation of one person with Hardy, and what was said in it (migration 015). */
+export interface Talk { id: string; project_id: string; member_id: string; repo_id: string | null; title: string; pinned: boolean; jobs: string[]; created_at: string; updated_at: string }
+export interface TalkLine { id: string; talk_id: string; who: 'me' | 'hardy'; body: string; task_id: string | null; created_at: string }
 export interface JobMessage { id: string; project_id: string; task_id: string; who: string; body: string; created_at: string }
 export type SentState = 'sent' | 'off' | string
 export interface ReportRow { id: string; project_id: string; task_id: string; title: string; step: string; lines: string[]; sent: Record<string, SentState>; created_at: string }
 export interface ChannelSetting { on: boolean; pdf: boolean }
 export interface ProjectSettings {
+  rev?: number                 // goes up with every save, so two people saving at once do not wipe each other out
   every?: 'step' | 'end'
   gmail?: ChannelSetting; discord?: ChannelSetting & { secret?: string | null }; slack?: ChannelSetting & { secret?: string | null; channel?: string | null }
   rules?: Array<{ id: string; text: string; from: string; at: string }>

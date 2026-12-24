@@ -166,7 +166,7 @@ function Email() {
 }
 
 export function Preferences({ first }: { first?: string }) {
-  const { data, act } = useStore(), person = usePerson(), [tab, setTab] = useState<'reports' | 'rules' | 'limits' | 'account'>(first === 'account' ? 'account' : 'reports'), [rule, setRule] = useState('')
+  const { data, act } = useStore(), person = usePerson(), [tab, setTab] = useState<'reports' | 'rules' | 'limits' | 'account'>(first === 'account' || first === 'rules' || first === 'limits' ? first : 'reports'), [rule, setRule] = useState('')
   return (<>
     <Head title="Preferences" />
     <Tabs label="Preferences" value={tab} onPick={setTab} items={[{ id: 'reports', label: 'Reports' }, { id: 'rules', label: 'Rules', count: data.rules.length }, { id: 'limits', label: 'Limits' }, { id: 'account', label: 'Account and colours' }]} />

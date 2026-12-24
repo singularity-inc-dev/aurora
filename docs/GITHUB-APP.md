@@ -12,7 +12,7 @@ There is no server-wide GitHub token: a token that could write to any repo a tea
    - Expire user authorization tokens: not used.
    - **Setup URL: `https://<your-domain>/`** (the site root, nothing after it). Tick "Redirect on update". GitHub sends people back there with `?installation_id=...&state=...`.
    - Webhook: untick Active (Aurora does not use webhooks from GitHub).
-   - Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Metadata: Read-only**. Nothing else.
+   - Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Metadata: Read-only**, **Checks: Read-only** (so Aurora can refuse a merge when a check on GitHub is red). Nothing else.
    - Where can it be installed: **Any account**.
 2. **Make a private key** on the App page ("Generate a private key"). A `.pem` file downloads.
 3. **Set three settings in Vercel** (Production and Preview):

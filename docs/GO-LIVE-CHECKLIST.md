@@ -23,7 +23,7 @@ Paste values only into Vercel. Never into chat, files or commits.
 
 ## 2. Database migrations (Supabase → SQL editor), in this order
 
-`001` … `014` from `web/supabase/migrations/`, each once, in number order. 013 is the handover app, 014 adds several projects, the workspace and the live view, see `docs/HANDOVER-APP.md`. Migrations 006, 008, 009, 010, 011 and 012 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. 012 adds one small table, `mail_tests`, that counts the admin's "Send a test email to me" presses (3 an hour). Both only add; nothing is dropped.
+`001` … `015` from `web/supabase/migrations/`, each once, in number order. 013 is the handover app, 014 adds several projects, the workspace and the live view, 015 the saved chats, see `docs/HANDOVER-APP.md`. Migrations 006, 008, 009, 010, 011 and 012 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. 012 adds one small table, `mail_tests`, that counts the admin's "Send a test email to me" presses (3 an hour). Both only add; nothing is dropped.
 
 ### Email with Gmail (SMTP)
 1. In your Google account turn on **2-Step Verification** (Security, 2-Step Verification). App passwords do not exist without it.

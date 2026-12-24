@@ -4,7 +4,7 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 
 ## Switch it on
 
-1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` and then `014_projects_and_workspace.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
+1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` , `014_projects_and_workspace.sql` and then `015_chats.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
 2. **Settings.** The same ones as before, in Vercel. `PILOT_CREDITS` is new and optional: how many of Hardy's credits a new space starts with (500 when left out).
 3. **Deploy**, then open `/api/health`. `green` must be `true` and `schema.missingMigrations` must be empty.
 
@@ -94,3 +94,10 @@ Not tested: a signed-in Claude Code or Codex, the live Supabase project, Gemini,
 ## See the screens without a server
 
 `pnpm preview:screens` in `web/` opens every screen with made-up people and jobs. It is never part of the real site.
+
+## Chats and the workflow canvas
+
+- **Chats** (`#home`, `#chat-ID`): every conversation with Hardy is saved in `talks` and `talk_lines` (migration 015). Only the person who wrote a chat can list, open, rename, pin, find or delete it; the jobs handed over in it stay with the team. Keys pasted by accident are cut out before saving. Hardy reads the earlier lines from the database, never from the browser. A person's chats go with their account and are in "Download my data".
+- **Workflow** (`#flow`, `#flow-ID`, `#flow-all`): one drawing of what goes into what. `src/next/graph.ts` works it out from the job as it is; nothing about it is stored. Press a box for what went in and what came out, Replay for how it went, Everything for all jobs of the project.
+- **Menu**: Home, Workspace (Board, Live code, Queue), Workflow, Results (Finished jobs, Reports, Ledger), Projects, Team and agents, Credits, Preferences. Old addresses such as `#queue` and `#ledger` still work.
+- **Before a merge** Aurora compares the exact commit on GitHub with the files the job may change, and refuses when a check on GitHub is red (`seenOnGithub`).

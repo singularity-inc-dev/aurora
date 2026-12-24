@@ -3,7 +3,7 @@ import { requireMember } from './_lib/auth.js'
 import { projectOf } from './_lib/types.js'
 import { appendLedger } from './_lib/ledger.js'
 import { checkApprove } from './_lib/rules.js'
-import { mergeBranch } from './_lib/github.js'
+import { mergeBranch, seenOnGithub } from './_lib/github.js'
 import { projOf, setInstallation } from './_lib/space.js'
 import { appConfigured } from './_lib/githubapp.js'
 import { getStore } from './_lib/store.js'
@@ -29,6 +29,13 @@ export default route(['POST'], async req => {
   }
   const waits = await builtOnRefusal(store, t)
   if (waits) throw new HttpError(409, 'built_on', waits)
+  const proj = await projOf(store, me.projectId, t).catch(e => { if (e instanceof HttpError && e.status === 404) return null; throw e })
+  const linked = proj?.repo ?? null, installation = proj?.installation ?? null, into = t.card?.base ?? proj?.base ?? null
+  const canMerge = t.external && linked !== null && !!installation && appConfigured()
+  if (canMerge && t.card) {
+    const bad = await seenOnGithub(installation!, linked!, into, sha, t.claims)
+    if (bad) { try { await appendLedger(store, { who: 'Hardy', what: `Refused to merge "${t.title}": ${bad.code.replace(/_/g, ' ')}, as seen on GitHub`, allowed_by: 'Team rule', model: 'none', kind: 'blocked', project_id: me.projectId }) } catch { /* best effort */ } throw new HttpError(409, bad.code, bad.message) }
+  }
   // Compare-and-set: succeeds only while the task still has no outcome and the same head. A double tap gets 409 below.
   const now = new Date().toISOString()
   const done = await store.patchTask(id, { outcome: 'accepted', merged_at: now }, { outcome: null, head_sha: sha })
@@ -37,9 +44,6 @@ export default route(['POST'], async req => {
   // to it (the installation was checked with GitHub when it was connected). The merge uses a short-lived token for that one repo.
   // No server-wide token exists, so no team can reach another team's repo. If GitHub refuses, the claim is released so the owner can retry or decline.
   let real = ''
-  const proj = await projOf(store, me.projectId, t).catch(e => { if (e instanceof HttpError && e.status === 404) return null; throw e })
-  const linked = proj?.repo ?? null, installation = proj?.installation ?? null, into = t.card?.base ?? proj?.base ?? null
-  const canMerge = t.external && linked !== null && !!installation && appConfigured()
   if (canMerge) {
     try {
       const m = await mergeBranch(installation!, linked!, t.branch, sha, t.title, t.card ? 'merge' : 'squash', into)

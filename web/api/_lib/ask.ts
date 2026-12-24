@@ -65,5 +65,5 @@ export async function askHardy(me: Principal, message: string, past: Array<{ rol
     return { reply: text, source: 'gemini', label: AGENT_LABEL, model: 'gemini' }
   }
   await log('Answered a chat message from the ledger and state (model unavailable)', 'agents', 'none')
-  return { reply: now.plain ? redact(now.plain, secrets) : templateAnswer(ctx, message), source: 'template', label: null, model: 'none' }
+  return { reply: now.plain ? redact(now.plain, secrets) : project && !now.facts ? 'No job is open in this project right now.' : templateAnswer(ctx, message), source: 'template', label: null, model: 'none' }
 }

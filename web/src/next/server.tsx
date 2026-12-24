@@ -6,9 +6,10 @@ import { STORAGE_MESSAGE, setStorageDown, useStorageDown } from '../storage'
 import { StoreProvider, go, usePage, type Actions } from './store'
 import Hardy from './Hardy'
 import { Toast, type Say } from './ui'
-import type { Branches, Changes, Data, Here, Live } from './types'
+import type { Branches, Changes, Data, Here, Line, Live } from './types'
 
-const LOOK_AGAIN_MS = 10_000
+/** Every look reads the whole space, so it happens often only while something can change by itself: a job that runs or waits in line. */
+const LOOK_AGAIN_MS = 10_000, QUIET_MS = 45_000
 export const explain = (r: { down: boolean; message: string }) => (r.down ? 'The server could not be reached. Try again in a moment.' : r.message)
 type Signed = { token: string; me: { name: string; role: 'admin' | 'member'; owner: string; projectId: string; project: string } }
 export const enter = (r: Signed) => setSession({ token: r.token, ...r.me })
@@ -27,7 +28,8 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
   const setProject = useCallback((id: string) => { at.current = id; setPicked(id); try { if (s) localStorage.setItem(PICKED + s.projectId, id) } catch { /* private window */ } }, [s?.projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let id = 'first'; try { id = localStorage.getItem(PICKED + s?.projectId) ?? 'first' } catch { /* private window */ } at.current = id; setPicked(id) }, [s?.projectId])
   // A link to a job opens the project that job is in. A project that was removed falls back to the first one.
-  useEffect(() => { if (!data) return; const m = /^(?:job|result|review|handover|flow)[-/](.+)$/.exec(page), j = m && data.jobs.find(x => x.id === m[1]); if (j && j.project !== at.current) setProject(j.project); else if (!data.projects.some(p => p.id === at.current)) setProject('first') }, [page, data, setProject])
+  useEffect(() => { if (!data) return; const m = /^(?:job|result|review|handover|flow)[-/](.+)$/.exec(page), j = m ? data.jobs.find(x => x.id === m[1]) : data.talks.find(t => 'chat-' + t.id === page); if (j && j.project !== at.current) setProject(j.project); else if (!data.projects.some(p => p.id === at.current)) setProject('first') }, [page, data, setProject])
+  const busy = useRef(false); busy.current = !data || data.jobs.some(j => j.state === 'working' || j.state === 'queued')
   const load = useCallback(async () => {
     const mine = ++turn.current, r = await api<{ state: Data }>('/handover?action=state', undefined, 25_000)
     if (mine !== turn.current) return // an answer to a newer question is on its way
@@ -35,9 +37,9 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
   }, [])
   useEffect(() => {
     if (!s) { setData(null); return }
-    load(); const id = setInterval(() => { if (!document.hidden) load() }, LOOK_AGAIN_MS), back = () => { if (!document.hidden) load() }
-    document.addEventListener('visibilitychange', back)
-    return () => { clearInterval(id); document.removeEventListener('visibilitychange', back) }
+    load(); let id: ReturnType<typeof setTimeout>; const again = () => { id = setTimeout(() => { if (!document.hidden) load(); again() }, busy.current ? LOOK_AGAIN_MS : QUIET_MS) }, back = () => { if (!document.hidden) load() }
+    again(); document.addEventListener('visibilitychange', back)
+    return () => { clearTimeout(id); document.removeEventListener('visibilitychange', back) }
   }, [s?.token, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // GitHub sent the person back after connecting: say how it went and look again.
@@ -47,14 +49,14 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
   const act = useMemo<Actions>(() => {
     const bad = (r: ApiResult<unknown> & { ok: false }) => { setSay({ kind: 'bad', text: explain(r) }); return null }
     const job = async (action: string, body: Record<string, unknown>, done?: string) => {
-      turn.current++; const r = await api<{ state: Data; id?: string; asked?: boolean }>(`/handover?action=${action}`, { method: 'POST', body }, 60_000)
+      turn.current++; const r = await api<{ state: Data; id?: string; talk?: string | null; line?: Line; asked?: boolean }>(`/handover?action=${action}`, { method: 'POST', body }, 60_000)
       if (!r.ok) { bad(r); load(); return null }
       turn.current++; setData(r.data.state); if (done) setSay({ kind: 'ok', text: done }); return r.data
     }
     const yes = async (p: Promise<unknown>) => (await p) !== null
     const leave = async (path: string, body: Record<string, unknown>) => { const r = await api<{ url: string }>(path, { method: 'POST', body }, 30_000); if (!r.ok) return bad(r); location.href = r.data.url; return true }
     return {
-      read: async b => (await job('read', { project: at.current, ...b }))?.id ?? null, edit: (id, patch) => yes(job('edit', { id, ...patch })), go: ids => yes(job('go', { ids })),
+      read: async b => { const r = await job('read', { project: at.current, ...b }); return r?.id ? { id: r.id, talk: r.talk ?? null, line: r.line } : null }, edit: (id, patch) => yes(job('edit', { id, ...patch })), go: ids => yes(job('go', { ids })),
       stop: id => yes(job('stop', { id })), limits: (id, b) => yes(job('limits', { id, ...b }, 'New limits are saved.')), retry: id => yes(job('retry', { id })), drop: id => yes(job('drop', { id }, 'Deleted.')), say: (id, text) => yes(job('say', { id, text })),
       approve: async j => { const r = await api<{ message: string }>('/approve', { method: 'POST', body: { taskId: j.id, headSha: j.headSha } }, 45_000); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: r.data.message }); await load(); return r.ok },
       decline: async (id, reason) => { const r = await api('/reject', { method: 'POST', body: { taskId: id, reason } }); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: 'Declined. Nothing was merged, and your reason is now a rule.' }); await load(); return r.ok },
@@ -66,7 +68,10 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
       project: async b => (await job('project', b, b.id ? 'Saved.' : 'Project added.'))?.id ?? null, dropProject: id => yes(job('project-drop', { id }, 'Removed from Aurora. GitHub was not touched.')),
       branches: async id => { const r = await api<Branches>(`/handover?action=branches&project=${encodeURIComponent(id)}`, undefined, 20_000); return r.ok ? r.data : null },
       note: async b => (await job('note', { project: at.current, ...b }))?.id ?? null, dropNote: id => yes(job('note-drop', { id }, 'Note deleted.')), chat: text => yes(job('chat', { project: at.current, text })),
-      ask: async (text, past) => { const r = await api<{ reply: string }>('/handover?action=ask', { method: 'POST', body: { text, past, project: at.current } }, 45_000); return r.ok ? r.data.reply : bad(r) },
+      ask: async (text, talk) => { const r = await api<{ reply: string; talk: string | null; lines: Line[] }>('/handover?action=ask', { method: 'POST', body: { text, talk, project: at.current } }, 45_000); if (!r.ok) return bad(r); void load(); return r.data },
+      talk: async id => { const r = await api<{ lines: Line[] }>(`/handover?action=talk&id=${encodeURIComponent(id)}`, undefined, 20_000); return r.ok ? r.data.lines : r.code === 'no_chat' ? null : bad(r) },
+      findTalks: async q => { const r = await api<{ hits: Array<{ id: string; line: string | null }> }>(`/handover?action=talks&q=${encodeURIComponent(q)}`, undefined, 20_000); return r.ok ? r.data.hits : bad(r) ?? [] },
+      saveTalk: (id, b) => yes(job('talk-save', { id, ...b })), dropTalk: id => yes(job('talk-drop', { id }, 'Chat deleted. The jobs in it stay.')),
       pass: (id, to) => yes(job('pass', { id, to }, to ? 'Offered. It stays yours until they say yes.' : 'Taken back.')), answerPass: (id, y) => yes(job('pass-answer', { id, yes: y }, y ? 'It is your job now.' : undefined)), repeat: (b, done) => yes(job('repeat', b, done)),
       here: async b => { const r = await api<{ here: Here[]; live: Live[] }>('/handover?action=here', { method: 'POST', body: { project: at.current, ...b } }, 8000); return r.ok ? r.data : null },
       changes: async id => { const r = await api<Changes>(`/handover?action=changes&id=${encodeURIComponent(id)}`, undefined, 30_000); return r.ok ? r.data : bad(r) },

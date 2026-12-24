@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type RowKind, type SpaceRow, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type RowKind, type SpaceRow, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 
 export class ConflictError extends Error {}
@@ -104,6 +104,8 @@ export interface Store {
   // Jobs (migration 013). Every method throws jobs_unavailable if the tables are not there yet.
   /** Rename a space, mark it as a team, or save its settings. Returns null if the name is taken or the project is gone. */
   patchProject(id: string, patch: { name?: string; solo?: boolean; settings?: ProjectSettings }): Promise<Project | null>
+  /** Writes the settings only if they are still the ones that were read (`rev`). False = somebody else saved in between. */
+  swapSettings(id: string, settings: ProjectSettings, rev: number | null): Promise<Project | false>
   /** Everyone, in any team, with this address. Only used to sign in by email and to list a person's own spaces. */
   membersByEmail(email: string): Promise<Member[]>
   agents(project: string): Promise<AgentRow[]>
@@ -127,6 +129,15 @@ export interface Store {
   /** Read, change, write only if nobody else changed it meanwhile. `change` returns null to leave it as it is. */
   changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null): Promise<SpaceRow | null>
   dropRow(id: string): Promise<void>
+  // A person's own chats (migration 015). Reading answers [] when the tables are not there yet.
+  talks(member: string): Promise<Talk[]>
+  talk(id: string): Promise<Talk | null>
+  insertTalk(t: Talk): Promise<void>
+  patchTalk(id: string, patch: Partial<Talk>): Promise<void>
+  dropTalk(id: string): Promise<void>
+  talkLines(talk: string): Promise<TalkLine[]>
+  insertTalkLines(l: TalkLine[]): Promise<void>
+  findTalkLines(talks: string[], word: string): Promise<TalkLine[]>
   /** Does this table (and column) exist? Used only by /api/health. 'error' = storage did not answer properly. */
   probe(table: string, column: string): Promise<'ok' | 'missing' | 'error'>
 }
@@ -165,8 +176,8 @@ class MemoryStore implements Store {
   async patchMember(id: string, patch: Partial<Member>, guard: Guard) { const x = this.mb.find(y => y.id === id); if (!x) return null; for (const [k, v] of Object.entries(guard)) if (((x as unknown as Record<string, unknown>)[k] ?? null) !== v) return null; Object.assign(x, patch); return { ...x } }
   async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
   async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
-  async deleteMember(id: string) { const n = this.mb.length; this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
-  async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
+  async deleteMember(id: string) { const n = this.mb.length; for (const t of this.tk.filter(x => x.member_id === id)) await this.dropTalk(t.id); this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
+  async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); for (const t of this.tk.filter(x => x.project_id === p)) await this.dropTalk(t.id); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
   mt: Array<{ team: string; member: string; created_at: string }> = []
   ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
   private ok(x: object, guard: Guard) { for (const [k, v] of Object.entries(guard)) if (((x as Record<string, unknown>)[k] ?? null) !== v) return false; return true }
@@ -215,6 +226,7 @@ class MemoryStore implements Store {
   }
   async openCredits(team: string, credits: number) { if (!this.tc.some(y => y.team_id === team)) this.tc.push({ team_id: team, credits, seats: 0, seat_status: null, seats_event_at: null }) }
   ag: AgentRow[] = []; ms: JobMessage[] = []; rp: ReportRow[] = []
+  async swapSettings(id: string, settings: ProjectSettings, rev: number | null) { const p = this.pj.find(x => x.id === id); if (!p || (p.settings?.rev ?? null) !== rev) return false as const; p.settings = structuredClone(settings); return { ...p } }
   async patchProject(id: string, patch: { name?: string; solo?: boolean; settings?: ProjectSettings }) {
     const p = this.pj.find(x => x.id === id); if (!p) return null
     if (patch.name && this.pj.some(x => x.id !== id && x.name.toLowerCase() === patch.name!.toLowerCase())) return null
@@ -243,6 +255,15 @@ class MemoryStore implements Store {
   async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { const old = this.sr.find(x => x.id === r.id); this.sr = this.sr.filter(x => x.id !== r.id).concat({ ...structuredClone(r), rev: (old?.rev ?? 0) + 1, updated_at: new Date().toISOString() }) }
   async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) { const x = this.sr.find(y => y.id === id); if (!x) return null; const next = change(structuredClone(x.data)); if (next) Object.assign(x, { data: structuredClone(next), rev: x.rev + 1, updated_at: new Date().toISOString() }); return structuredClone(x) }
   async dropRow(id: string) { this.sr = this.sr.filter(x => x.id !== id) }
+  tk: Talk[] = []; tl: TalkLine[] = []
+  async talks(member: string) { return this.tk.filter(t => t.member_id === member).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(t => structuredClone(t)) }
+  async talk(id: string) { const t = this.tk.find(x => x.id === id); return t ? structuredClone(t) : null }
+  async insertTalk(t: Talk) { this.tk.push(structuredClone(t)) }
+  async patchTalk(id: string, patch: Partial<Talk>) { const t = this.tk.find(x => x.id === id); if (t) Object.assign(t, structuredClone(patch)) }
+  async dropTalk(id: string) { this.tk = this.tk.filter(t => t.id !== id); this.tl = this.tl.filter(l => l.talk_id !== id) }
+  async talkLines(talk: string) { return this.tl.filter(l => l.talk_id === talk).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(l => ({ ...l })) }
+  async insertTalkLines(l: TalkLine[]) { this.tl.push(...l.map(x => ({ ...x }))) }
+  async findTalkLines(talks: string[], word: string) { const w = word.toLowerCase(); return this.tl.filter(l => talks.includes(l.talk_id) && l.body.toLowerCase().includes(w)).slice(-200).map(l => ({ ...l })) }
   async markEventLedgered(id: string, seq: number) { const x = this.se.find(y => y.event_id === id); if (x) x.ledger_seq = seq }
   async lastStripeEvent() { const x = [...this.se].sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at)).pop(); return x ? { ...x } : null }
   async customer(team: string) { const x = this.sc.find(y => y.team_id === team); return x ? { ...x } : null }
@@ -344,6 +365,7 @@ class SupabaseStore implements Store {
     const q = `project_id=eq.${encodeURIComponent(p)}`
     const old = (await this.tasks(p)).map(t => t.task_id); for (let i = 0; i < old.length; i += 50) await this.rest(`branch_commits?task_id=in.(${old.slice(i, i + 50).map(encodeURIComponent).join(',')})`, { method: 'DELETE' })
     for (const t of ['space_rows', 'reports', 'job_messages', 'agents', 'runs', 'handover_notes', 'owner_caps', 'task_events']) await this.rest(`${t}?${q}`, { method: 'DELETE' })
+    try { await this.chats(`talks?${q}`, { method: 'DELETE' }) } catch (e) { if (!(e instanceof HttpError && e.code === 'chats_unavailable')) throw e }
     await this.rest(`invites?team=eq.${encodeURIComponent(p)}`, { method: 'DELETE' }); await this.rest(`projects?id=eq.${encodeURIComponent(p)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: null, github_installation_id: null }) })
   }
   private accountsOff(e: unknown) { return e instanceof HttpError && e.code === 'storage' ? new HttpError(503, 'accounts_unavailable', 'Email accounts are not switched on yet (the database needs migrations 011 and 012).') : e }
@@ -399,6 +421,7 @@ class SupabaseStore implements Store {
       throw e
     }
   }
+  async swapSettings(id: string, settings: ProjectSettings, rev: number | null) { return (await this.jobsRest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}&settings->>rev=${rev === null ? 'is.null' : `eq.${rev}`}`, { method: 'PATCH', body: JSON.stringify({ settings }) }))[0] ?? false }
   async patchProject(id: string, patch: { name?: string; solo?: boolean; settings?: ProjectSettings }) {
     try { return (await this.jobsRest<Project[]>(`projects?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }
     catch (e) { if (e instanceof ConflictError) return null; throw e }
@@ -421,8 +444,23 @@ class SupabaseStore implements Store {
   }
   private async space<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'space_unavailable', 'Projects and the workspace are not switched on yet (the database needs migration 014).'); throw e } }
   async rows(project: string, kinds: RowKind[]) {
-    try { return (await this.space<SpaceRow[]>(`space_rows?project_id=eq.${encodeURIComponent(project)}&kind=in.(${kinds.join(',')})&select=*&order=updated_at.desc&limit=400`)).reverse() }
+    // The chat is read by itself: however long it gets, it can never push a project, a note or a repeating job out of the answer.
+    const get = async (k: RowKind[], limit: number) => (k.length ? (await this.space<SpaceRow[]>(`space_rows?project_id=eq.${encodeURIComponent(project)}&kind=in.(${k.join(',')})&select=*&order=updated_at.desc&limit=${limit}`)).reverse() : [])
+    try { return (await Promise.all([get(kinds.filter(k => k !== 'chat'), 1000), get(kinds.filter(k => k === 'chat'), 200)])).flat() }
     catch (e) { if (e instanceof HttpError && e.code === 'space_unavailable') return []; throw e }
+  }
+  private async chats<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'chats_unavailable', 'Saved chats are not switched on yet (the database needs migration 015).'); throw e } }
+  async talks(member: string) { try { return await this.chats<Talk[]>(`talks?member_id=eq.${encodeURIComponent(member)}&select=*&order=updated_at.desc&limit=500`) } catch (e) { if (e instanceof HttpError && e.code === 'chats_unavailable') return []; throw e } }
+  async talk(id: string) { return (await this.chats<Talk[]>(`talks?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
+  async insertTalk(t: Talk) { await this.chats('talks', { method: 'POST', body: JSON.stringify(t) }) }
+  async patchTalk(id: string, patch: Partial<Talk>) { await this.chats(`talks?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }) }
+  async dropTalk(id: string) { await this.chats(`talks?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }) }
+  talkLines(talk: string) { return this.chats<TalkLine[]>(`talk_lines?talk_id=eq.${encodeURIComponent(talk)}&select=*&order=created_at.asc&limit=500`) }
+  async insertTalkLines(l: TalkLine[]) { await this.chats('talk_lines', { method: 'POST', body: JSON.stringify(l) }) }
+  async findTalkLines(talks: string[], word: string) {
+    // The word is only ever a pattern between two stars: signs that mean something to the database are taken out first.
+    const w = word.replace(/[*%_\\"(),]/g, ' ').trim(); if (!talks.length || !w) return []
+    const all: TalkLine[] = []; for (let i = 0; i < talks.length; i += 60) all.push(...await this.chats<TalkLine[]>(`talk_lines?talk_id=in.(${talks.slice(i, i + 60).map(encodeURIComponent).join(',')})&body=ilike.${encodeURIComponent(`*${w}*`)}&select=*&order=created_at.desc&limit=200`)); return all
   }
   async repeatTeams() { try { return [...new Set((await this.space<SpaceRow[]>('space_rows?kind=eq.repeat&select=project_id&limit=1000')).map(r => r.project_id))] } catch { return [] } }
   async row(id: string) { return (await this.space<SpaceRow[]>(`space_rows?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }

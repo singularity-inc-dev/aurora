@@ -20,15 +20,17 @@ import LivePage from './screens/Live'
 import Flow, { FlowBar } from './screens/Flow'
 import './space.css'
 
-const WORK = [['home', 'Home', I.home], ['space', 'Workspace', I.space], ['live', 'Live', I.live], ['flow', 'Workflow', I.flow], ['queue', 'Queue', I.queue], ['results', 'Results', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]] as const
-const SET = [['projects', 'Projects', I.folder], ['agents', 'Agents', I.agents], ['team', 'Team', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
-const BAR = ['home', 'space', 'results'], MORE = [...WORK.filter(x => !BAR.includes(x[0])), ...SET]
-const UNDER: Record<string, string> = { review: 'home', handover: 'home', job: 'queue', result: 'results', plans: 'credits', pay: 'credits', paid: 'credits' }
+const WORK = [['home', 'Home', I.home], ['space', 'Workspace', I.space], ['flow', 'Workflow', I.flow], ['results', 'Results', I.sun]] as const
+const SET = [['projects', 'Projects', I.folder], ['team', 'Team and agents', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
+/** Pages that answer the same question share one place in the menu and one row of tabs. */
+const TABS: Record<string, ReadonlyArray<readonly [string, string, ReactNode]>> = { space: [['space', 'Board', I.space], ['live', 'Live code', I.live], ['queue', 'Queue', I.queue]], results: [['results', 'Finished jobs', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]], team: [['team', 'People', I.team], ['agents', 'Agents', I.agents]] }
+const PAGES: Array<readonly [string, string, ReactNode]> = [...[...WORK, ...SET].filter(x => x[0] !== 'team'), ['team', 'Team', I.team], ...Object.values(TABS).flatMap(t => t.slice(1))]
+const UNDER: Record<string, string> = { chat: 'home', review: 'home', handover: 'home', job: 'space', live: 'space', queue: 'space', result: 'results', reports: 'results', ledger: 'results', agents: 'team', plans: 'credits', pay: 'credits', paid: 'credits' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }
-const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', ...Object.fromEntries([...WORK, ...SET].map(x => [x[0], x[1]])) }
+const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', chat: 'Chat', ...Object.fromEntries(PAGES.map(x => [x[0], x[1]])) }
 
-const useCounts = (): Record<string, number> => { const { data } = useStore(); return { live: data.jobs.filter(j => j.state === 'working').length, results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
+const useCounts = (): Record<string, number> => { const { data } = useStore(); return { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, space: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
 const THIN = 'aurora-side-thin'
 type Item = readonly [string, string, ReactNode]
 export function Side({ at }: { at: string }) {
@@ -41,19 +43,22 @@ export function Side({ at }: { at: string }) {
       <div className="n-foot">{note && <p className="n-note">{note}</p>}<ThemeSwitch full /><a className="n-me" href="#preferences-account" style={{ textDecoration: 'none' }}><Face who={data.me} /><div><b>{me.name}</b><span className="cap">{data.team ?? 'Just you'}</span></div></a></div></aside>)
 }
 
-/** On a phone: four places at the thumb, everything else one tap away. */
+/** On a phone: the four places of the work at the thumb, everything else one tap away. */
 function PhoneBar({ at }: { at: string }) {
   const [more, setMore] = useState(false), n = useCounts(), { data, note } = useStore(), page = usePage()
   useEffect(() => setMore(false), [page])
   return (<>
-    {more && <><button className="n-shade" aria-label="Close the menu" onClick={() => setMore(false)} /><nav className="n-more" aria-label="More pages">{MORE.map(([id, label, icon]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} onClick={() => setMore(false)}>{icon}{label}</a>)}{note && <p className="n-note cap">{note}</p>}<ThemeSwitch full /></nav></>}
-    <nav className="n-tabbar" aria-label="Pages">{WORK.filter(x => BAR.includes(x[0])).map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || MORE.some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
+    {more && <><button className="n-shade" aria-label="Close the menu" onClick={() => setMore(false)} /><nav className="n-more" aria-label="More pages">{SET.map(([id, label, icon]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} onClick={() => setMore(false)}>{icon}{label}</a>)}{note && <p className="n-note cap">{note}</p>}<ThemeSwitch full /></nav></>}
+    <nav className="n-tabbar" aria-label="Pages">{WORK.map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || SET.some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
 }
+
+/** The tabs of a place that holds several pages. Each tab has its own address, so Back and bookmarks work. */
+const Sub = ({ at, name }: { at: string; name: string }) => { const t = TABS[at]; return t && t.some(x => x[0] === name) ? <nav className="n-tabs n-sub" aria-label={NAMES[at]}>{t.map(([id, label]) => <a key={id} href={'#' + id} className={id === name ? 'on' : ''} aria-current={id === name ? 'page' : undefined}>{label}</a>)}</nav> : null }
 
 /** The screens of a signed-in person. `arg` is what follows the page name: a job, a report or a tab. */
 export function Inside({ name, arg }: { name: string; arg: string }) {
   const screen = () => { switch (name) {
-    case 'handover': return <HomeScreen words={arg} />; case 'review': return <HomeScreen card={arg} />; case 'queue': return <Queue />; case 'job': return <JobPage key={arg} id={arg} />
+    case 'chat': return <HomeScreen chat={arg} />; case 'handover': return <HomeScreen words={arg} />; case 'review': return <HomeScreen card={arg} />; case 'queue': return <Queue />; case 'job': return <JobPage key={arg} id={arg} />
     case 'results': return <Results />; case 'result': return <Results id={arg} />; case 'reports': return <Reports id={arg} />; case 'ledger': return <LedgerPage />
     case 'space': return <Space />; case 'live': return <LivePage />; case 'flow': return <Flow id={arg} />; case 'projects': return <Projects />
     case 'agents': return <Agents />; case 'team': return <TeamPage />; case 'credits': return <Credits />; case 'plans': return <Plans />
@@ -61,7 +66,7 @@ export function Inside({ name, arg }: { name: string; arg: string }) {
   } }
   if (name === 'setup') return <Setup />
   const at = UNDER[name] ?? (NAMES[name] ? name : 'home')
-  return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={[...WORK, ...SET]} /><FlowBar /><main className="n-main"><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
+  return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={PAGES} /><FlowBar /><main className="n-main"><Sub at={at} name={name} /><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
 }
 export function where(page: string) {
   const cut = page.search(/[-/]/), raw = cut < 0 ? page : page.slice(0, cut)

@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Branches, Changes, Data, Here, Job, Live, Proj } from './types'
+import type { Branches, Changes, Data, Here, Job, Line, Live, Proj } from './types'
 
 /** Everything a person can do. Each one asks the server and answers true when it worked; a refusal is shown on screen by the provider. */
 export interface Actions {
-  read: (b: { ask: string; id?: string; base?: string | null; model?: string; effort?: string }) => Promise<string | null>
+  read: (b: { ask: string; id?: string; base?: string | null; model?: string; effort?: string; talk?: string }) => Promise<{ id: string; talk: string | null; line?: Line } | null>
   edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; hours?: number; stepAgent?: { step: string; agent: string }; base?: string | null; model?: string; effort?: string }) => Promise<boolean>
   go: (ids: string[]) => Promise<boolean>
   stop: (id: string) => Promise<boolean>
@@ -27,8 +27,13 @@ export interface Actions {
   note: (b: { id?: string; rev?: number; title: string; body: string }) => Promise<string | null>
   dropNote: (id: string) => Promise<boolean>
   chat: (text: string) => Promise<boolean>
-  /** A question to Hardy that is no job. Answers his words. */
-  ask: (text: string, past: Array<{ me: boolean; text: string }>) => Promise<string | null>
+  /** A question to Hardy that is no job. Answers his words and the chat they were saved in. */
+  ask: (text: string, talk?: string) => Promise<{ reply: string; talk: string | null; lines: Line[] } | null>
+  /** Everything said in one of this person's saved chats. */
+  talk: (id: string) => Promise<Line[] | null>
+  findTalks: (q: string) => Promise<Array<{ id: string; line: string | null }>>
+  saveTalk: (id: string, b: { title?: string; pinned?: boolean }) => Promise<boolean>
+  dropTalk: (id: string) => Promise<boolean>
   pass: (id: string, to: string | null) => Promise<boolean>
   answerPass: (id: string, yes: boolean) => Promise<boolean>
   repeat: (b: Record<string, unknown>, done?: string) => Promise<boolean>

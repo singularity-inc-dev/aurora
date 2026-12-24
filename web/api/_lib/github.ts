@@ -1,5 +1,6 @@
 import { HttpError } from './http.js'
 import { asInstallation, fail, installationToken, reasonOf } from './githubapp.js'
+import { outsideClaims } from './core/index.js'
 
 /** "owner/repo" from a stored https://github.com/owner/repo link, or null. */
 export const repoSlug = (url: string | null | undefined) => { const m = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(url ?? ''); return m ? `${m[1]}/${m[2]}` : null }
@@ -52,4 +53,19 @@ export async function mergeBranch(installationId: string, slug: string, branch: 
   if (m.status === 403 || m.status === 404) throw new HttpError(409, 'merge_blocked', `GitHub did not allow the merge${why ? `: ${why}` : ''}. The App may be missing permission on this repo. Nothing was merged.`)
   fail('merge', m.status, m)
   throw new Error('unreachable')
+}
+
+/**
+ * Looks at the finished commit on GitHub itself before it is merged. Until here every "tests pass" and every file name came from the helper on
+ * someone's own computer; this is the one place where Aurora does not take that computer's word for it. Answers why it must not be merged, or null.
+ * A question GitHub does not answer (no checks set up, or the App may not read them) is not held against the job.
+ */
+export async function seenOnGithub(installationId: string, slug: string, into: string | null, sha: string, claims: string[]): Promise<{ code: string; message: string } | null> {
+  const token = await installationToken(installationId, slug.split('/')[1]), gh = <T>(path: string) => asInstallation<T>(token, `/repos/${slug}${path}`)
+  const base = into || (await gh<{ default_branch?: string }>('')).body?.default_branch || 'main'
+  const [diff, runs] = await Promise.all([gh<{ files?: Array<{ filename: string; previous_filename?: string }> }>(`/compare/${encodeURIComponent(base)}...${sha}`), gh<{ check_runs?: Array<{ name: string; conclusion: string | null }> }>(`/commits/${sha}/check-runs?filter=latest&per_page=100`)])
+  const out = diff.status === 200 ? outsideClaims([...new Set((diff.body?.files ?? []).flatMap(f => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename])))], claims) : []
+  if (out.length) return { code: 'outside_files', message: `GitHub shows changes outside this job: ${out.slice(0, 3).join(', ')}${out.length > 3 ? ` and ${out.length - 3} more` : ''}. Nothing was merged.` }
+  const red = runs.status === 200 ? (runs.body?.check_runs ?? []).filter(r => r.conclusion === 'failure' || r.conclusion === 'timed_out').map(r => r.name) : []
+  return red.length ? { code: 'checks_failed', message: `GitHub's own checks fail on this version: ${red.slice(0, 3).join(', ')}. Nothing was merged. Fix it on the branch, or run the check again on GitHub.` } : null
 }

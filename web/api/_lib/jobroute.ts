@@ -9,13 +9,20 @@ import { branchesOf, chatSay, here, noteDrop, noteSave, projIn, projectDrop, pro
 import { appState } from './state.js'
 import { getStore } from './store.js'
 import { appendLedger } from './ledger.js'
+import { addLines, lineView, pastOf, talkDrop, talkFind, talkFor, talkIn, talkSave } from './talks.js'
 import type { ReportRow, Task } from './types.js'
+
+/** Writes the words that became a job into the chat they were typed in. The job exists already, so a chat that cannot be saved never undoes it. */
+async function inTalk(me: Principal, b: Record<string, unknown>, t: Task): Promise<{ talk: string | null; line?: ReturnType<typeof lineView> }> {
+  try { const store = getStore(), k = await talkFor(store, me, b.talk, b.project, t.title); const [l] = await addLines(store, k, [{ who: 'me', body: t.card?.ask ?? t.title, task: t.task_id }]); return { talk: k.id, line: lineView(l) } }
+  catch (e) { if (e instanceof HttpError) return { talk: null }; throw e }
+}
 
 /**
  * Everything the job screens do, inside the one /api/handover function (Vercel's free plan allows 12 functions).
- * GET  ?action=state | changes&id= | pdf&id= | branches&project=
+ * GET  ?action=state | talk&id= | talks&q= | changes&id= | pdf&id= | branches&project=
  * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | pass | pass-answer | repeat | settings | test-place | agent
- *      | project | project-drop | note | note-drop | chat | ask | here (the last two answer without the state)
+ *      | talk-save | talk-drop | project | project-drop | note | note-drop | chat | ask | here (the last two answer without the state)
  * Every POST answers with the fresh state, so the screen never has to guess what happened.
  */
 export async function jobRoute(action: string, req: Req, me: Principal): Promise<{ status?: number; body: Record<string, unknown> }> {
@@ -23,11 +30,13 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   if (req.method === 'GET') {
     if (action === 'state') { await tickJobs(store, me.projectId); return { body: { state: await appState(store, me, req) } } }
     if (action === 'branches') return { body: { ...(await branchesOf(store, me, q1(req.query.project))) } }
+    if (action === 'talk') { const t = await talkIn(store, me, q1(req.query.id)); return { body: { lines: (await store.talkLines(t.id)).map(lineView) } } }
+    if (action === 'talks') { limit(req, 'find', 60, 60_000, me.memberId); return { body: { hits: await talkFind(store, me, q1(req.query.q) ?? '') } } }
     if (action === 'mine') {
       // Everything this person wrote or handed over in this space, as one file they can keep.
-      limit(req, 'mine', 5)
-      const [m, jobs, messages, reports, rows, ledger] = await Promise.all([store.memberById(me.memberId), store.tasks(me.projectId), store.messages(me.projectId), store.reports(me.projectId), store.rows(me.projectId, ['note', 'chat', 'repeat']), store.ledgerTail(me.projectId, 5000)]), own = jobs.filter(t => t.owner === me.owner), ids = new Set(own.map(t => t.task_id))
-      return { body: { data: { made: new Date().toISOString(), you: { name: m?.name, email: m?.email ?? null, role: m?.role, since: m?.created_at }, jobs: own.map(t => ({ title: t.title, state: t.status, outcome: t.outcome, files: t.claims, branch: t.branch, card: t.card })), messages: messages.filter(x => x.who === me.owner || ids.has(x.task_id)).map(x => ({ at: x.created_at, from: x.who, text: x.body })), reports: reports.filter(r => ids.has(r.task_id)).map(r => ({ at: r.created_at, title: r.title, lines: r.lines })), notes: rows.filter(r => r.kind === 'note' && r.data.by === me.name).map(r => r.data), chat: rows.filter(r => r.kind === 'chat' && r.data.who === me.owner).map(r => r.data), repeats: rows.filter(r => r.kind === 'repeat' && r.data.owner === me.owner).map(r => ({ title: r.data.title, days: r.data.days, time: r.data.time })), ledger: ledger.filter(l => l.who.toLowerCase() === me.owner).map(l => ({ at: l.ts, what: l.what })) } } }
+      limit(req, 'mine', 5, 60_000, me.memberId)
+      const [m, jobs, messages, reports, rows, ledger] = await Promise.all([store.memberById(me.memberId), store.tasks(me.projectId), store.messages(me.projectId), store.reports(me.projectId), store.rows(me.projectId, ['note', 'chat', 'repeat']), store.ledgerTail(me.projectId, 5000)]), own = jobs.filter(t => t.owner === me.owner), ids = new Set(own.map(t => t.task_id)), talks = await Promise.all((await store.talks(me.memberId)).filter(t => t.project_id === me.projectId).map(async t => ({ title: t.title, since: t.created_at, lines: (await store.talkLines(t.id)).map(l => ({ at: l.created_at, from: l.who === 'me' ? me.owner : 'hardy', text: l.body })) })))
+      return { body: { data: { made: new Date().toISOString(), you: { name: m?.name, email: m?.email ?? null, role: m?.role, since: m?.created_at }, jobs: own.map(t => ({ title: t.title, state: t.status, outcome: t.outcome, files: t.claims, branch: t.branch, card: t.card })), messages: messages.filter(x => x.who === me.owner || ids.has(x.task_id)).map(x => ({ at: x.created_at, from: x.who, text: x.body })), talks, reports: reports.filter(r => ids.has(r.task_id)).map(r => ({ at: r.created_at, title: r.title, lines: r.lines })), notes: rows.filter(r => r.kind === 'note' && r.data.by === me.name).map(r => r.data), chat: rows.filter(r => r.kind === 'chat' && r.data.who === me.owner).map(r => r.data), repeats: rows.filter(r => r.kind === 'repeat' && r.data.owner === me.owner).map(r => ({ title: r.data.title, days: r.data.days, time: r.data.time })), ledger: ledger.filter(l => l.who.toLowerCase() === me.owner).map(l => ({ at: l.ts, what: l.what })) } } }
     }
     if (action === 'changes') return { body: { ...(await changesOf(store, me, q1(req.query.id))) } }
     if (action === 'pdf') {
@@ -39,26 +48,31 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   }
   if (req.method !== 'POST') throw new HttpError(405, 'method', 'Method not allowed.')
   const b = bodyOf(req), extra: Record<string, unknown> = {}
-  if (action === 'read') { limit(req, 'read', 12); extra.id = (await readJob(store, me, b)).task_id }
+  if (action === 'read') { limit(req, 'read', 12, 60_000, me.memberId); const t = await readJob(store, me, b); extra.id = t.task_id; Object.assign(extra, b.id ? { talk: null } : await inTalk(me, b, t)) }
   else if (action === 'edit') await editJob(store, me, b)
   else if (action === 'go') await goJobs(store, me, b.ids)
   else if (action === 'stop') await stopJob(store, me, b.id)
   else if (action === 'limits') await limitJob(store, me, b)
   else if (action === 'retry') await retryJob(store, me, b.id)
   else if (action === 'drop') await dropDraft(store, me, b.id)
-  else if (action === 'here') { limit(req, 'here', 90); return { body: { ...(await here(store, me, b)) } } }
+  else if (action === 'here') { limit(req, 'here', 90, 60_000, me.memberId); return { body: { ...(await here(store, me, b)) } } }
   else if (action === 'ask') {
-    limit(req, 'chat', 20)
+    limit(req, 'chat', 20, 60_000, me.memberId)
     const text = str(b.text, 2000); if (!text) throw new HttpError(400, 'bad_message', 'Write a question of up to 2000 characters.')
-    const past = (Array.isArray(b.past) ? b.past : []).slice(-8).map(x => x as Record<string, unknown>).filter(x => typeof x?.text === 'string').map(x => ({ role: x.me === true ? 'user' as const : 'model' as const, text: String(x.text).slice(0, 2000) }))
-    return { body: { reply: (await askHardy(me, text, past, str(b.project, 80) ?? undefined)).reply } }
+    // The talk so far is read from what was saved, not taken from the browser. Without the chat tables Hardy still answers, he only forgets.
+    const old = b.talk ? await talkIn(store, me, b.talk) : null, past = old ? pastOf(await store.talkLines(old.id)) : []
+    const reply = (await askHardy(me, text, past, str(b.project, 80) ?? undefined)).reply
+    try { const t = old ?? (await talkFor(store, me, null, b.project, text)); return { body: { reply, talk: t.id, lines: (await addLines(store, t, [{ who: 'me', body: text }, { who: 'hardy', body: reply }])).map(lineView) } } }
+    catch (e) { if (!(e instanceof HttpError) || e.code !== 'chats_unavailable') throw e; return { body: { reply, talk: null, lines: [] } } }
   }
+  else if (action === 'talk-save') await talkSave(store, me, b)
+  else if (action === 'talk-drop') await talkDrop(store, me, b.id)
   else if (action === 'project') extra.id = await projectSave(store, me, b)
   else if (action === 'project-drop') await projectDrop(store, me, b.id)
   else if (action === 'note') extra.id = await noteSave(store, me, b)
   else if (action === 'note-drop') await noteDrop(store, me, b.id)
   else if (action === 'chat') {
-    limit(req, 'chat', 20)
+    limit(req, 'chat', 20, 60_000, me.memberId)
     const text = str(b.text, 2000), p = await projIn(store, me.projectId, b.project); if (!text) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')
     await chatSay(store, me, p.id, text)
     // Hardy only speaks up when he is called, so people can talk to each other.
@@ -71,7 +85,7 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   else if (action === 'swap-answer') await answerSwap(store, me, b)
   else if (action === 'settings') await changeSettings(store, me, b)
   else if (action === 'say') {
-    limit(req, 'chat', 20)
+    limit(req, 'chat', 20, 60_000, me.memberId)
     const t = await jobOf(store, me, b.id, false), text = str(b.text, 2000); if (!text) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')
     const before = (await store.messages(me.projectId)).filter(m => m.task_id === t.task_id).slice(-8)
     await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: me.owner, body: text, created_at: new Date().toISOString() })
@@ -90,7 +104,7 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
     await appendLedger(store, { who: me.name, what: b.remove === true ? `Disconnected ${what}` : typeof b.live === 'boolean' ? `${b.live ? 'Switched on' : 'Switched off'} the live code view for ${what}` : `${b.shared ? 'Shared' : 'Stopped sharing'} ${what} with the team`, allowed_by: me.name, model: 'none', kind: 'manual', project_id: me.projectId })
   }
   else if (action === 'test-place') {
-    limit(req, 'test-place', 3)
+    limit(req, 'test-place', 3, 60_000, me.memberId)
     if (me.role !== 'admin') throw new HttpError(403, 'not_admin', 'Only the admin can send a test.')
     const id = ['gmail', 'discord', 'slack'].find(x => x === b.id), p = await store.project(me.projectId); if (!id || !p) throw new HttpError(400, 'bad_request', 'Pick a place to test.')
     const t = { task_id: 'test', project_id: p.id, owner: me.owner, title: 'Test report' } as Task

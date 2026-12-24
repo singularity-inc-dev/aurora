@@ -34,10 +34,12 @@ export const DISCORD_HOOK = /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\
 const SLACK_TOKEN = /^xoxb-[A-Za-z0-9-]{20,200}$/, SLACK_CHANNEL = /^[CG][A-Z0-9]{6,20}$/
 
 export async function saveSettings(store: Store, me: Principal, change: (s: ProjectSettings) => ProjectSettings) {
-  const p = await store.project(me.projectId); if (!p) throw new HttpError(404, 'not_found', 'That space no longer exists.')
-  const done = await store.patchProject(me.projectId, { settings: change(structuredClone(p.settings ?? {})) })
-  if (!done) throw new HttpError(404, 'not_found', 'That space no longer exists.')
-  return done
+  for (let i = 0; i < 8; i++) {
+    const p = await store.project(me.projectId); if (!p) throw new HttpError(404, 'not_found', 'That space no longer exists.')
+    const rev = p.settings?.rev ?? null, done = await store.swapSettings(me.projectId, { ...change(structuredClone(p.settings ?? {})), rev: (rev ?? 0) + 1 }, rev)
+    if (done) return done
+  }
+  throw new HttpError(409, 'busy', 'Someone else changed the settings at the same moment. Try again.')
 }
 export const addRule = (s: ProjectSettings, text: string, from: string): ProjectSettings => {
   const rules = s.rules ?? []
