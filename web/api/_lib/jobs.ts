@@ -22,6 +22,13 @@ export const JOB_NOTE = 'j-'
 /** An agent that said nothing for this long while building has gone quiet: its step goes back to waiting. */
 export const QUIET_MS = 20 * 60_000
 const WINDOW_H = { night: 16, weekend: 84, days: 24 * 14 } as const
+/** The time limits a person can pick, in hours. */
+export const HOURS = [2, 4, 8, 16, 84, 336]
+export const hoursOf = (c: Pick<Card, 'hours' | 'back'>) => c.hours ?? WINDOW_H[c.back]
+const badHours = () => new HttpError(400, 'bad_hours', 'The time limit must be a whole number of hours from 1 to 336.')
+const hoursIn = (v: unknown) => { const h = Number(v); if (!Number.isInteger(h) || h < 1 || h > 336) throw badHours(); return h }
+/** Hardy's own suggestion: about half again what the work should need, never above the team's usual limit. Time leaves room for a plan's usage limit to come back. */
+export const suggest = (minutes: number, credits: number, most: number) => ({ cap: Math.min(most, Math.max(100, Math.ceil((credits * 1.5) / 50) * 50)), hours: minutes <= 480 ? 16 : minutes <= 2400 ? 84 : 336 })
 const live = (t: Task) => !!t.card && t.outcome === null
 export const queued = (t: Task) => live(t) && t.status === 'proposed' && !!t.card!.queued_at
 export const running = (t: Task) => live(t) && t.status === 'handed_over'
@@ -122,7 +129,7 @@ function assign(steps: CardStep[], me: Principal, agents: AgentRow[], allowed: s
 export async function readJob(store: Store, me: Principal, b: Record<string, unknown>): Promise<Task> {
   const ask = one(b.ask, 4000); if (ask.length < 8) throw new HttpError(400, 'too_short', 'Write what should be finished when you come back.')
   const project = await store.project(me.projectId), s = settingsOf(project)
-  const capCredits = b.capCredits === undefined ? s.limits.cap : Number(b.capCredits); if (!Number.isInteger(capCredits) || capCredits < 10 || capCredits > CAP_MAX) throw new HttpError(400, 'bad_cap', CAP_WORDS)
+  const asked = b.capCredits !== undefined, capCredits = asked ? Number(b.capCredits) : s.limits.cap; if (!Number.isInteger(capCredits) || capCredits < 10 || capCredits > CAP_MAX) throw new HttpError(400, 'bad_cap', CAP_WORDS)
   const back = b.back === 'weekend' || b.back === 'days' ? b.back : 'night'
   let r = fromWords(ask), why: string | null = modelReady() ? null : 'off'
   if (modelReady()) {
@@ -131,14 +138,17 @@ export async function readJob(store: Store, me: Principal, b: Record<string, unk
     try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000 })) }
     catch (e) { why = e instanceof HttpError && e.code === 'rate_limited' ? 'busy' : 'failed' }
   }
-  const [agents, members] = await Promise.all([store.agents(me.projectId), store.members(me.projectId)]), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null
+  const [agents, members, runs, tasks] = await Promise.all([store.agents(me.projectId), store.members(me.projectId), store.runs(me.projectId), store.tasks(me.projectId)]), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null
   const owners = s.areas.filter(a => r.writes.some(w => outsideClaims([w], [a.path]).length === 0)).map(a => a.owner)
   const { title, writes, ...rest } = r
   const card: Card = { rev: 1, ...rest, steps: assign(rest.steps, me, agents, allowed, owners, members), cap_credits: capCredits, hardy_credits: 0, back, queued_at: null, after: [], yields: [], swap: null }
   card.hardy_credits = hardyCredits(card)
+  const mins = card.steps.reduce((n, x) => n + x.minutes, 0), best = suggest(mins, mins * agentRate(runs, tasks) + card.hardy_credits, s.limits.cap)
+  if (!asked) card.cap_credits = best.cap
+  card.hours = b.hours !== undefined ? hoursIn(b.hours) : b.back !== undefined ? WINDOW_H[back] : best.hours
   const old = b.id ? await jobOf(store, me, b.id) : null
   if (old && (old.status !== 'proposed' || old.card.queued_at)) throw new HttpError(409, 'started', 'This job is already handed over.')
-  const patch = { title, claims: writes, card, est_cents: capCredits * CENTS_PER_CREDIT }
+  const patch = { title, claims: writes, card, est_cents: card.cap_credits * CENTS_PER_CREDIT }
   let t: Task
   if (old) t = (await store.patchTask(old.task_id, { ...patch, card: { ...card, rev: old.card.rev + 1 } }, { status: 'proposed' })) ?? old
   else {
@@ -163,6 +173,7 @@ export async function editJob(store: Store, me: Principal, b: Record<string, unk
   const st = b.stepAgent && typeof b.stepAgent === 'object' ? (b.stepAgent as Record<string, unknown>) : null
   if (st) { const a = await store.agent(String(st.agent)); if (!a || a.project_id !== me.projectId || (a.member_id !== me.memberId && !a.shared)) throw new HttpError(403, 'not_shared', 'That agent is not shared with you.') }
   const cc = b.capCredits === undefined ? null : Number(b.capCredits); if (cc !== null && (!Number.isInteger(cc) || cc < 10 || cc > CAP_MAX)) throw new HttpError(400, 'bad_cap', CAP_WORDS)
+  const hh = b.hours === undefined ? null : hoursIn(b.hours)
   if (cc !== null) await store.patchTask(t.task_id, { est_cents: cc * CENTS_PER_CREDIT }, { status: 'proposed' })
   await store.patchCard(t.task_id, c => {
     if (c.queued_at) return null
@@ -172,6 +183,7 @@ export async function editJob(store: Store, me: Principal, b: Record<string, unk
     const add = one(b.addCheck, 160); if (add && c.checks.length < 10) c.checks = [...c.checks.filter(x => x.kind !== 'tests'), { id: uid(), text: add, how: 'A test the agent writes for it, or you look', kind: 'proof', state: 'waiting', proof: null }, ...c.checks.filter(x => x.kind === 'tests')]
     if (Number.isInteger(b.pick) && c.question?.options[b.pick as number]) c.question.pick = b.pick as number
     if (cc !== null) c.cap_credits = cc
+    if (hh !== null) c.hours = hh
     if (st) c.steps = c.steps.map(x => (x.id === st.step ? { ...x, agent: String(st.agent) } : x))
     c.hardy_credits = hardyCredits(c)
     return c
@@ -216,7 +228,7 @@ async function start(store: Store, t: Task, after: string[]) {
   const at = now(), ms = Date.now(), c = t.card!
   await store.patchCard(t.task_id, x => ({ ...x, after }))
   if (!(await store.patchTask(t.task_id, { status: 'handed_over', approved_at: c.queued_at, started_at: at, ready_state: null, evidence: null, finished_at: null, checks_result: null }, { status: 'proposed' }))) return
-  const run: Run = { project_id: t.project_id, task_id: t.task_id, note_id: JOB_NOTE + t.task_id, owner: t.owner, state: 'running', started_at: at, last_step_at: at, window_end: new Date(ms + WINDOW_H[c.back] * 3_600_000).toISOString(), handover_cap_cents: t.est_cents, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: WINDOW_H[c.back] * 60, step_timeout_minutes: QUIET_MS / 60_000, retries: 0, max_retries: 0, step_count: 0, ticket_done: false, blocked_reason: null, worker: 'agent' }
+  const run: Run = { project_id: t.project_id, task_id: t.task_id, note_id: JOB_NOTE + t.task_id, owner: t.owner, state: 'running', started_at: at, last_step_at: at, window_end: new Date(ms + hoursOf(c) * 3_600_000).toISOString(), handover_cap_cents: t.est_cents, task_cap_cents: t.est_cents, task_spent_cents: 0, task_minutes: hoursOf(c) * 60, step_timeout_minutes: QUIET_MS / 60_000, retries: 0, max_retries: 0, step_count: 0, ticket_done: false, blocked_reason: null, worker: 'agent' }
   const old = (await store.runs(t.project_id)).find(r => r.task_id === t.task_id)
   if (old) await store.patchRun(t.task_id, { ...run, task_spent_cents: old.task_spent_cents }, { state: old.state })
   else try { await store.insertRun(run) } catch (e) { if (!(e instanceof ConflictError)) throw e }
@@ -352,12 +364,13 @@ export async function mirror(store: Store, me: Principal, x: Record<string, unkn
   return { ok: true, shown: !!t }
 }
 
-async function stuckJob(store: Store, t: Task, why: string) {
+async function stuckJob(store: Store, t: Task, why: string, by: string | null = null) {
   const c = t.card!, n = c.steps.filter(s => s.state === 'done').length
-  if (!(await store.patchTask(t.task_id, { status: 'handed_back', finished_at: now(), ready_state: 'blocked', checks_result: 'not-tested', evidence: [{ check: 'run', ok: false, detail: why }] }, { status: 'handed_over' }))) return
+  if (!(await store.patchTask(t.task_id, { status: 'handed_back', finished_at: now(), ready_state: 'blocked', checks_result: 'not-tested', evidence: [{ check: by ? 'stopped' : 'run', ok: false, detail: why }] }, { status: 'handed_over' }))) return
+  await store.patchCard(t.task_id, x => { const y = current(x); if (y?.state !== 'working') return null; y.state = 'waiting'; return x })
   await store.patchRun(t.task_id, { state: 'blocked', blocked_reason: why.slice(0, 500) }, { state: 'running' })
-  await say(store, t, 'Hardy', `Stopped "${t.title}": ${why.slice(0, 200)}`, 'blocked', 'Team rule')
-  await report(store, (await store.task(t.task_id)) ?? t, `${t.title} is stuck`, `After step ${n} of ${c.steps.length}`, [why, 'Nothing was merged. Open the job to try again or drop it.'], true)
+  await say(store, t, by ?? 'Hardy', `Stopped "${t.title}"${by ? ` after ${n} of ${c.steps.length} steps` : `: ${why.slice(0, 200)}`}`, by ? 'manual' : 'blocked', by ?? 'Team rule')
+  await report(store, (await store.task(t.task_id)) ?? t, `${t.title} ${by ? 'was stopped' : 'is stuck'}`, `After step ${n} of ${c.steps.length}`, [why, `Nothing was merged. Finished steps are kept. Open the job to ${by ? 'continue' : 'try again'} or drop it.`], true)
   await startReady(store, t.project_id!)
 }
 
@@ -387,13 +400,28 @@ export async function stopJob(store: Store, me: Principal, id: unknown) {
   }
   const cur = (await store.task(t.task_id))!
   if (!running(cur)) throw new HttpError(409, 'not_running', 'This job is not running.')
-  await stuckJob(store, cur, `${me.name} stopped it.`)
+  await stuckJob(store, cur, `${me.name} stopped it.`, me.name)
+}
+/** New limits for a job that is waiting, running or stopped. Without this a job that hit its limit could never go on. */
+export async function limitJob(store: Store, me: Principal, b: Record<string, unknown>) {
+  const t = await jobOf(store, me, b.id), run = (await store.runs(me.projectId)).find(r => r.task_id === t.task_id), spent = run ? Math.ceil(run.task_spent_cents / CENTS_PER_CREDIT) : 0
+  if (t.outcome || t.ready_state === 'ready') throw new HttpError(409, 'finished', 'This job is finished, so its limits no longer matter.')
+  const cc = b.capCredits === undefined ? t.card.cap_credits : Number(b.capCredits); if (!Number.isInteger(cc) || cc < 10 || cc > CAP_MAX) throw new HttpError(400, 'bad_cap', CAP_WORDS)
+  if (cc <= spent) throw new HttpError(422, 'below_spent', `The agents have already used ${spent} credits. Pick a higher limit.`)
+  const hh = b.hours === undefined ? hoursOf(t.card) : hoursIn(b.hours), end = run ? Date.parse(run.started_at) + hh * 3_600_000 : 0
+  if (running(t) && end <= Date.now()) throw new HttpError(422, 'below_spent', 'The job has already run longer than that. Pick a longer time.')
+  await store.patchCard(t.task_id, c => ({ ...c, cap_credits: cc, hours: hh }))
+  await store.patchTask(t.task_id, { est_cents: cc * CENTS_PER_CREDIT }, { outcome: null })
+  if (run && running(t)) await store.patchRun(t.task_id, { task_cap_cents: cc * CENTS_PER_CREDIT, handover_cap_cents: cc * CENTS_PER_CREDIT, window_end: new Date(end).toISOString(), task_minutes: hh * 60 }, { state: 'running' })
+  await say(store, t, me.name, `Set new limits for "${t.title}": ${cc} credits and ${hh} hours`, 'manual')
 }
 export async function retryJob(store: Store, me: Principal, id: unknown) {
   const t = await jobOf(store, me, id); if (t.status !== 'handed_back' || t.outcome || t.ready_state === 'ready') throw new HttpError(409, 'not_stuck', 'Only a stuck job can be tried again.')
+  const used = Math.ceil(((await store.runs(me.projectId)).find(r => r.task_id === t.task_id)?.task_spent_cents ?? 0) / CENTS_PER_CREDIT)
+  if (used >= t.card.cap_credits) throw new HttpError(422, 'over_cap', `This job used its ${t.card.cap_credits} credits. Raise the limit first, then continue.`)
   await store.patchCard(t.task_id, c => { const s = current(c); if (s) { s.state = 'waiting'; s.tries = 0 } return { ...c, queued_at: now() } })
   await store.patchTask(t.task_id, { status: 'proposed' }, { status: 'handed_back', outcome: null })
-  await say(store, t, me.name, `Asked Hardy to try "${t.title}" again`, 'handovers'); await startReady(store, me.projectId)
+  await say(store, t, me.name, t.evidence?.[0]?.check === 'stopped' ? `Continued "${t.title}"` : `Asked Hardy to try "${t.title}" again`, 'handovers'); await startReady(store, me.projectId)
 }
 export async function dropDraft(store: Store, me: Principal, id: unknown) {
   const t = await jobOf(store, me, id); if (t.status !== 'proposed' || t.card.queued_at || !(await store.deleteDraft(t.task_id))) throw new HttpError(409, 'started', 'Only a job that is not handed over can be deleted.')

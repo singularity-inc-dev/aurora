@@ -7,7 +7,7 @@ import { proofOf } from './core/index.js'
 import { modelReady } from './gemini.js'
 import { appConfigured } from './githubapp.js'
 import { repoSlug } from './github.js'
-import { TOOL_NAME, TYPED, agentRate, queued } from './jobs.js'
+import { TOOL_NAME, TYPED, agentRate, hoursOf, queued } from './jobs.js'
 import { CENTS_PER_CREDIT } from './rules.js'
 import { mailReady } from './mailer.js'
 import { settingsOf, unseal } from './settings.js'
@@ -31,7 +31,7 @@ function jobView(t: Task & { card: Card }, run: Run | undefined, rate: number, a
     checks: c.checks.map(k => ({ id: k.id, text: k.text, how: k.how, kind: k.kind, state: k.state, proof: k.proof })),
     steps: c.steps.map(s => ({ id: s.id, title: s.title, agent: s.agent, minutes: s.minutes, state: s.state, tries: s.tries, files: s.files, summary: s.summary, reason: s.reason, doneAt: s.done_at })),
     spend: [...[...by].map(([id, m]) => { const a = agents.find(x => x.id === id); return { who: a ? names.get(a.member_id) ?? '' : '', label: a ? `${cap(names.get(a.member_id) ?? 'Someone')}'s ${TOOL_NAME[a.tool]}` : 'No agent yet', credits: Math.max(1, Math.round(m * rate)) } }), { who: 'hardy', label: 'Hardy', credits: c.hardy_credits }],
-    agentSpent: spent, cap: c.cap_credits, back: c.back, writes: t.claims, reads: c.reads, claimedAt: Date.parse(c.queued_at ?? t.proposed_at ?? '') || 0, after: c.after, yields: c.yields, swap: c.swap,
+    agentSpent: spent, cap: c.cap_credits, hours: hoursOf(c), endsAt: t.status === 'handed_over' ? run?.window_end ?? null : null, stopped: t.status === 'handed_back' && t.evidence?.[0]?.check === 'stopped' && t.outcome === null, writes: t.claims, reads: c.reads, claimedAt: Date.parse(c.queued_at ?? t.proposed_at ?? '') || 0, after: c.after, yields: c.yields, swap: c.swap,
     headSha: t.head_sha, reason: t.reject_reason, why: t.ready_state === 'blocked' ? t.evidence?.[0]?.detail ?? null : null, startedAt: t.started_at, finishedAt: t.finished_at,
   }
 }

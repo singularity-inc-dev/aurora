@@ -1,7 +1,7 @@
 import { HttpError, bodyOf, q1, str, type Req } from './http.js'
 import type { Principal } from './auth.js'
 import { askHardy } from './ask.js'
-import { answerSwap, askSwap, changesOf, dropDraft, editJob, goJobs, jobOf, readJob, retryJob, stopJob, tickJobs } from './jobs.js'
+import { answerSwap, askSwap, changesOf, dropDraft, editJob, goJobs, jobOf, limitJob, readJob, retryJob, stopJob, tickJobs } from './jobs.js'
 import { limit } from './ratelimit.js'
 import { agentNames, deliver, pdfName, reportPdf } from './reports.js'
 import { changeSettings } from './settings.js'
@@ -13,7 +13,7 @@ import type { ReportRow, Task } from './types.js'
 /**
  * Everything the job screens do, inside the one /api/handover function (Vercel's free plan allows 12 functions).
  * GET  ?action=state | changes&id= | pdf&id=
- * POST ?action=read | edit | go | stop | retry | drop | say | swap | swap-answer | settings | test-place | agent
+ * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | settings | test-place | agent
  * Every POST answers with the fresh state, so the screen never has to guess what happened.
  */
 export async function jobRoute(action: string, req: Req, me: Principal): Promise<{ status?: number; body: Record<string, unknown> }> {
@@ -34,6 +34,7 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   else if (action === 'edit') await editJob(store, me, b)
   else if (action === 'go') await goJobs(store, me, b.ids)
   else if (action === 'stop') await stopJob(store, me, b.id)
+  else if (action === 'limits') await limitJob(store, me, b)
   else if (action === 'retry') await retryJob(store, me, b.id)
   else if (action === 'drop') await dropDraft(store, me, b.id)
   else if (action === 'swap') Object.assign(extra, await askSwap(store, me, b))

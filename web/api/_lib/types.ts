@@ -70,6 +70,7 @@ export interface Card {
   question: { text: string; options: string[]; pick: number } | null
   checks: CardCheck[]; steps: CardStep[]; reads: string[]
   cap_credits: number; hardy_credits: number; back: 'night' | 'weekend' | 'days'
+  hours?: number               // the time limit once the job starts; absent on older jobs, which use `back`
   queued_at: string | null
   after: string[]              // jobs whose finished branches this one was built on
   yields: string[]             // jobs this one agreed to let go first

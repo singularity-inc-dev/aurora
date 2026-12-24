@@ -14,7 +14,7 @@ type Signed = { token: string; me: { name: string; role: 'admin' | 'member'; own
 export const enter = (r: Signed) => setSession({ token: r.token, ...r.me })
 
 /** The real data provider: one state from the server, looked at again every 10 seconds and after every action. */
-export function ServerStore({ children, note }: { children: ReactNode; note?: string }) {
+export function ServerStore({ children, note }: { children: ReactNode; note?: ReactNode }) {
   const s = useSession(), [data, setData] = useState<Data | null>(null), [down, setDown] = useState<string | null>(null), [say, setSay] = useState<Say>(null), storageDown = useStorageDown(), turn = useRef(0)
   const load = useCallback(async () => {
     const mine = ++turn.current, r = await api<{ state: Data }>('/handover?action=state', undefined, 25_000)
@@ -43,7 +43,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: st
     const leave = async (path: string, body: Record<string, unknown>) => { const r = await api<{ url: string }>(path, { method: 'POST', body }, 30_000); if (!r.ok) return bad(r); location.href = r.data.url; return true }
     return {
       read: async b => (await job('read', b))?.id ?? null, edit: (id, patch) => yes(job('edit', { id, ...patch })), go: ids => yes(job('go', { ids })),
-      stop: id => yes(job('stop', { id })), retry: id => yes(job('retry', { id })), drop: id => yes(job('drop', { id }, 'Deleted.')), say: (id, text) => yes(job('say', { id, text })),
+      stop: id => yes(job('stop', { id })), limits: (id, b) => yes(job('limits', { id, ...b }, 'New limits are saved.')), retry: id => yes(job('retry', { id })), drop: id => yes(job('drop', { id }, 'Deleted.')), say: (id, text) => yes(job('say', { id, text })),
       approve: async j => { const r = await api<{ message: string }>('/approve', { method: 'POST', body: { taskId: j.id, headSha: j.headSha } }, 45_000); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: r.data.message }); await load(); return r.ok },
       decline: async (id, reason) => { const r = await api('/reject', { method: 'POST', body: { taskId: id, reason } }); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: 'Declined. Nothing was merged, and your reason is now a rule.' }); await load(); return r.ok },
       swap: async (id, first) => { const r = await job('swap', { id, first }); if (r) setSay({ kind: 'ok', text: r.asked ? 'Asked. The order stays until they say yes.' : 'Done. The order has changed.' }); return !!r },

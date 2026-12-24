@@ -3,10 +3,11 @@ import type { Changes, Data, Job } from './types'
 
 /** Everything a person can do. Each one asks the server and answers true when it worked; a refusal is shown on screen by the provider. */
 export interface Actions {
-  read: (b: { ask: string; back: Job['back']; capCredits: number; agents: string[] | null; id?: string }) => Promise<string | null>
-  edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; stepAgent?: { step: string; agent: string } }) => Promise<boolean>
+  read: (b: { ask: string; id?: string }) => Promise<string | null>
+  edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; hours?: number; stepAgent?: { step: string; agent: string } }) => Promise<boolean>
   go: (ids: string[]) => Promise<boolean>
   stop: (id: string) => Promise<boolean>
+  limits: (id: string, b: { hours: number; capCredits: number }) => Promise<boolean>
   retry: (id: string) => Promise<boolean>
   drop: (id: string) => Promise<boolean>
   approve: (job: Job) => Promise<boolean>
@@ -29,7 +30,7 @@ export interface Actions {
   billing: () => Promise<boolean>
   signOut: () => void
 }
-export interface Store { data: Data; act: Actions; note?: string }
+export interface Store { data: Data; act: Actions; note?: ReactNode }
 const Ctx = createContext<Store | null>(null)
 export const useStore = () => { const s = useContext(Ctx); if (!s) throw new Error('No data provider'); return s }
 export const StoreProvider = ({ value, children }: { value: Store; children: ReactNode }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>

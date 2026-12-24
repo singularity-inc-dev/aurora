@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { HardyHead } from './Hardy'
 import { usePerson, useStore } from './store'
 import type { Check, Job, Share, Step } from './types'
@@ -18,7 +19,7 @@ export const I = {
   team: p(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 5.2a3 3 0 010 5.6M18 14.5c1.7.8 3 2.6 3 5.5" /></>),
   credits: p(<><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M3 10.5h18" /></>),
   prefs: p(<><path d="M4 8h9M17 8h3M4 16h3M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /></>),
-  check: p(<path d="M5 12.5l4.5 4.5L19 7.5" />), x: p(<path d="M6 6l12 12M18 6L6 18" />), dot: p(<circle cx="12" cy="12" r="3" />), eye: p(<><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2.5" /></>), plus: p(<path d="M12 5v14M5 12h14" />),
+  check: p(<path d="M5 12.5l4.5 4.5L19 7.5" />), x: p(<path d="M6 6l12 12M18 6L6 18" />), dot: p(<circle cx="12" cy="12" r="3" />), eye: p(<><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2.5" /></>), plus: p(<path d="M12 5v14M5 12h14" />), up: p(<path d="M12 19V5M6 11l6-6 6 6" />), down: p(<path d="M7 10l5 5 5-5" />), stop: p(<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />), side: p(<><rect x="4" y="5" width="16" height="14" rx="2.5" /><path d="M10 5v14" /></>), bell: p(<><path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15z" /><path d="M10 20.500h4" /></>),
 }
 
 export const Head = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => (
@@ -96,7 +97,10 @@ export function Form({ run, children, className = 'o-form', button, wait, disabl
 export type Say = { kind: 'ok' | 'bad'; text: string } | null
 export function Toast({ say, close }: { say: Say; close: () => void }) {
   useEffect(() => { if (!say) return; const t = setTimeout(close, say.kind === 'bad' ? 12_000 : 6000); return () => clearTimeout(t) }, [say]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <div aria-live="assertive">{say && <div className={'n-toast ' + say.kind} role={say.kind === 'bad' ? 'alert' : 'status'}><span>{say.text}</span><button className="rv-x" aria-label="Close" onClick={close}>{I.x}</button></div>}</div>
+  const it = <div aria-live="assertive">{say && <div className={'n-toast ' + say.kind} role={say.kind === 'bad' ? 'alert' : 'status'}><span>{say.text}</span><button className="rv-x" aria-label="Close" onClick={close}>{I.x}</button></div>}</div>
+  // An open card covers the page, so the message has to be inside it to be seen.
+  const card = say && document.querySelector('dialog[open]')
+  return card ? createPortal(it, card) : it
 }
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState<null | 'ok' | 'no'>(null)

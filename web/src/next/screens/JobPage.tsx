@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { creditsOf, hm, when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
 import { Do, Donut, Face, Form, Head, I, JOB_WORD, Mark, Meter, Panel, Tabs, Tag, useAgent } from '../ui'
+import { Limits } from './Limits'
 import type { Changes as Ch, Job, Step } from '../types'
 
 type T = 'chat' | 'steps' | 'changes' | 'checks'
@@ -36,10 +37,11 @@ export function Changes({ job }: { job: Job }) {
 export const Checks = ({ job }: { job: Job }) => (
   <Panel flush><ul className="n-rows">{job.checks.map(c => <li key={c.id}><Mark s={c.state} /><span className="grow"><b>{c.text}</b><span className="cap">{c.proof ?? c.how}</span></span><Tag s={c.state}>{{ pass: 'Passed', fail: 'Failed', waiting: 'Not run yet', you: 'You decide' }[c.state]}</Tag></li>)}</ul></Panel>)
 
-/** A job that cannot go on. The reason first, then the two ways out. */
+/** A job that stopped: by the person, or because it could not go on. What is finished is kept either way. */
 export function Stuck({ job }: { job: Job }) {
-  const { data, act } = useStore()
-  return <div className="n-say bad"><b style={{ fontWeight: 600 }}>Hardy stopped.</b> {job.why}{job.owner === data.me && <div style={{ display: 'flex', gap: 10, marginTop: 14 }}><Do className="n-btn sm" run={() => act.retry(job.id)}>Try again</Do><Do className="n-btn sm quiet" ask="Press again to drop it" run={() => act.decline(job.id, 'Declined')}>Drop this job</Do></div>}</div>
+  const { data, act } = useStore(), [lim, setLim] = useState(false), done = job.steps.filter(s => s.state === 'done').length, over = job.agentSpent >= job.cap
+  return <div className={'n-say ' + (job.stopped ? '' : 'bad')}><b style={{ fontWeight: 600 }}>{job.stopped ? (job.owner === data.me ? 'You stopped it.' : job.why) : 'Hardy stopped.'}</b>{!job.stopped && ` ${job.why}`}{done > 0 && ` ${done} of ${job.steps.length} steps are done and kept.`}
+    {job.owner === data.me && (lim ? <Limits job={job} done={() => setLim(false)} /> : <div className="tk-act">{over ? <button className="n-btn go sm" onClick={() => setLim(true)}>Raise the limit</button> : <Do className="n-btn go sm" run={() => act.retry(job.id)}>{job.stopped ? 'Continue' : 'Try again'}</Do>}{!over && <button className="n-btn sm quiet" onClick={() => setLim(true)}>Change limits</button>}<Do className="n-btn sm quiet" ask="Press again to drop it" run={() => act.decline(job.id, 'Declined')}>Drop this job</Do></div>)}</div>
 }
 
 export default function JobPage({ id }: { id: string }) {

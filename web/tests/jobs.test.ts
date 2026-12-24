@@ -8,7 +8,7 @@ import reject from '../api/reject'
 import agentApi from '../api/agent/[action]'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { setMailTransportForTests, type Mail } from '../api/_lib/mailer'
-import { QUIET_MS, fromModel, fromWords, tickJobs } from '../api/_lib/jobs'
+import { QUIET_MS, fromModel, fromWords, suggest, tickJobs } from '../api/_lib/jobs'
 import { seal, unseal } from '../api/_lib/settings'
 import type { AppState } from '../api/_lib/state'
 
@@ -221,6 +221,40 @@ describe('agents and steps', () => {
   it('the credit limit stops the job', async () => {
     const p = await person('Tom'), a = await connect(p), id = await handOver(p, 'Make search fast for everyone.', ['src/search']), t = (await agent('next', 'GET', undefined, a.tok)).json.task
     await agent('heartbeat', 'POST', { taskId: id, spentCents: t.centsLeft }, a.tok); expect((await stateOf(p, id)).why).toContain('credits')
+  })
+})
+
+describe('limits, stopping and going on', () => {
+  it('Hardy suggests the limits when nobody sets them, and they can be changed before the yes', async () => {
+    const p = await person('Tom'); await connect(p); const id = (await job('read', { ask: 'Make search fast for everyone.' }, p.tok)).json.id, j = await stateOf(p, id), need = j.spend.reduce((n, x) => n + x.credits, 0)
+    expect(j.hours).toBe(16); expect(j.cap).toBeGreaterThan(need); expect(j.cap).toBeLessThan(1500)
+    await job('edit', { id, hours: 4, capCredits: 700 }, p.tok); expect(await stateOf(p, id)).toMatchObject({ hours: 4, cap: 700 })
+    expect((await job('edit', { id, hours: 0 }, p.tok)).json.code).toBe('bad_hours')
+    expect(suggest(60, 300, 1500)).toEqual({ cap: 450, hours: 16 }); expect(suggest(900, 4500, 1500)).toEqual({ cap: 1500, hours: 84 })
+  })
+  it('the picked time is the time the job gets', async () => {
+    const p = await person('Tom'); await connect(p); const id = (await job('read', { ask: 'Make search fast for everyone.', hours: 2 }, p.tok)).json.id; await job('edit', { id, writes: ['src/search'] }, p.tok); await job('go', { ids: [id] }, p.tok)
+    const j = await stateOf(p, id); expect(Math.round((Date.parse(j.endsAt!) - Date.now()) / 60_000)).toBe(120)
+    await tickJobs(getStore(), (getStore() as any).t[0].project_id, Date.now() + 2.1 * 3_600_000); expect((await stateOf(p, id)).state).toBe('stuck')
+  })
+  it('a job a person stopped says so, tells the agent, keeps its finished steps and goes on from there', async () => {
+    const p = await person('Tom'), a = await connect(p), id = await handOver(p, 'Make search fast for everyone.', ['src/search'])
+    await getStore().patchCard(id, c => ({ ...c, steps: [c.steps[0], { ...c.steps[0], id: 'two', title: 'Second' }] })); await doStep(a); const t = (await agent('next', 'GET', undefined, a.tok)).json.task
+    expect((await job('stop', { id }, p.tok)).status).toBe(200); expect(await stateOf(p, id)).toMatchObject({ state: 'stuck', stopped: true, why: 'Tom stopped it.' }); expect((await stateOf(p, id)).steps.map(x => x.state)).toEqual(['done', 'waiting'])
+    expect((await agent('heartbeat', 'POST', { taskId: id }, a.tok)).status).toBe(409); expect((await agent('next', 'GET', undefined, a.tok)).json.task).toBeNull()
+    await job('retry', { id }, p.tok); const j = await stateOf(p, id); expect(j).toMatchObject({ state: 'working', stopped: false }); expect(j.steps.map(s => s.state)).toEqual(['done', 'waiting'])
+    expect((await agent('next', 'GET', undefined, a.tok)).json.task.step.id).toBe(t.step.id)
+  })
+  it('a job that used its credits goes on only after the limit is raised', async () => {
+    const { tom, abi } = await pair(), a = await connect(tom), id = await handOver(tom, 'Make search fast for everyone.', ['src/search']), t = (await agent('next', 'GET', undefined, a.tok)).json.task
+    await agent('heartbeat', 'POST', { taskId: id, spentCents: t.centsLeft }, a.tok); const cap = (await stateOf(tom, id)).cap
+    expect((await job('retry', { id }, tom.tok)).json.code).toBe('over_cap'); expect((await job('limits', { id, capCredits: cap }, tom.tok)).json.code).toBe('below_spent'); expect((await job('limits', { id, capCredits: cap + 300 }, abi.tok)).status).toBe(403)
+    expect((await job('limits', { id, capCredits: cap + 300 }, tom.tok)).status).toBe(200); await job('retry', { id }, tom.tok)
+    expect(await stateOf(tom, id)).toMatchObject({ state: 'working', cap: cap + 300 }); expect((await agent('next', 'GET', undefined, a.tok)).json.task.centsLeft).toBe(600)
+  })
+  it('limits can change while the job runs', async () => {
+    const p = await person('Tom'); await connect(p); const id = await handOver(p, 'Make search fast for everyone.', ['src/search'])
+    await job('limits', { id, capCredits: 900, hours: 84 }, p.tok); const j = await stateOf(p, id); expect(j.cap).toBe(900); expect(Date.parse(j.endsAt!) - Date.now()).toBeGreaterThan(80 * 3_600_000)
   })
 })
 

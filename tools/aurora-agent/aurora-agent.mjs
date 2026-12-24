@@ -164,10 +164,12 @@ Never list a test that does not exist. When you are done, answer with one or two
 
   /** Words Claude Code and Codex use when the plan's usage limit is reached or their servers are busy. Those pass with time, so the step waits instead of failing. */
   const BUSY = /hit your .{0,40}limit|(usage|session|weekly|rate) limit|limit (was )?reached|out of .{0,20}usage|resets? (at|in|on|\d)|overloaded|too many requests|quota|\b(429|503|529)\b/i
+  /** How often the helper asks whether it should go on. Pressing Stop in Aurora reaches the agent within this time. */
+  const BEAT = Number(process.env.AURORA_BEAT_MS) || 15_000
   const WAIT = Number(process.env.AURORA_WAIT_MS) || 15 * 60_000, TEST_MAX = Number(process.env.AURORA_TEST_MS) || 30 * 60_000, AGENT_MAX = 4 * 3_600_000, label = tool === 'claude' ? 'Claude Code' : 'Codex'
   const short = x => String(x).trim().split('\n')[0].slice(0, 200).replace(/[.\s]+$/, '')
   /** Keeps the step while waiting. False when Aurora took it back (stopped, out of time or out of credits). */
-  const hold = async (t, note) => { for (let left = WAIT; left > 0; left -= 60_000) { try { await call('heartbeat', { taskId: t.taskId, ...(note ? { note } : {}) }); note = null } catch (e) { if (e.status === 409) return false } await sleep(Math.min(left, 60_000)) } return true }
+  const hold = async (t, note) => { for (let left = WAIT; left > 0; left -= BEAT) { try { await call('heartbeat', { taskId: t.taskId, ...(note ? { note } : {}) }); note = null } catch (e) { if (e.status === 409) return false } await sleep(Math.min(left, BEAT)) } return true }
 
   const ask = (t, again) => new Promise(done => {
     // Claude Code may edit files and run your test command, nothing else. Codex may write inside this folder only. Both read the brief from their input.
@@ -178,7 +180,7 @@ Never list a test that does not exist. When you are done, answer with one or two
     let out = '', err = '', lost = null
     p.stderr.on('data', d => { err = (err + d).slice(-2000); process.stderr.write(d) })
     p.stdout.on('data', d => { out = (out + d).slice(-200_000) }); p.stdin.on('error', () => {}); p.stdin.end(brief(t) + (again ? '\n\nYou were interrupted before you finished. Half-done changes in the folder are yours: continue from them.' : ''))
-    const beat = setInterval(() => call('heartbeat', { taskId: t.taskId }).catch(e => { if (e.status === 409) { lost = e.message; stop() } }), 60_000)
+    const beat = setInterval(() => call('heartbeat', { taskId: t.taskId }).catch(e => { if (e.status === 409) { lost = e.message; stop() } }), BEAT)
     let late = false; const limit = setTimeout(() => { late = true; stop() }, AGENT_MAX)
     const end = code => {
       clearInterval(beat); clearTimeout(limit)

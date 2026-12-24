@@ -26,6 +26,11 @@ export const clockAfter = (from: string, mins: number) => {
   const [h, m] = from.split(':').map(Number), t = (h * 60 + m + Math.round(mins)) % 1440
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 }
+/** A moment still to come: "at 18:20", "tomorrow at 07:10", "on 28 Dec at 09:00". */
+export function until(iso: string, now = new Date()) {
+  const d = new Date(iso), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
+  return `${days <= 0 ? '' : days === 1 ? 'tomorrow ' : `on ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} `}at ${clock(d)}`
+}
 const two = (n: number) => String(n).padStart(2, '0')
 export const clock = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
 /** "22:41" today, "Tue 22:41" this week, else "12 Dec". */

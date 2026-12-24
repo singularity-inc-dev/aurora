@@ -114,7 +114,7 @@ const FAQ: Array<[string, string]> = [
 ]
 /** Drawn on the front page to show what a review card is. It says "an example" right above it. */
 const CARD: Parameters<typeof ReviewCard>[0]['job'] = {
-  id: 'card', by: 'model', left: [], outcome: 'Someone who forgot their password can ask for an email, open the link within 30 minutes, choose a new password and sign in with it.',
+  outcome: 'Someone who forgot their password can ask for an email, open the link within 30 minutes, choose a new password and sign in with it.',
   asked: ['A reset link sent by email', 'The link stops working after 30 minutes', 'Pages that match your sign in page'],
   guesses: [{ id: '1', text: 'Each link works once', why: 'Otherwise an old email could be used again.' }, { id: '2', text: 'Same message if the email is unknown', why: 'So nobody can find out who has an account.' }],
   checks: ([['The link fails after 30 minutes', 'A new test that moves the clock forward', 'proof'], ['The link fails the second time', 'A new test that opens it twice', 'proof'], ['Everything that worked before still works', 'Your own tests, run after every step', 'tests'], ['It looks like your sign in page', 'You look', 'you']] as const).map(([text, how, kind]) => ({ id: text, text, how, kind, state: 'waiting' as const, proof: null })),
