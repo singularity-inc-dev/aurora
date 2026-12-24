@@ -36,17 +36,17 @@ const NOTE = { w: 186, h: 62 }
 export function Stage({ chart, paths, heights, colour, lit, live, file, part, pickFile, pickPart, tell, note, redraw, tint }: StageProps) {
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), cards = useRef<Array<HTMLButtonElement | null>>([]), names = useRef<Array<HTMLSpanElement | null>>([])
   const [dim, setDim] = useState({ w: 0, h: 0 }), [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null), [spin, setSpin] = useState(!still()), [split, setSplit] = useState(HOME.split), [flat, setFlat] = useState(false), [touched, setTouched] = useState(false), [folders, setFolders] = useState<Folder[]>([])
-  const sides = dim.w >= 760 && part === null, world = useMemo(() => new World(chart, paths, heights), [chart, heights]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sides = dim.w >= 760 && part === null, flags = dim.w >= 420 && dim.w < 760 && part === null, world = useMemo(() => new World(chart, paths, heights), [chart, heights]) // eslint-disable-line react-hooks/exhaustive-deps
   const wake = useRef((_again?: boolean) => {}), turn = useRef(spin); turn.current = spin
   useLayoutEffect(() => { const b = box.current!, m = () => setDim({ w: b.clientWidth, h: b.clientHeight }); m(); if (typeof ResizeObserver !== 'function') return; const o = new ResizeObserver(m); o.observe(b); return () => o.disconnect() }, [])
   useEffect(() => { world.look = lookOf(); world.paint(i => { const [c, a] = tint && chart.land[i] === part ? [landHue(part + world.folderOf(i) * 4), 1] : colour(i); return { colour: c, strong: a } }, lit); wake.current() }, [world, redraw, tint, part]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { world.w = dim.w; world.h = dim.h; world.margin = sides ? NOTE.w + 22 : 14; world.pad = dim.w < 620 ? 170 : 130; world.up = dim.w < 620 ? 42 : part === null ? 18 : 30; world.part = part ?? -1; world.to.split = split; world.to.tilt = flat ? 1.5 : HOME.tilt; setFolders(part === null ? [] : world.foldersOf(part)); wake.current(true) }, [world, dim, sides, part, split, flat])
+  useEffect(() => { world.w = dim.w; world.h = dim.h; world.margin = sides ? NOTE.w + 22 : 14; world.pad = dim.w < 420 ? 170 : flags ? 290 : 130; world.up = dim.w < 420 ? 42 : flags ? 34 : part === null ? 18 : 30; world.part = part ?? -1; world.to.split = split; world.to.tilt = flat ? 1.5 : HOME.tilt; setFolders(part === null ? [] : world.foldersOf(part)); wake.current(true) }, [world, dim, sides, part, split, flat])
   useEffect(() => { world.file = file ?? -1; world.live = new Set(live.keys()); wake.current() }, [world, file, live])
 
   // One loop for everything: the view, the dots, and the callouts that follow them.
-  const slots = useRef<Array<{ side: 'l' | 'r'; x: number; y: number; ty: number; a: number }>>([]), dealt = useRef(99)
+  const slots = useRef<Array<{ side: 'l' | 'r'; x: number; y: number; tx: number; ty: number; a: number }>>([]), dealt = useRef(99)
   useEffect(() => {
-    dealt.current = 99; slots.current = chart.lands.map(() => ({ side: 'l', x: 0, y: 0, ty: -1, a: 0 })); const calm = still(); let id = 0, t = performance.now(), base = world.to.yaw, clock = 0, idle = 0, seen = true
+    dealt.current = 99; slots.current = chart.lands.map(() => ({ side: 'l', x: 0, y: 0, tx: 0, ty: -1, a: 0 })); const calm = still(); let id = 0, t = performance.now(), base = world.to.yaw, clock = 0, idle = 0, seen = true
     const deal = () => { // which callout stands where: the lands on the left go left, the higher ones stand higher
       const l = world.spots.map((s, i) => ({ i, ...s })).sort((a, b) => a.x - b.x), cut = Math.ceil(l.length / 2); for (const [side, part] of [['l', l.slice(0, cut)], ['r', l.slice(cut)]] as const) {
         part.sort((a, b) => a.y - b.y); const room = world.h - 74, G = Math.min(NOTE.h + 42, (room - 12) / Math.max(1, part.length)), from = Math.max(14, (room - G * part.length) / 2 + 14), top = part.map((s, k) => (from + k * G) * 0.75 + (s.y - 24) * 0.25); for (let k = 0; k < top.length; k++) top[k] = Math.max(top[k], k ? top[k - 1] + NOTE.h + 12 : 12); for (let k = top.length - 1; k >= 0; k--) top[k] = Math.min(top[k], k === top.length - 1 ? room - NOTE.h : top[k + 1] - NOTE.h - 12)
@@ -54,7 +54,7 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
       dealt.current = world.now.yaw }
     const step = (now: number) => {
       id = 0; const c = cv.current; if (!c || !seen || document.hidden) return; const dt = Math.min(0.05, (now - t) / 1000); t = now; clock += dt
-      if (turn.current && !calm) { if (held.current) base = world.to.yaw; else { base += dt * 0.1; world.to.yaw = base } } else base = world.to.yaw
+      if (turn.current && !calm) { if (held.current) base = world.to.yaw; else if (!inside.current) { base += dt * 0.1; world.to.yaw = base } /* it waits while the mouse is on it, so nothing runs away from a press */ else base = world.to.yaw } else base = world.to.yaw
       world.calm = calm; world.alive = !calm && turn.current; const more = world.step(dt, calm); idle = more || held.current ? 0 : idle + 1
       if (idle < 3 || world.alive || (world.live.size && !calm) || idle % 2) { const g = fit(c, world.w, world.h); if (g) { world.draw(g)
         if (world.part < 0 && world.w >= 760) { const off = Math.abs(world.now.yaw - dealt.current); if (off > 0.32 || dealt.current === 99) deal()
@@ -63,6 +63,13 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
             const x = o.side === 'l' ? o.x + NOTE.w + 7 : o.x - 7, y = o.y + 8, m = o.side === 'l' ? Math.min(x + 22, s.x) : Math.max(x - 22, s.x); g.globalAlpha = o.a * clear * (world.over >= 0 && world.over !== i ? 0.2 : 0.9); g.fillStyle = landHue(i)
             const dash = (x0: number, y0: number, x1: number, y1: number) => { const len = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(len / 5); for (let k = 0; k <= n; k++) { g.beginPath(); g.arc(x0 + ((x1 - x0) * k) / Math.max(1, n), y0 + ((y1 - y0) * k) / Math.max(1, n), 1.15, 0, 7); g.fill() } }
             dash(x, y, m, y); dash(m, y, s.x, s.y); g.beginPath(); g.arc(s.x, s.y, 4.5, 0, 7); g.fillStyle = world.look.light ? '#fff' : '#000'; g.fill(); g.lineWidth = 2; g.strokeStyle = landHue(i); g.stroke(); g.globalAlpha = 1 }) }
+        // In a narrower window there is no room at the sides: the names stand in two rows above and two below.
+        if (world.part < 0 && world.w >= 420 && world.w < 760) { const clear = Math.max(0, Math.min(1, 1 - (world.now.zoom - 1.2) / 0.3)); if (dealt.current === 99 || Math.abs(world.now.yaw - dealt.current) > 0.32) {
+            const l = world.spots.map((s, i) => ({ i, ...s })).sort((a, b) => a.y - b.y), cut = Math.ceil(l.length / 2)
+            for (const [side, some] of [['l', l.slice(0, cut)], ['r', l.slice(cut)]] as const) { some.sort((a, b) => a.x - b.x); const cols = Math.max(1, Math.ceil(some.length / 2)), wide = (world.w - 16) / cols; some.forEach((s, k) => { const o = slots.current[s.i], row = k % 2; if (o.side !== side || o.ty < 0) { o.side = side; o.a = calm ? 1 : 0; o.ty = -1 } o.tx = 8 + (Math.floor(k / 2) + (some.length % 2 && k === some.length - 1 ? 0.5 : 0.5 + (row ? 0.24 : -0.24))) * wide; const room = (cards.current[s.i]?.offsetWidth ?? 140) / 2 + 4; o.tx = Math.max(room, Math.min(world.w - room, o.tx)); const y = side === 'l' ? (row ? 82 : 32) : world.h - (row ? 100 : 150); if (o.ty < 0) { o.x = o.tx; o.y = y } o.ty = y }) }
+            dealt.current = world.now.yaw }
+          slots.current.forEach((o, i) => { const s = world.spots[i], el = cards.current[i], k = calm ? 1 : 1 - Math.exp(-dt * 8); if (!s || !el) return; o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.a = Math.min(1, o.a + dt * 3); const a = o.a * clear; el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-50%)`; el.style.opacity = String(a); el.style.pointerEvents = a < 0.4 ? 'none' : ''
+            const y = o.y + (o.side === 'l' ? 22 : -20), n = Math.max(1, Math.floor(Math.hypot(s.x - o.x, s.y - y) / 5)); g.fillStyle = landHue(i); g.globalAlpha = a * (world.over >= 0 && world.over !== i ? 0.2 : 0.9); for (let q = 0; q <= n; q++) { g.beginPath(); g.arc(o.x + ((s.x - o.x) * q) / n, y + ((s.y - y) * q) / n, 1.15, 0, 7); g.fill() } g.beginPath(); g.arc(s.x, s.y, 4, 0, 7); g.fillStyle = world.look.light ? '#fff' : '#000'; g.fill(); g.lineWidth = 2; g.strokeStyle = landHue(i); g.stroke(); g.globalAlpha = 1 }) }
         world.folders.forEach((f, i) => { const el = names.current[i]; if (el) el.style.transform = `translate(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px) translate(-50%,-100%)` }) } }
       if (more || world.alive || held.current || (world.live.size && !calm) || idle < 30) id = requestAnimationFrame(step)
     }
@@ -74,7 +81,7 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
   useEffect(() => { wake.current() }, [spin])
 
   // One finger or the mouse turns it, two fingers or the wheel come closer. A press without a move picks a file.
-  const held = useRef(false), fingers = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), pinch = useRef(0)
+  const held = useRef(false), inside = useRef(false), fingers = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), pinch = useRef(0)
   const zoomBy = (k: number) => { world.to.zoom = Math.max(0.55, Math.min(3, world.to.zoom * k)); wake.current() }, spot = (e: { clientX: number; clientY: number }) => { const b = box.current!.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
   useEffect(() => { const b = box.current!, w = (e: WheelEvent) => { if ((e.target as HTMLElement).closest('.cm-bar3')) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0014)) }; b.addEventListener('wheel', w, { passive: false }); return () => b.removeEventListener('wheel', w) }, [world]) // eslint-disable-line react-hooks/exhaustive-deps
   const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button,input,label')) return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); held.current = true; moved.current = fingers.current.size > 1 ? 99 : 0; pinch.current = 0; try { box.current!.setPointerCapture(e.pointerId) } catch { /* the finger is gone already */ } wake.current() }
@@ -96,11 +103,12 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
   const reset = () => { Object.assign(world.to, HOME); world.now.yaw = Math.atan2(Math.sin(world.now.yaw - HOME.yaw), Math.cos(world.now.yaw - HOME.yaw)) + HOME.yaw; setSplit(HOME.split); setFlat(false); pickFile(null); pickPart(null); setSpin(!still()); wake.current() }
   const lift = (i: number) => ({ onPointerEnter: () => { world.over = i; wake.current() }, onPointerLeave: () => { world.over = -1; wake.current() }, onFocus: () => { world.over = i; wake.current() }, onBlur: () => { world.over = -1; wake.current() } })
   return (
-    <div className={'cm-stage' + (part !== null ? ' near' : '')} ref={box} tabIndex={0} role="application" aria-label="The code as dots in 3D. Arrow keys go from file to file, Shift and an arrow turns it, plus and minus come closer or go away, Enter opens a part, Escape goes back." onKeyDown={keys} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { world.hover = -1; setHover(null) }}
+    <div className={'cm-stage' + (part !== null ? ' near' : '')} ref={box} tabIndex={0} role="application" aria-label="The code as dots in 3D. Arrow keys go from file to file, Shift and an arrow turns it, plus and minus come closer or go away, Enter opens a part, Escape goes back." onKeyDown={keys} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={e => { if (e.pointerType === 'mouse') inside.current = true }} onPointerLeave={() => { inside.current = false; world.hover = -1; setHover(null) }}
       onDoubleClick={e => { const p = spot(e), i = world.hit(p.x, p.y); if (i >= 0 && part === null) pickPart(chart.land[i]) }} style={{ cursor: hover ? 'pointer' : undefined }}>
       <canvas ref={cv} style={{ width: dim.w, height: dim.h }} />
       {sides && chart.lands.map((l, i) => { const t = note(i); return <button type="button" key={l.part.id} ref={e => { cards.current[i] = e }} className="cm-note" data-side="l" style={{ '--hue': landHue(i), opacity: 0 } as CSSProperties} onClick={() => { world.over = -1; pickPart(i) }} {...lift(i)}><Dots text={l.part.name} px={2.3} max={NOTE.w} /><span className="cap num">{many(l.part.files.length)}{t ? `, ${t.when}` : ''}</span>{t && <span className="cap">{t.text}</span>}</button> })}
-      {!sides && part === null && <div className="cm-chips">{chart.lands.map((l, i) => <button type="button" key={l.part.id} style={{ '--hue': landHue(i) } as CSSProperties} onClick={() => pickPart(i)}><i />{l.part.name}<span className="num cap">{l.part.files.length}</span></button>)}</div>}
+      {flags && chart.lands.map((l, i) => <button type="button" key={l.part.id} ref={e => { cards.current[i] = e }} className="cm-flag" style={{ '--hue': landHue(i), opacity: 0 } as CSSProperties} onClick={() => { world.over = -1; pickPart(i) }} {...lift(i)}><Dots text={l.part.name} px={1.8} max={142} /><span className="cap num">{many(l.part.files.length)}</span></button>)}
+      {!sides && !flags && part === null && <div className="cm-chips">{chart.lands.map((l, i) => <button type="button" key={l.part.id} style={{ '--hue': landHue(i) } as CSSProperties} onClick={() => pickPart(i)}><i />{l.part.name}<span className="num cap">{l.part.files.length}</span></button>)}</div>}
       {part !== null && <><button type="button" className="n-btn sm cm-back" onClick={() => pickPart(null)}>{I.left} Whole map</button>{folders.length > 1 && folders.map((f, i) => <span key={f.name} ref={e => { names.current[i] = e }} className="cm-folder" style={{ color: tint ? landHue((part ?? 0) + i * 4) : undefined }}>{f.name && f.n > 1 ? <Dots text={f.name} px={1.8} max={150} /> : null}</span>)}</>}
       <div className="cm-bar3" role="group" aria-label="Move the map">
         <button type="button" aria-pressed={spin} onClick={() => setSpin(!spin)}>{spin ? PAUSE : PLAY}<span>{spin ? 'Stop turning' : 'Turn'}</span></button>
@@ -108,7 +116,7 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
         <button type="button" aria-pressed={flat} onClick={() => setFlat(!flat)}>{flat ? 'From the side' : 'From above'}</button>
         <span className="cm-pm"><button type="button" aria-label="Go further away" onClick={() => zoomBy(0.8)}>{MINUS}</button><button type="button" aria-label="Come closer" onClick={() => zoomBy(1.25)}>{I.plus}</button></span>
         <button type="button" onClick={reset}>Reset</button></div>
-      {!touched && part === null && dim.w > 0 && <p className="cm-hint">Drag to turn it</p>}
+      {!touched && !flags && part === null && dim.w > 0 && <p className="cm-hint">Drag to turn it</p>}
       {hover && <Tip {...tell(hover.i)} x={hover.x} y={hover.y} w={dim.w} />}
     </div>)
 }
