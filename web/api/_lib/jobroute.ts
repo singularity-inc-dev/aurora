@@ -23,6 +23,12 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   if (req.method === 'GET') {
     if (action === 'state') { await tickJobs(store, me.projectId); return { body: { state: await appState(store, me, req) } } }
     if (action === 'branches') return { body: { ...(await branchesOf(store, me, q1(req.query.project))) } }
+    if (action === 'mine') {
+      // Everything this person wrote or handed over in this space, as one file they can keep.
+      limit(req, 'mine', 5)
+      const [m, jobs, messages, reports, rows, ledger] = await Promise.all([store.memberById(me.memberId), store.tasks(me.projectId), store.messages(me.projectId), store.reports(me.projectId), store.rows(me.projectId, ['note', 'chat', 'repeat']), store.ledgerTail(me.projectId, 5000)]), own = jobs.filter(t => t.owner === me.owner), ids = new Set(own.map(t => t.task_id))
+      return { body: { data: { made: new Date().toISOString(), you: { name: m?.name, email: m?.email ?? null, role: m?.role, since: m?.created_at }, jobs: own.map(t => ({ title: t.title, state: t.status, outcome: t.outcome, files: t.claims, branch: t.branch, card: t.card })), messages: messages.filter(x => x.who === me.owner || ids.has(x.task_id)).map(x => ({ at: x.created_at, from: x.who, text: x.body })), reports: reports.filter(r => ids.has(r.task_id)).map(r => ({ at: r.created_at, title: r.title, lines: r.lines })), notes: rows.filter(r => r.kind === 'note' && r.data.by === me.name).map(r => r.data), chat: rows.filter(r => r.kind === 'chat' && r.data.who === me.owner).map(r => r.data), repeats: rows.filter(r => r.kind === 'repeat' && r.data.owner === me.owner).map(r => ({ title: r.data.title, days: r.data.days, time: r.data.time })), ledger: ledger.filter(l => l.who.toLowerCase() === me.owner).map(l => ({ at: l.ts, what: l.what })) } } }
+    }
     if (action === 'changes') return { body: { ...(await changesOf(store, me, q1(req.query.id))) } }
     if (action === 'pdf') {
       const r = (await store.reports(me.projectId)).find(x => x.id === q1(req.query.id)), t = r && (await store.task(r.task_id)), p = await store.project(me.projectId)
@@ -45,7 +51,7 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
     limit(req, 'chat', 20)
     const text = str(b.text, 2000); if (!text) throw new HttpError(400, 'bad_message', 'Write a question of up to 2000 characters.')
     const past = (Array.isArray(b.past) ? b.past : []).slice(-8).map(x => x as Record<string, unknown>).filter(x => typeof x?.text === 'string').map(x => ({ role: x.me === true ? 'user' as const : 'model' as const, text: String(x.text).slice(0, 2000) }))
-    return { body: { reply: (await askHardy(me, text, past)).reply } }
+    return { body: { reply: (await askHardy(me, text, past, str(b.project, 80) ?? undefined)).reply } }
   }
   else if (action === 'project') extra.id = await projectSave(store, me, b)
   else if (action === 'project-drop') await projectDrop(store, me, b.id)
@@ -56,7 +62,7 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
     const text = str(b.text, 2000), p = await projIn(store, me.projectId, b.project); if (!text) throw new HttpError(400, 'bad_message', 'Write a message of up to 2000 characters.')
     await chatSay(store, me, p.id, text)
     // Hardy only speaks up when he is called, so people can talk to each other.
-    if (/(^|\s)@?hardy\b/i.test(text)) await chatSay(store, me, p.id, (await askHardy(me, text.replace(/@hardy\b/gi, 'Hardy'), [])).reply, 'hardy')
+    if (/(^|\s)@?hardy\b/i.test(text)) await chatSay(store, me, p.id, (await askHardy(me, text.replace(/@hardy\b/gi, 'Hardy'), [], p.id)).reply, 'hardy')
   }
   else if (action === 'pass') await passJob(store, me, b)
   else if (action === 'pass-answer') await answerPass(store, me, b)

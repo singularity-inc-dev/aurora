@@ -77,6 +77,7 @@ export interface Card {
   base?: string | null         // the branch the work starts from and is merged into; empty = the project's main branch
   model?: string; effort?: string                         // what the person picked: 'auto' or a name from models.ts
   files_seen?: number          // how many file names Hardy could read while making the card
+  away?: string                // the step and try the person was already told about, when the agent's computer went quiet
   pass?: { to: string; from: string; at: string } | null  // offered to a teammate, who has not answered yet
   repeat?: string | null       // made by itself from this repeating job
   after: string[]              // jobs whose finished branches this one was built on

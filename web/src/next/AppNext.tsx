@@ -12,6 +12,7 @@ import HomeScreen from './screens/Home'
 import JobPage from './screens/JobPage'
 import { Forgot, Join, Landing, Lockup, Setup, SignIn, SignUp } from './screens/Outside'
 import Privacy from './screens/Privacy'
+import Terms from './screens/Terms'
 import Queue from './screens/Queue'
 import Projects from './screens/Projects'
 import Space from './screens/Space'
@@ -25,7 +26,7 @@ const BAR = ['home', 'space', 'results'], MORE = [...WORK.filter(x => !BAR.inclu
 const UNDER: Record<string, string> = { review: 'home', handover: 'home', job: 'queue', result: 'results', plans: 'credits', pay: 'credits', paid: 'credits' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }
-const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', ...Object.fromEntries([...WORK, ...SET].map(x => [x[0], x[1]])) }
+const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', ...Object.fromEntries([...WORK, ...SET].map(x => [x[0], x[1]])) }
 
 const useCounts = (): Record<string, number> => { const { data } = useStore(); return { live: data.jobs.filter(j => j.state === 'working').length, results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
 const THIN = 'aurora-side-thin'
@@ -74,6 +75,7 @@ export default function AppNext({ note }: { note?: ReactNode }) {
   useEffect(() => { if (s && (name === 'signin' || name === 'signup')) go('home') }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!name) return <Landing />
   if (name === 'privacy') return <Privacy />
+  if (name === 'terms') return <Terms />
   if (name === 'join') return <Join key={arg} token={arg} />
   if (name === 'signup') return <SignUp />
   if (name === 'forgot') return <Forgot />

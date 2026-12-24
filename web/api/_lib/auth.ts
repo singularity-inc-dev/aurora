@@ -1,16 +1,19 @@
-import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { HttpError, type Req } from './http.js'
 import { getStore } from './store.js'
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
 const TTL_MS = 8 * 3_600_000
+/** "Stay signed in on this computer". The person is still looked up on every request, so removing them or a new PIN ends it at once. */
+const STAY_MS = 14 * 24 * 3_600_000
 const AGENT_TTL_MS = 7 * 24 * 3_600_000
 const AGENT_ID_TTL_MS = 90 * 24 * 3_600_000 // a connected agent: its row can be removed at any time, which stops the token at once
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 
 /** Who is calling. `owner` is the member's name in lower case: unique inside a project, used as the task owner. */
-export interface Principal { memberId: string; projectId: string; name: string; owner: string; role: 'admin' | 'member'; agent: boolean; /** which connected agent is calling (agent tokens made on the Agents page) */ agentId?: string }
+export interface Principal { memberId: string; projectId: string; name: string; owner: string; role: 'admin' | 'member'; agent: boolean; /** which connected agent is calling (agent tokens made on the Agents page) */ agentId?: string; /** changes with the PIN, so a new PIN signs out every other computer */ stamp?: string }
+export const stampOf = (m: { pin_salt?: string }) => (m.pin_salt ? createHash('sha256').update('aurora-stamp:' + m.pin_salt).digest('base64url').slice(0, 10) : undefined)
 export const principalOf = (m: { id: string; project_id?: string; projectId?: string; name: string; role: 'admin' | 'member' }): Principal => {
   const projectId = m.projectId ?? m.project_id!
   return { memberId: m.id, projectId, name: m.name, owner: m.name.toLowerCase(), role: m.role, agent: false }
@@ -30,10 +33,10 @@ export function deriveKey(label: string): Buffer {
 }
 const key = () => deriveKey('aurora-session-v1')
 const sign = (body: string) => createHmac('sha256', key()).update(body).digest()
-const pack = (p: Principal, exp: number, agent: boolean) => { const body = b64(JSON.stringify({ m: p.memberId, p: p.projectId, n: p.name, r: p.role, exp, ...(agent ? { k: 'agent', ...(p.agentId ? { a: p.agentId } : {}) } : {}) })); return `${body}.${b64(sign(body))}` }
+const pack = (p: Principal, exp: number, agent: boolean) => { const body = b64(JSON.stringify({ m: p.memberId, p: p.projectId, n: p.name, r: p.role, exp, ...(p.stamp && !agent ? { s: p.stamp } : {}), ...(agent ? { k: 'agent', ...(p.agentId ? { a: p.agentId } : {}) } : {}) })); return `${body}.${b64(sign(body))}` }
 
 /** A session token carrying the member id and project id. */
-export function issueToken(who: Principal, now = Date.now()): string { return pack(who, now + TTL_MS, false) }
+export function issueToken(who: Principal, now = Date.now(), stay = false): string { return pack(who, now + (stay ? STAY_MS : TTL_MS), false) }
 /** A per-member agent token: works only on /api/agent/*, never on Approve, Reject, Hand over or Tick. */
 export function issueAgentToken(who: Principal, now = Date.now(), agentId?: string): { token: string; expiresAt: string } {
   const exp = now + (agentId ? AGENT_ID_TTL_MS : AGENT_TTL_MS)
@@ -46,10 +49,10 @@ export function verifyToken(token: string | undefined, now = Date.now(), allowAg
   const want = sign(body), got = Buffer.from(mac, 'base64url')
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null
   try {
-    const j = JSON.parse(Buffer.from(body, 'base64url').toString()) as { m?: string; p?: string; n?: string; r?: string; exp?: number; k?: string; a?: string }
+    const j = JSON.parse(Buffer.from(body, 'base64url').toString()) as { m?: string; p?: string; n?: string; r?: string; exp?: number; k?: string; a?: string; s?: string }
     if (j.k === 'agent' && !allowAgent) return null
     if (!j.m || !j.p || !j.n || (j.r !== 'admin' && j.r !== 'member') || typeof j.exp !== 'number' || j.exp <= now) return null
-    return { ...principalOf({ id: j.m, projectId: j.p, name: j.n, role: j.r }), agent: j.k === 'agent', ...(j.k === 'agent' && typeof j.a === 'string' ? { agentId: j.a } : {}) }
+    return { ...principalOf({ id: j.m, projectId: j.p, name: j.n, role: j.r }), agent: j.k === 'agent', ...(j.k === 'agent' && typeof j.a === 'string' ? { agentId: j.a } : {}), ...(typeof j.s === 'string' ? { stamp: j.s } : {}) }
   } catch { return null }
 }
 const bearer = (req: Req) => { const h = req.headers['authorization']; const v = Array.isArray(h) ? h[0] : h; return v?.startsWith('Bearer ') ? v.slice(7) : undefined }
@@ -69,6 +72,7 @@ export async function requireMember(req: Req, allowAgent = false): Promise<Princ
   if (!p) throw new HttpError(401, 'sign_in', allowAgent ? 'Send a valid agent token or session in the Authorization header.' : 'Sign in first.')
   const m = await getStore().memberById(p.memberId)
   if (!m || m.project_id !== p.projectId) throw new HttpError(401, 'sign_in', 'Sign in first.')
+  if (p.stamp && p.stamp !== stampOf(m)) throw new HttpError(401, 'sign_in', 'Your PIN was changed. Sign in again.')
   if (p.agentId) { const a = await getStore().agent(p.agentId); if (!a || a.member_id !== m.id) throw new HttpError(401, 'sign_in', 'This agent was disconnected in Aurora. Connect it again on the Agents page.') }
   return { ...principalOf(m), agent: p.agent, ...(p.agentId ? { agentId: p.agentId } : {}) }
 }

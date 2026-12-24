@@ -93,3 +93,4 @@
 .sp-people>span{display:inline-grid}.sp-foot .n-faces .n-face+.n-face,.pj-card .n-faces .n-face+.n-face,.lv-with .n-faces .n-face+.n-face{margin-left:-5px}
 .sp-people>span{display:block;width:32px;height:32px;line-height:0}.lv-over{overflow:clip;overflow-clip-margin:40px}
 @media (max-width:820px){.hc footer .hc-go{flex:1 1 100%;order:-1}.hc-go .n-btn{width:100%}.mo-ring{--ring:172px!important;width:172px;margin:44px auto}.lv-over{overflow:hidden}}
+.o-stay{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.o-stay input{width:17px;height:17px;margin:0;accent-color:var(--accent)}

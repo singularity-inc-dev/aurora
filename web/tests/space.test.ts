@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import team from '../api/team'
 import handover from '../api/handover'
 import approve from '../api/approve'
+import tick from '../api/tick'
 import agentApi from '../api/agent/[action]'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { setMailTransportForTests, type Mail } from '../api/_lib/mailer'
@@ -191,4 +192,43 @@ describe('migration 014', () => {
     await db.exec(`insert into projects (id, name) values ('p1','A'); insert into space_rows (id, project_id, kind) values ('x','p1','note')`)
     await db.exec(`delete from projects where id = 'p1'`); expect((await db.query('select * from space_rows')).rows).toEqual([]); await db.close()
   }, 60_000)
+})
+
+describe('sign-in that lasts, and leaving', () => {
+  it('stays for 14 days only when asked, and a new PIN ends every older session', async () => {
+    const tom = await person('Tom'), exp = (t: string) => (JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString()).exp - Date.now()) / 3_600_000
+    const short = (await acc('signin', { email: tom.email, pin: 'pin-Tom' })).json.token, long = (await acc('signin', { email: tom.email, pin: 'pin-Tom', stay: true })).json.token
+    expect(exp(short)).toBeLessThan(9); expect(exp(long)).toBeGreaterThan(300); expect((await call(handover, 'GET', undefined, long, { action: 'state' })).status).toBe(200)
+    const a = await connect(tom), ch = (await acc('pin-forgot', { email: tom.email })).json.challengeId; await acc('pin-reset', { challengeId: ch, code: code(tom.email), pin: 'brand-new-pin' })
+    expect((await call(handover, 'GET', undefined, long, { action: 'state' })).status).toBe(401); expect((await agent('next', 'GET', undefined, a.tok)).status).toBe(200)
+  })
+  it('gives a person their own data and nobody else\'s', async () => {
+    const { tom, abi } = await pair(); await job('chat', { text: 'from tom' }, tom.tok); await job('chat', { text: 'from abi' }, abi.tok); await job('read', { ask: 'A secret plan of Tom' }, tom.tok)
+    const mine = JSON.stringify((await call(handover, 'GET', undefined, abi.tok, { action: 'mine' })).json.data); expect(mine).toContain('from abi'); expect(mine).not.toContain('from tom'); expect(mine).not.toContain('secret plan'); expect(mine).not.toContain('pin_')
+  })
+  it('deletes the account everywhere with the PIN, but never leaves a team without an admin', async () => {
+    const { tom, abi } = await pair(); expect((await acc('account-delete', { pin: 'pin-Tom' }, tom.tok)).json.code).toBe('last_admin'); expect((await acc('account-delete', { pin: 'wrong-pin' }, abi.tok)).status).toBe(400)
+    expect((await acc('account-delete', { pin: 'pin-Abi' }, abi.tok)).status).toBe(200); expect((await call(handover, 'GET', undefined, abi.tok, { action: 'state' })).status).toBe(401)
+    expect((await acc('signin', { email: abi.email, pin: 'pin-Abi' })).status).toBe(401); expect((await state(tom.tok)).people.map(p => p.name)).toEqual(['Tom'])
+    await job('read', { ask: 'Something to forget about' }, tom.tok); expect((await acc('account-delete', { pin: 'pin-Tom' }, tom.tok)).status).toBe(200); const s = getStore() as any; expect([s.t.length, s.mb.length]).toEqual([0, 0])
+    expect((await acc('signup', { name: 'Tom', email: tom.email, pin: 'pin-Tom' })).status).toBe(201)
+  })
+})
+
+describe('the night watch', () => {
+  const watch = (auth?: string) => call(tick, 'POST', {}, auth ? auth : undefined)
+  it('needs its own secret, and tells the person once that their computer went quiet', async () => {
+    delete process.env.CRON_SECRET; expect((await watch('')).status).toBe(401); process.env.CRON_SECRET = 'a-long-night-watch-secret'; expect((await watch('wrong-secret-wrong-secret')).status).toBe(401)
+    const tom = await person('Tom'), a = await connect(tom); await handOver(tom, 'Change the button on the website', ['src/ui']); await next(a)
+    expect((await watch('a-long-night-watch-secret')).json).toMatchObject({ watched: 1, failed: 0 }); const before = outbox.length, s = getStore(), space = (await s.runs())[0].project_id!, later = Date.now() + 40 * 60_000
+    await tickJobs(s, space, later); await tickJobs(s, space, later + 60_000); const sent = outbox.slice(before).filter(m => m.subject.includes('waiting for your computer')); expect(sent).toHaveLength(1); expect(sent[0].text).toContain('40 minutes')
+    expect((await next(a)).step.title).toBeTruthy(); delete process.env.CRON_SECRET
+  })
+})
+
+describe('Hardy in the chat', () => {
+  it('knows the jobs of the whole team, also without a model, but not a teammate\'s drafts', async () => {
+    const { tom, abi } = await pair(); await connect(tom); await handOver(tom, 'Change the button on the website', ['src/ui']); await job('read', { ask: 'My private draft idea' }, tom.tok)
+    await job('chat', { text: 'Hardy, what is running?' }, abi.tok); const said = (await state(abi.tok)).chat.at(-1)!.text; expect(said).toContain('1 job is running'); expect(said).toContain('(Tom'); expect(said).not.toContain('draft')
+  })
 })

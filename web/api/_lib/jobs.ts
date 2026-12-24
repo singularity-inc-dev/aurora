@@ -419,6 +419,14 @@ export async function tickJobs(store: Store, project: string, at = Date.now()) {
       await store.patchCard(t.task_id, c => { const x = current(c); if (!x || x.id !== s.id || x.state !== 'working') return null; x.state = 'waiting'; return c })
       await say(store, t, 'Hardy', `The agent went quiet during "${s.title}". The step is waiting again`, 'blocked', 'Team rule')
     }
+    // Nobody is at the desk to notice, so the person hears about it once: the computer sleeps, lost its network or the helper was closed.
+    if (s) {
+      const a = await store.agent(s.agent ?? ''), seen = Date.parse(a?.last_seen_at ?? r.started_at), mark = `${s.id}:${a?.last_seen_at ?? ''}`
+      if (at - Math.max(seen, Date.parse(r.started_at)) >= QUIET_MS && t.card!.away !== mark) {
+        let mine = false; await store.patchCard(t.task_id, c => { mine = c.away !== mark; return mine ? { ...c, away: mark } : null })
+        if (mine) await report(store, t, `${t.title} is waiting for your computer`, `Step ${t.card!.steps.indexOf(s) + 1} of ${t.card!.steps.length}`, [`${a ? (await agentNames(store, project))(a.id) : 'The agent'} has not called in for ${Math.round((at - seen) / 60_000)} minutes.`, 'The computer may be asleep or offline, or the helper window was closed. Finished steps are safe.', 'Wake the computer and start the helper again. The job goes on by itself.'], true)
+      }
+    }
   }
   await tickRepeats(store, project, at)
   await startReady(store, project)

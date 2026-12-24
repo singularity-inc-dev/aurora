@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type ApiResult } from '../api'
-import { setSession, useSession } from '../auth'
+import { setSession, staying, useSession } from '../auth'
 import { useGithubReturn } from '../githubReturn'
 import { STORAGE_MESSAGE, setStorageDown, useStorageDown } from '../storage'
 import { StoreProvider, go, usePage, type Actions } from './store'
@@ -66,7 +66,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
       project: async b => (await job('project', b, b.id ? 'Saved.' : 'Project added.'))?.id ?? null, dropProject: id => yes(job('project-drop', { id }, 'Removed from Aurora. GitHub was not touched.')),
       branches: async id => { const r = await api<Branches>(`/handover?action=branches&project=${encodeURIComponent(id)}`, undefined, 20_000); return r.ok ? r.data : null },
       note: async b => (await job('note', { project: at.current, ...b }))?.id ?? null, dropNote: id => yes(job('note-drop', { id }, 'Note deleted.')), chat: text => yes(job('chat', { project: at.current, text })),
-      ask: async (text, past) => { const r = await api<{ reply: string }>('/handover?action=ask', { method: 'POST', body: { text, past } }, 45_000); return r.ok ? r.data.reply : bad(r) },
+      ask: async (text, past) => { const r = await api<{ reply: string }>('/handover?action=ask', { method: 'POST', body: { text, past, project: at.current } }, 45_000); return r.ok ? r.data.reply : bad(r) },
       pass: (id, to) => yes(job('pass', { id, to }, to ? 'Offered. It stays yours until they say yes.' : 'Taken back.')), answerPass: (id, y) => yes(job('pass-answer', { id, yes: y }, y ? 'It is your job now.' : undefined)), repeat: (b, done) => yes(job('repeat', b, done)),
       here: async b => { const r = await api<{ here: Here[]; live: Live[] }>('/handover?action=here', { method: 'POST', body: { project: at.current, ...b } }, 8000); return r.ok ? r.data : null },
       changes: async id => { const r = await api<Changes>(`/handover?action=changes&id=${encodeURIComponent(id)}`, undefined, 30_000); return r.ok ? r.data : bad(r) },
@@ -74,9 +74,10 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
         const r = await api<{ name: string; base64: string }>(`/handover?action=pdf&id=${encodeURIComponent(id)}`, undefined, 30_000); if (!r.ok) { bad(r); return false }
         const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data.base64), c => c.charCodeAt(0))], { type: 'application/pdf' })); link.download = r.data.name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 10_000); return true
       },
+      myData: async () => { const r = await api<{ data: unknown }>('/handover?action=mine', undefined, 30_000); if (!r.ok) { bad(r); return false } const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([JSON.stringify(r.data.data, null, 2)], { type: 'application/json' })); link.download = 'my-aurora-data.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 10_000); return true },
       checkLedger: async () => { const r = await api<{ chain: { ok: boolean; brokenAt: number | null } }>('/ledger?limit=1', undefined, 30_000); return r.ok ? r.data.chain : bad(r) },
       team: async (action, body, done) => {
-        const r = await api<Record<string, any>>(`/team?action=${action}`, { method: 'POST', body: action === 'repo' || action === 'github-connect' ? { project: at.current, ...body } : body }, 30_000); if (!r.ok) return bad(r)
+        const r = await api<Record<string, any>>(`/team?action=${action}`, { method: 'POST', body: action === 'repo' || action === 'github-connect' ? { project: at.current, ...body } : { stay: staying(), ...body } }, 30_000); if (!r.ok) return bad(r)
         if (r.data.token && r.data.me) enter(r.data as unknown as Signed); if (done) setSay({ kind: 'ok', text: done }); await load(); return r.data
       },
       pay: async (kind, seats) => !!(await leave('/billing/checkout', kind === 'seats' ? { kind, seats } : { kind })), billing: async () => !!(await leave('/billing/portal', {})),

@@ -169,7 +169,7 @@ export default route(['GET', 'POST'], async req => {
       if (!hit) { for (const m of open) await recordWrongPin(store, m.project_id, m); throw wrong }
       if (hit.failed_attempts || hit.locked_until) await store.patchMember(hit.id, { failed_attempts: 0, locked_until: null }, {})
       const p = await store.project(hit.project_id); if (!p) throw wrong
-      return { body: { ...session(hit, p.solo ? 'Just you' : p.name), emailVerified: !!hit.email_verified_at, hasEmail: true } }
+      return { body: { ...session(hit, p.solo ? 'Just you' : p.name, b.stay === true), emailVerified: !!hit.email_verified_at, hasEmail: true } }
     }
     const project = text(b.project, 40), name = text(b.name, 24), pin = typeof b.pin === 'string' ? b.pin.slice(0, 200) : ''
     const proj = project && name ? await store.projectByName(project) : null

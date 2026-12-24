@@ -52,6 +52,8 @@ export interface Store {
   memberById(id: string): Promise<Member | null>
   memberByEmail(project: string, email: string): Promise<Member | null>
   deleteMember(id: string): Promise<boolean>
+  /** Everything a space holds except its people and its ledger. Only used when the last person deletes their account. */
+  wipeSpace(project: string): Promise<void>
   /** One row per test email, so the server can allow 3 an hour per person (migration 012). */
   insertMailTest(team: string, member: string): Promise<void>
   mailTestCount(member: string, sinceIso: string): Promise<number>
@@ -119,6 +121,8 @@ export interface Store {
   // Shared workspace (migration 014). Reading answers [] when the table is not there yet, so everything older keeps working; writing says which migration is missing.
   rows(project: string, kinds: RowKind[]): Promise<SpaceRow[]>
   row(id: string): Promise<SpaceRow | null>
+  /** Teams with a repeating job, for the night watch. */
+  repeatTeams(): Promise<string[]>
   putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>): Promise<void>
   /** Read, change, write only if nobody else changed it meanwhile. `change` returns null to leave it as it is. */
   changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null): Promise<SpaceRow | null>
@@ -162,6 +166,7 @@ class MemoryStore implements Store {
   async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
   async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
   async deleteMember(id: string) { const n = this.mb.length; this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
+  async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
   mt: Array<{ team: string; member: string; created_at: string }> = []
   ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
   private ok(x: object, guard: Guard) { for (const [k, v] of Object.entries(guard)) if (((x as Record<string, unknown>)[k] ?? null) !== v) return false; return true }
@@ -233,6 +238,7 @@ class MemoryStore implements Store {
   async insertReport(r: ReportRow) { this.rp.push(structuredClone(r)) }
   sr: SpaceRow[] = []
   async rows(project: string, kinds: RowKind[]) { return this.sr.filter(r => r.project_id === project && kinds.includes(r.kind)).sort((a, b) => a.updated_at.localeCompare(b.updated_at)).map(r => structuredClone(r)) }
+  async repeatTeams() { return [...new Set(this.sr.filter(r => r.kind === 'repeat').map(r => r.project_id))] }
   async row(id: string) { const r = this.sr.find(x => x.id === id); return r ? structuredClone(r) : null }
   async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { const old = this.sr.find(x => x.id === r.id); this.sr = this.sr.filter(x => x.id !== r.id).concat({ ...structuredClone(r), rev: (old?.rev ?? 0) + 1, updated_at: new Date().toISOString() }) }
   async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) { const x = this.sr.find(y => y.id === id); if (!x) return null; const next = change(structuredClone(x.data)); if (next) Object.assign(x, { data: structuredClone(next), rev: x.rev + 1, updated_at: new Date().toISOString() }); return structuredClone(x) }
@@ -334,6 +340,12 @@ class SupabaseStore implements Store {
     catch (e) { throw this.accountsOff(e) }
   }
   async deleteMember(id: string) { return (await this.rest<Member[]>(`members?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' })).length > 0 }
+  async wipeSpace(p: string) {
+    const q = `project_id=eq.${encodeURIComponent(p)}`
+    const old = (await this.tasks(p)).map(t => t.task_id); for (let i = 0; i < old.length; i += 50) await this.rest(`branch_commits?task_id=in.(${old.slice(i, i + 50).map(encodeURIComponent).join(',')})`, { method: 'DELETE' })
+    for (const t of ['space_rows', 'reports', 'job_messages', 'agents', 'runs', 'handover_notes', 'owner_caps', 'task_events']) await this.rest(`${t}?${q}`, { method: 'DELETE' })
+    await this.rest(`invites?team=eq.${encodeURIComponent(p)}`, { method: 'DELETE' }); await this.rest(`projects?id=eq.${encodeURIComponent(p)}`, { method: 'PATCH', body: JSON.stringify({ repo_url: null, github_installation_id: null }) })
+  }
   private accountsOff(e: unknown) { return e instanceof HttpError && e.code === 'storage' ? new HttpError(503, 'accounts_unavailable', 'Email accounts are not switched on yet (the database needs migrations 011 and 012).') : e }
   private async acc<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { throw this.accountsOff(e) } }
   private gq(guard: Guard) { return Object.entries(guard).map(([k, v]) => (v === null ? `${k}=is.null` : `${k}=eq.${encodeURIComponent(String(v))}`)).join('&') }
@@ -412,6 +424,7 @@ class SupabaseStore implements Store {
     try { return (await this.space<SpaceRow[]>(`space_rows?project_id=eq.${encodeURIComponent(project)}&kind=in.(${kinds.join(',')})&select=*&order=updated_at.desc&limit=400`)).reverse() }
     catch (e) { if (e instanceof HttpError && e.code === 'space_unavailable') return []; throw e }
   }
+  async repeatTeams() { try { return [...new Set((await this.space<SpaceRow[]>('space_rows?kind=eq.repeat&select=project_id&limit=1000')).map(r => r.project_id))] } catch { return [] } }
   async row(id: string) { return (await this.space<SpaceRow[]>(`space_rows?id=eq.${encodeURIComponent(id)}&select=*`))[0] ?? null }
   async putRow(r: Omit<SpaceRow, 'rev' | 'updated_at'>) { await this.space('space_rows?on_conflict=id', { method: 'POST', body: JSON.stringify({ ...r, updated_at: new Date().toISOString() }), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
   async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) {

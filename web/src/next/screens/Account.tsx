@@ -137,6 +137,12 @@ export function Pay({ what }: { what: 'seats' | 'credits' }) {
 export const Paid = () => { const { data } = useStore(); return (
   <div className="n-panel" style={{ maxWidth: 560, margin: '6vh auto 0', padding: 36 }}><Seal size={76} label="Paid" /><h1 style={{ font: "700 25px/1.25 'Space Grotesk',Inter,sans-serif", margin: '20px 0 8px' }}>Payment complete</h1><p className="cap">Stripe tells Aurora within a minute. You have {data.credits.left} credits{data.credits.seats ? ` and ${data.credits.seats} seats` : ''} right now.</p><div style={{ display: 'flex', gap: 10, marginTop: 26 }}><button className="n-btn go" onClick={() => go('handover')}>Hand something over</button><button className="n-btn" onClick={() => go('credits')}>See credits</button></div></div>) }
 
+/** Take your data with you, or leave for good. */
+function Mine() {
+  const { act } = useStore(), [open, setOpen] = useState(false), [pin, setPin] = useState('')
+  return <Panel title="Your data"><p className="cap">One file with everything you wrote or handed over in this space: jobs, messages, reports, notes and your ledger lines.</p><Do className="n-btn" run={() => act.myData()}>Download my data</Do>
+    <div style={{ borderTop: '1px solid var(--line)', marginTop: 22, paddingTop: 18 }}>{!open ? <button className="n-btn quiet" onClick={() => setOpen(true)}>Delete my account</button> : <Form button="Delete everything" wait="Deleting" disabled={pin.length < 6} extra={<button type="button" className="n-btn quiet" onClick={() => { setOpen(false); setPin('') }}>Keep it</button>} run={async () => { if (await act.team('account-delete', { pin })) act.signOut() }}><p className="n-say bad">This cannot be undone. Your account goes from every space where you use this address. Spaces that are only yours are emptied. Ledger lines about finished work stay, with your name in them, because the chain would break without them. Nothing changes on GitHub.</p><Field id="dp" label="Your PIN, to be sure"><input id="dp" className="n-in" style={{ maxWidth: 260 }} type="password" autoComplete="current-password" value={pin} onChange={e => setPin(e.target.value)} /></Field></Form>}</div></Panel>
+}
 function Place({ c }: { c: Channel }) {
   const { act } = useStore(), [open, setOpen] = useState(false), [link, setLink] = useState(''), [token, setToken] = useState(''), [room, setRoom] = useState(''), mail = c.id === 'gmail'
   const how: Record<string, ReactNode> = {
@@ -170,6 +176,7 @@ export function Preferences({ first }: { first?: string }) {
       <form className="n-add n-pb" style={{ margin: 0 }} onSubmit={async e => { e.preventDefault(); if (await act.settings({ addRule: rule.trim() })) setRule('') }}><label className="vh" htmlFor="nr">New rule</label><input id="nr" className="n-in" maxLength={300} value={rule} onChange={e => setRule(e.target.value)} placeholder="Keep button words short." /><button className="n-btn sm" style={{ minHeight: 36 }} disabled={rule.trim().length < 3}>Add</button></form></Panel>}
     {tab === 'limits' && <Limits key={JSON.stringify(data.limits)} />}
     {tab === 'account' && <div className="n-grid g-2"><Panel title="Your account"><dl className="sum" style={{ marginBottom: 22 }}><div><dt className="cap">Name</dt><dd>{person(data.me).name}</dd></div><div><dt className="cap">Team</dt><dd>{data.team ?? <a href="#team">None. Create a team</a>}</dd></div></dl><Email /><button className="n-btn" style={{ marginTop: 22 }} onClick={act.signOut}>Sign out</button></Panel>
+      <Mine />
       <div className="n-col"><Panel title="Colours"><ThemeSwitch full /><p className="cap" style={{ marginTop: 12 }}>Remembered on this computer.</p></Panel>
         {data.spaces.length > 0 && <Panel title="Your other spaces" flush><ul className="n-rows">{data.spaces.map(s => <li key={s.id}><span className="grow"><b>{s.name}</b></span><Do className="n-btn sm" run={async () => { if (await act.team('switch', { space: s.id })) go('home') }}>Switch</Do></li>)}</ul></Panel>}</div></div>}
   </>)

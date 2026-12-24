@@ -4,7 +4,7 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 
 ## Switch it on
 
-1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` in the Supabase SQL editor (after 001 to 012). It only adds tables and columns. Do this before the new code goes live.
+1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` and then `014_projects_and_workspace.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
 2. **Settings.** The same ones as before, in Vercel. `PILOT_CREDITS` is new and optional: how many of Hardy's credits a new space starts with (500 when left out).
 3. **Deploy**, then open `/api/health`. `green` must be `true` and `schema.missingMigrations` must be empty.
 
@@ -15,6 +15,30 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 3. Home: write one small job in the box at the bottom. Hardy reads it and a card pops up. Check it, name the files it may change if Hardy could not tell, and press **Go**.
 4. Leave the helper window open and the computer awake. The result comes to the Results page and by email.
 5. Press **Approve**. With the GitHub App connected it merges. Without it, only the ledger is written.
+
+## Projects, teams and the workspace
+
+- One team can have several projects. Each has its own repo, main branch, agents, jobs, notes and chat. Switch at the top left, or with Ctrl K. Jobs in different projects never wait for each other.
+- An agent belongs to the project it was connected in, because its helper runs in that folder. For a second repo, open that project and connect again there.
+- **Workspace**: the board, who is here (with their pointers), the team chat (write "Hardy" to ask him) and the shared notes. Every agent reads the notes before it starts and may add up to three lines after a step.
+- **Live**: every running agent, the files it changes and, only when its owner switched "Show code live" on, the last lines it wrote. Those lines are replaced every few seconds and deleted when the step ends.
+- **Workflow**: the bar under the top line shows where a handover is. Expand opens the whole way from the words to the merge.
+
+## Branch and model
+
+- Under the box on Home: project, branch, model and effort. The branch is where the work starts and what Approve merges into. The names come from GitHub, or from the helper's folder.
+- **Auto** goes by the size of the step: Sonnet with low effort up to 25 minutes, Opus with medium effort up to 75, Opus with high effort above. A step that was sent back moves up one level. Codex keeps its own model on Auto and only gets the effort.
+- A picked model runs only in its own tool. If your plan does not have it, the step comes back with the tool's own message.
+- The list is in `web/api/_lib/models.ts`. Update it when Anthropic or OpenAI rename a model.
+
+## Passing on and repeating
+
+- **Pass it on** (job page) offers a job to a teammate. It moves with its plan, checks and finished steps once they say yes. Steps on an agent they may not use go to their own agent.
+- **Repeat** hands the same agreed card over again on set days. It waits while the last one is undecided, and says why when it skips.
+
+## Any other coding agent (MCP)
+
+`node aurora-agent.mjs mcp` in a connected folder is an MCP server for Claude Code, Codex, Cursor, Gemini CLI and others: `check_files`, `jobs`, `read_notes`, `add_note`, `tell_team`, `draft_job`. It has no tool to start, stop, approve or merge. For Claude Code: `claude mcp add aurora -- node aurora-agent.mjs mcp`.
 
 ## Time, credits and stopping
 
@@ -44,6 +68,10 @@ Open `web/supabase/pilot-credits.sql`, change the email and the number, and run 
 | `git push` stops working | Counts as a try, so the agent is not run over and over. |
 | Your own uncommitted files are in the folder | The step waits and the chat says so. Nothing of yours is touched. |
 
+## Motion
+
+The timings of the success burst, dot matrix, focus hop, process ring, workflow, chat and cursors follow Motionboard's recipes (MIT licence, github.com/krisyangdev/motionboard). The drawings and the code are Aurora's own (`web/src/next/motion.tsx`). With "reduce motion" on, everything shows its end state.
+
 ## Limits
 
 - The tests run on the person's computer, not on Hardy's server. Hardy trusts the helper's report.
@@ -59,7 +87,7 @@ Open `web/supabase/pilot-credits.sql`, change the email and the number, and run 
 
 ## Tested, and not tested
 
-Tested: the unit tests, the whole journey in a browser with two people and real git repositories, and the same journey on a local Postgres with all 13 migrations. A stand-in program played the part of the agent.
+Tested: the unit tests, the whole journey in a browser with two people and real git repositories, and the same journey on a local Postgres with all 14 migrations: two people, two projects, the live view, passing a job on, the MCP server and deleting an account. A stand-in program played the part of the agent.
 
 Not tested: a signed-in Claude Code or Codex, the live Supabase project, Gemini, the GitHub App, Resend or Gmail, Slack, Discord and Stripe. Try each one once before a customer does.
 

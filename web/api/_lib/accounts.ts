@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { HttpError, q1, type Req } from './http.js'
-import { LOCK_AFTER, LOCK_MS, checkPin, deriveKey, hashPin, issueToken, pinValid, principalOf, type Principal } from './auth.js'
+import { LOCK_AFTER, LOCK_MS, checkPin, deriveKey, hashPin, issueToken, pinValid, principalOf, stampOf, type Principal } from './auth.js'
 import { appendLedger } from './ledger.js'
 import { MailFailure, NOT_CONFIGURED, REASON_TEXT, mailReady, mailState, sendMail } from './mailer.js'
 import { consumeOtp, createOtp } from './otp.js'
@@ -24,9 +24,9 @@ export const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `$
 const nowIso = () => new Date().toISOString()
 const ledger = (store: Store, projectId: string, who: string, what: string) => appendLedger(store, { who: cap1(who), what, allowed_by: cap1(who), model: 'none', kind: 'manual', project_id: projectId })
 
-export const sessionFor = (m: Pick<Member, 'id' | 'project_id' | 'name' | 'role'>, projectName: string) => {
-  const p = principalOf(m)
-  return { token: issueToken(p), me: { name: m.name, role: m.role, owner: p.owner, projectId: p.projectId, project: projectName } }
+export const sessionFor = (m: Pick<Member, 'id' | 'project_id' | 'name' | 'role'> & { pin_salt?: string }, projectName: string, stay = false) => {
+  const p = { ...principalOf(m), stamp: stampOf(m) }
+  return { token: issueToken(p, Date.now(), stay), me: { name: m.name, role: m.role, owner: p.owner, projectId: p.projectId, project: projectName } }
 }
 /** Where links in emails point: APP_URL if set, else the site the request came from. */
 export function appBase(req: Req) {
@@ -82,7 +82,7 @@ const usable = (i: InviteRow | null, now = Date.now()) => !!i && !i.used_at && !
 const BAD_INVITE = new HttpError(404, 'invalid_invite', 'This invite link is not valid or has expired. Ask your team admin for a new one.')
 
 /** Actions that need a signed-in member (the public ones are pin-forgot, pin-reset and join). */
-export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel', 'team-make', 'team-new', 'switch', 'join-more'])
+export const ACCOUNT_ACTIONS = new Set(['email-send', 'email-verify', 'mail-test', 'transfer-respond', 'invite-create', 'invite-revoke', 'member-remove', 'role-start', 'role-confirm', 'transfer-start', 'transfer-confirm', 'transfer-cancel', 'account-delete', 'team-make', 'team-new', 'switch', 'join-more'])
 
 type Result = { status?: number; body: Record<string, unknown> }
 
@@ -171,7 +171,7 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!ok) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw new HttpError(409, 'name_taken', 'That name is already used in this team. Pick another.') }
     await store.insertCap({ project_id: inv.team, owner: name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
     await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`)
-    return { status: 201, body: { ...sessionFor(m, proj.name), team: proj.name } }
+    return { status: 201, body: { ...sessionFor(m, proj.name, b.stay === true), team: proj.name } }
   }
 
   if (!me) return null
@@ -184,7 +184,20 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!PROJECT.test(name)) throw new HttpError(400, 'bad_project', 'A team name is 2 to 40 letters, numbers, spaces, - or _.')
     if (!(await store.patchProject(p.id, { name, solo: false }))) throw new HttpError(409, 'team_taken', 'That team name is taken.')
     await ledger(store, p.id, me.name, `Created the team "${name}"`)
-    return { status: 201, body: { ...sessionFor((await store.memberById(me.memberId))!, name) } }
+    return { status: 201, body: { ...sessionFor((await store.memberById(me.memberId))!, name, b.stay === true) } }
+  }
+  if (action === 'account-delete') {
+    // Everything at once: this person in every space where the same address was checked. Asked twice on screen and confirmed with the PIN.
+    const m = (await store.memberById(me.memberId))!; await confirmPin(store, m, b.pin)
+    const all = m.email && m.email_verified_at ? (await store.membersByEmail(m.email)).filter(x => x.email_verified_at) : [m], teams: Array<{ x: Member; alone: boolean }> = []
+    for (const x of all) { const people = await store.members(x.project_id), alone = people.length === 1; if (!alone && x.role === 'admin' && people.filter(y => y.role === 'admin').length === 1) throw new HttpError(409, 'last_admin', `You are the only admin of "${(await store.project(x.project_id))?.name}". Hand the admin role to someone else there first, on the Team page.`); teams.push({ x, alone }) }
+    for (const { x, alone } of teams) {
+      // The ledger keeps its lines (a chain cannot lose one), so the space itself stays as an empty shell without a name.
+      if (alone) { await store.wipeSpace(x.project_id); await store.patchProject(x.project_id, { name: `deleted ${crypto.randomUUID()}`, settings: {} }) }
+      await store.deleteMember(x.id)
+      await appendLedger(store, { who: 'Someone', what: 'Deleted their account', allowed_by: 'The person', model: 'none', kind: 'manual', project_id: x.project_id })
+    }
+    return { body: { deleted: true } }
   }
   if (action === 'team-new') {
     // One more team for the same person: same name, same PIN. Only with a checked address, because switching between spaces goes by it.
@@ -197,13 +210,13 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     await store.insertMember(more); await store.insertCap({ project_id: p.id, owner: m.name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
     await store.openCredits(p.id, 50) // enough to try it; the full pilot credits come once per person, not once per team
     await ledger(store, p.id, m.name, `Created the team "${name}"`)
-    return { status: 201, body: { ...sessionFor(more, name) } }
+    return { status: 201, body: { ...sessionFor(more, name, b.stay === true) } }
   }
   if (action === 'switch') {
     // Only between spaces where the same address was checked, so nobody can walk into a space by typing someone's email.
     const m = (await store.memberById(me.memberId))!, to = m.email && m.email_verified_at ? (await store.membersByEmail(m.email)).find(x => x.project_id === b.space && x.email_verified_at) : null, p = to && (await store.project(to.project_id))
     if (!to || !p) throw new HttpError(404, 'not_found', 'That is not one of your spaces.')
-    return { body: { ...sessionFor(to, p.solo ? 'Just you' : p.name) } }
+    return { body: { ...sessionFor(to, p.solo ? 'Just you' : p.name, b.stay === true) } }
   }
   if (action === 'join-more') {
     // An invited person who already has an account: same name, same PIN, one more space.
@@ -218,7 +231,7 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     if (!(await store.insertMember(more))) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw new HttpError(409, 'name_taken', 'That name was just taken in this team. Try again.') }
     await store.insertCap({ project_id: inv.team, owner: name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
     await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`)
-    return { status: 201, body: { ...sessionFor(more, p.name) } }
+    return { status: 201, body: { ...sessionFor(more, p.name, b.stay === true) } }
   }
   if (action === 'email-send') {
     const m = (await store.memberById(me.memberId))!, want = b.email === undefined ? (m.email ?? '') : emailOf(b.email)

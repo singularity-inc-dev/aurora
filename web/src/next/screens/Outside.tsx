@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { API_BASE, api } from '../../api'
-import { useSession } from '../../auth'
+import { useSession, setStaying, staying } from '../../auth'
 import Brand from '../../components/Brand'
 import Hardy, { type Mood } from '../Hardy'
 import { enter, explain } from '../server'
@@ -21,10 +21,10 @@ async function inside(next: string) { const t = held(); go(t ? 'join/' + t : nex
 
 /** An account belongs to a person. Teams are made later, inside Aurora (Team page). */
 export function SignIn() {
-  const [f, setF] = useState({ email: '', pin: '' }), [err, setErr] = useState('')
-  const run = async () => { setErr(''); const r = await api<Signed>('/auth/signin', { method: 'POST', body: f }); if (!r.ok) { setErr(explain(r)); return } enter(r.data); await inside('home') }
+  const [f, setF] = useState({ email: '', pin: '' }), [err, setErr] = useState(''), [stay, setStay] = useState(staying)
+  const run = async () => { setErr(''); setStaying(stay); const r = await api<Signed>('/auth/signin', { method: 'POST', body: { ...f, stay } }); if (!r.ok) { setErr(explain(r)); return } enter(r.data); await inside('home') }
   return <Frame><div><h1>Welcome back</h1><p>Your finished work is waiting inside.</p></div>
-    <Form big button="Sign in" wait="Signing in" disabled={!f.email.includes('@') || !f.pin} run={run}><Field id="e" label="Email"><input id="e" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="p" label="PIN"><input id="p" className="n-in" type="password" autoComplete="current-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
+    <Form big button="Sign in" wait="Signing in" disabled={!f.email.includes('@') || !f.pin} run={run}><Field id="e" label="Email"><input id="e" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="p" label="PIN"><input id="p" className="n-in" type="password" autoComplete="current-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><label className="o-stay"><input type="checkbox" checked={stay} onChange={e => setStay(e.target.checked)} /><span>Stay signed in on this computer for 14 days</span></label><Err>{err}</Err></Form>
     <p className="cap"><a href="#forgot">Forgot your PIN?</a></p><p className="cap">New to Aurora? <a href="#signup">Create your account</a></p></Frame>
 }
 export function SignUp() {
@@ -39,7 +39,7 @@ export function SignUp() {
   if (code) return <Frame><div><h1>Check your email</h1><p>We sent a 6-digit code to {f.email}.</p></div><Form big button="Continue" disabled={!/^\d{6}$/.test(code.v)} run={check}><Field id="code" label="Code" hint="It works for 10 minutes."><input id="code" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code.v} onChange={e => setCode({ ...code, v: e.target.value.replace(/\D/g, '') })} /></Field><Err>{err}</Err></Form><button className="n-btn quiet" onClick={() => { enter(code.signed); inside('setup') }}>Do this later</button></Frame>
   return <Frame><div><h1>Create your account</h1><p>Just you for now. You can make a team later, inside Aurora.</p></div>
     <Form big button="Create account" wait="Creating" disabled={f.name.trim().length < 2 || !f.email.includes('@') || f.pin.length < 6} run={create}><Field id="un" label="Your name" hint="One word. It shows on your work."><input id="un" className="n-in" maxLength={24} autoComplete="given-name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="ue" label="Email"><input id="ue" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="up" label="PIN" hint="At least 6 characters."><input id="up" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
-    <p className="cap">Already have an account? <a href="#signin">Sign in</a></p><p className="cap">By creating an account you agree to how we <a href="#privacy">store your data</a>.</p></Frame>
+    <p className="cap">Already have an account? <a href="#signin">Sign in</a></p><p className="cap">By creating an account you agree to the <a href="#terms">terms</a> and to how we <a href="#privacy">store your data</a>.</p></Frame>
 }
 /** One call with a token that is not saved yet: the person is not signed in until the code is right. */
 async function fetchAs(token: string, path: string, body: object): Promise<string | null> {
@@ -135,6 +135,6 @@ export function Landing() {
       <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $25 a person each month. Your agents keep using the plan you already have.</p></div></section>
       <section className="h-sec" id="faq"><div className="h-w h-faq"><h2>Questions</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
     </main>
-    <footer className="h-foot"><div className="h-w"><span>Aurora, by Singularity. In beta.</span><a href="#privacy">Privacy</a></div></footer>
+    <footer className="h-foot"><div className="h-w"><span>Aurora, by Singularity. In beta.</span><a href="#terms">Terms</a><a href="#privacy">Privacy</a></div></footer>
   </>)
 }

@@ -48,7 +48,7 @@ describe('migration 008 (remove the demo team) SQL lint', () => {
     // and the store code only reads/writes tables we know about (a new team table must be added here and to 008)
     const store = readFileSync(join(__dirname, '..', 'api', '_lib', 'store.ts'), 'utf8')
     const used = new Set([...store.matchAll(/rest(?:<[^>]*>)?\(\s*[`']([a-z_]+)[?'`]/g)].map(m => m[1]))
-    const known = new Set([...team, 'projects', 'members', 'waitlist', 'team_credits', 'stripe_events', 'stripe_customers', 'ledger_erased', 'rpc', 'agents', 'job_messages', 'reports'])
+    const known = new Set([...team, 'projects', 'members', 'waitlist', 'team_credits', 'stripe_events', 'stripe_customers', 'ledger_erased', 'rpc', 'agents', 'job_messages', 'reports', 'space_rows', 'invites'])  // the last two: rows of a team, on delete cascade (014, 011)
     for (const t of used) expect(known.has(t), `store.ts uses table ${t}: does migration 008 need it?`).toBe(true)
   })
   it('keeps only links (seq, hashes, team) of the erased ledger rows: no text', () => {

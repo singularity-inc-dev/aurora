@@ -37,6 +37,8 @@ export interface Actions {
   disconnect: (id: string) => Promise<boolean>
   changes: (id: string) => Promise<Changes | null>
   pdf: (id: string) => Promise<boolean>
+  /** Everything this person wrote or handed over in this space, as a file. */
+  myData: () => Promise<boolean>
   /** Checks every line of the team's ledger against the one before it. */
   checkLedger: () => Promise<{ ok: boolean; brokenAt: number | null } | null>
   /** Account and team calls: /api/team?action=... Answers the body, or null after showing why not. */
