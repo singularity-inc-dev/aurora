@@ -94,3 +94,9 @@
 .sp-people>span{display:block;width:32px;height:32px;line-height:0}.lv-over{overflow:clip;overflow-clip-margin:40px}
 @media (max-width:820px){.hc footer .hc-go{flex:1 1 100%;order:-1}.hc-go .n-btn{width:100%}.mo-ring{--ring:172px!important;width:172px;margin:44px auto}.lv-over{overflow:hidden}}
 .o-stay{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.o-stay input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+
+/* The Home box says what is missing when Hand over or Ask is pressed too early. */
+.hm-box.nudge { border-radius: 18px; box-shadow: 0 0 0 2px var(--accent); animation: hmNudge .36s cubic-bezier(.3,.7,.3,1) }
+.hm-nudge { color: inherit !important; font-weight: 600 }
+@keyframes hmNudge { 0%,100% { transform: none } 30% { transform: translateX(-5px) } 65% { transform: translateX(4px) } }
+@media (prefers-reduced-motion: reduce) { .hm-box.nudge { animation: none } }

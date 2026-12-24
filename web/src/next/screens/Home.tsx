@@ -75,7 +75,7 @@ export const EFFORT = [['auto', 'Effort: auto'], ['low', 'Effort: low'], ['mediu
 /** Home is one conversation with Hardy. Write the job, check the card, press Go. `card` is the job whose card is open, `words` the draft whose words are being changed. */
 export default function Home({ card, words }: { card?: string; words?: string }) {
   const { data, all, act, project, setProject } = useStore(), me = usePerson()(data.me), box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null), gone = useRef(false)
-  const [ids, setIds] = useState<Said[]>(() => { try { return JSON.parse(read(TALK + data.me) || '[]') } catch { return [] } }), [text, setText] = useState(read(KEEP)), [busy, setBusy] = useState<{ text: string; kind: 'job' | 'say' | 'ask' } | null>(null), [to, setTo] = useState(''), [reading, setReading] = useState<string | null>(null), [newest, setNewest] = useState('')
+  const [ids, setIds] = useState<Said[]>(() => { try { return JSON.parse(read(TALK + data.me) || '[]') } catch { return [] } }), [text, setText] = useState(read(KEEP)), [busy, setBusy] = useState<{ text: string; kind: 'job' | 'say' | 'ask' } | null>(null), [to, setTo] = useState(''), [reading, setReading] = useState<string | null>(null), [newest, setNewest] = useState(''), [nudge, setNudge] = useState('')
   // Branch, model and effort are remembered for each project in this browser.
   const [picks, setPicks] = useState<{ base?: string; model?: string; effort?: string }>({}), branch = useBranches(project.id), save = (p: typeof picks) => { setPicks(p); write(PICKS + project.id, JSON.stringify(p)) }
   useEffect(() => { try { setPicks(JSON.parse(read(PICKS + project.id) || '{}')) } catch { setPicks({}) } }, [project.id])
@@ -88,14 +88,15 @@ export default function Home({ card, words }: { card?: string; words?: string })
   const key = talk.map(j => j.id + j.state).join() + ids.length + busy?.text + reading + card; useEffect(() => { const t = setTimeout(() => { if (items.length || busy) end.current?.scrollIntoView({ block: 'end' }) }, 60); return () => clearTimeout(t) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = talk.filter(j => ['queued', 'working', 'ready', 'stuck'].includes(j.state)), job = open.find(j => j.id === to), t = text.trim(), can = !busy && (job ? t.length > 0 : t.length >= 8), canAsk = !busy && !job && !change && t.length > 1
+  const missing = (kind: 'job' | 'ask') => { if (busy) return; setNudge(kind === 'ask' ? 'Write your question here first.' : t ? 'Say a little more: what should be finished?' : 'Write here what should be finished, then press Hand over.'); box.current?.focus() }
   const ask = async () => {
-    if (!canAsk) return
+    if (!canAsk) return missing('ask')
     setBusy({ text: t, kind: 'ask' }); setText('')
     const past = ids.filter((x): x is { q: string; a: string } => typeof x !== 'string').slice(-4).flatMap(x => [{ me: true, text: x.q }, { me: false, text: x.a }]), a = await act.ask(t, past); setBusy(null)
     if (a) { setNewest(t + a); add({ q: t, a }) } else setText(t)
   }
   const send = async () => {
-    if (!can) return
+    if (!can) return missing('job')
     gone.current = false; setBusy({ text: t, kind: job ? 'say' : 'job' }); setText('')
     if (job) { if (!(await act.say(job.id, t))) setText(t); setBusy(null); return }
     const id = await act.read({ ask: t, ...(change ? { id: change.id } : { base: picks.base || null, model: picks.model ?? 'auto', effort: picks.effort ?? 'auto' }) }); setBusy(null)
@@ -113,13 +114,13 @@ export default function Home({ card, words }: { card?: string; words?: string })
             : reading === x.id ? <div key={x.id} className="tk-pair"><Mine text={x.ask} /><Readout job={x} done={() => { setReading(null); go('review-' + x.id) }} /></div> : <Talk key={x.id} job={x} message={() => { setTo(x.id); box.current?.focus() }} />)}
           {busy && <div className="tk-pair"><Mine text={busy.text} fresh /><div className="tk-hardy think"><DotMatrix glyph={busy.kind === 'job' ? 'glass' : 'arrow'} size={46} turn /><div className="tk-b"><p className="tk-think">{busy.kind === 'say' ? 'Passing it on' : busy.kind === 'ask' ? 'Thinking' : 'Reading your job and working out exactly what you mean'}</p>{busy.kind === 'job' && <div className="tk-act"><button className="n-btn sm quiet" onClick={() => { gone.current = true; setText(busy.text); setBusy(null) }}>Cancel</button></div>}</div></div></div>}
           <div ref={end} className="hm-end" /></div>}
-      <div className="hm-dock"><form className="hm-box" onSubmit={e => { e.preventDefault(); void send() }}>
+      <div className="hm-dock"><form className={`hm-box${nudge ? ' nudge' : ''}`} onSubmit={e => { e.preventDefault(); void send() }}>
         {change && <p className="hm-note cap">Changing the words of "{change.title}". <button type="button" className="n-a" onClick={() => { setText(''); go('home') }}>Cancel</button></p>}
         <label className="vh" htmlFor="hm">{job ? `Message about ${job.title}` : 'What should be finished when you come back?'}</label>
-        <textarea id="hm" ref={box} rows={1} maxLength={job ? 2000 : 4000} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} placeholder={job ? `Tell Hardy something about "${job.title}"` : 'What should be finished when you come back?'} />
+        <textarea id="hm" ref={box} rows={1} maxLength={job ? 2000 : 4000} value={text} onChange={e => { setText(e.target.value); setNudge('') }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} placeholder={job ? `Tell Hardy something about "${job.title}"` : 'What should be finished when you come back?'} />
         <div className="hm-bar">{open.length > 0 && !change && <><label className="vh" htmlFor="to">This is</label><span className="n-dd"><Dropdown id="to" label="What is this about" value={job ? to : 'new'} onChange={v => setTo(v === 'new' ? '' : v)} options={[{ value: 'new', label: 'New job' }, ...open.map(j => ({ value: j.id, label: `About: ${j.title}` }))]} /></span></>}
-          <span className="cap">{job ? (job.state === 'working' ? 'The agent reads it before its next step.' : 'Hardy answers here.') : 'Nothing starts until you press Go.'}</span>
-          {job ? <button className="hm-send" disabled={!can} aria-label="Send">{I.up}</button> : <>{!change && <button type="button" className="n-btn quiet hm-ask" disabled={!canAsk} onClick={() => void ask()} title="Only ask Hardy something. No job is made.">{I.chat} Ask</button>}<button className="n-btn go hm-hand" disabled={!can}>{I.hand} {change ? 'Read again' : 'Hand over'}</button></>}</div>
+          <span className={nudge ? 'cap hm-nudge' : 'cap'} role="status">{nudge ? nudge : job ? (job.state === 'working' ? 'The agent reads it before its next step.' : 'Hardy answers here.') : 'Nothing starts until you press Go.'}</span>
+          {job ? <button className="hm-send" disabled={!can} aria-label="Send">{I.up}</button> : <>{!change && <button type="button" className="n-btn quiet hm-ask" disabled={!!busy} onClick={() => void ask()} title="Only ask Hardy something. No job is made.">{I.chat} Ask</button>}<button className="n-btn go hm-hand" disabled={!!busy}>{I.hand} {change ? 'Read again' : 'Hand over'}</button></>}</div>
       </form>
       {!change && <div className="hm-set" aria-label="Where and with what">
         <span className="n-dd ic">{I.folder}<label className="vh" htmlFor="h-p">Project</label><Dropdown id="h-p" label="Project" value={project.id} onChange={v => (v === '+' ? go('projects-new') : setProject(v))} options={[...all.projects.map(p => ({ value: p.id, label: p.name, hint: p.repo ?? undefined })), ...(all.admin ? [{ value: '+', label: 'New project…' }] : [])]} /></span>
