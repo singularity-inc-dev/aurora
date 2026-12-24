@@ -13,16 +13,21 @@ import JobPage from './screens/JobPage'
 import { Forgot, Join, Landing, Lockup, Setup, SignIn, SignUp } from './screens/Outside'
 import Privacy from './screens/Privacy'
 import Queue from './screens/Queue'
+import Projects from './screens/Projects'
+import Space from './screens/Space'
+import LivePage from './screens/Live'
+import Flow, { FlowBar } from './screens/Flow'
+import './space.css'
 
-const WORK = [['home', 'Home', I.home], ['queue', 'Queue', I.queue], ['results', 'Results', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]] as const
-const SET = [['agents', 'Agents', I.agents], ['team', 'Team', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
-const MORE = [...WORK.slice(3), ...SET]
+const WORK = [['home', 'Home', I.home], ['space', 'Workspace', I.space], ['live', 'Live', I.live], ['flow', 'Workflow', I.flow], ['queue', 'Queue', I.queue], ['results', 'Results', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]] as const
+const SET = [['projects', 'Projects', I.folder], ['agents', 'Agents', I.agents], ['team', 'Team', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
+const BAR = ['home', 'space', 'results'], MORE = [...WORK.filter(x => !BAR.includes(x[0])), ...SET]
 const UNDER: Record<string, string> = { review: 'home', handover: 'home', job: 'queue', result: 'results', plans: 'credits', pay: 'credits', paid: 'credits' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }
 const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', ...Object.fromEntries([...WORK, ...SET].map(x => [x[0], x[1]])) }
 
-const useCounts = (): Record<string, number> => { const { data } = useStore(); return { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
+const useCounts = (): Record<string, number> => { const { data } = useStore(); return { live: data.jobs.filter(j => j.state === 'working').length, results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
 const THIN = 'aurora-side-thin'
 type Item = readonly [string, string, ReactNode]
 export function Side({ at }: { at: string }) {
@@ -41,7 +46,7 @@ function PhoneBar({ at }: { at: string }) {
   useEffect(() => setMore(false), [page])
   return (<>
     {more && <><button className="n-shade" aria-label="Close the menu" onClick={() => setMore(false)} /><nav className="n-more" aria-label="More pages">{MORE.map(([id, label, icon]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} onClick={() => setMore(false)}>{icon}{label}</a>)}{note && <p className="n-note cap">{note}</p>}<ThemeSwitch full /></nav></>}
-    <nav className="n-tabbar" aria-label="Pages">{WORK.slice(0, 3).map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || MORE.some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
+    <nav className="n-tabbar" aria-label="Pages">{WORK.filter(x => BAR.includes(x[0])).map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || MORE.some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
 }
 
 /** The screens of a signed-in person. `arg` is what follows the page name: a job, a report or a tab. */
@@ -49,12 +54,13 @@ export function Inside({ name, arg }: { name: string; arg: string }) {
   const screen = () => { switch (name) {
     case 'handover': return <HomeScreen words={arg} />; case 'review': return <HomeScreen card={arg} />; case 'queue': return <Queue />; case 'job': return <JobPage key={arg} id={arg} />
     case 'results': return <Results />; case 'result': return <Results id={arg} />; case 'reports': return <Reports id={arg} />; case 'ledger': return <LedgerPage />
+    case 'space': return <Space />; case 'live': return <LivePage />; case 'flow': return <Flow id={arg} />; case 'projects': return <Projects />
     case 'agents': return <Agents />; case 'team': return <TeamPage />; case 'credits': return <Credits />; case 'plans': return <Plans />
     case 'pay': return <Pay key={arg} what={arg === 'credits' ? 'credits' : 'seats'} />; case 'paid': return <Paid />; case 'preferences': return <Preferences key={arg} first={arg} />; default: return <HomeScreen />
   } }
   if (name === 'setup') return <Setup />
   const at = UNDER[name] ?? (NAMES[name] ? name : 'home')
-  return <div className="n-app"><Side at={at} /><div className="n-right"><Top /><main className="n-main"><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
+  return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={[...WORK, ...SET]} /><FlowBar /><main className="n-main"><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
 }
 export function where(page: string) {
   const cut = page.search(/[-/]/), raw = cut < 0 ? page : page.slice(0, cut)

@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Changes, Data, Job } from './types'
+import type { Branches, Changes, Data, Here, Job, Live, Proj } from './types'
 
 /** Everything a person can do. Each one asks the server and answers true when it worked; a refusal is shown on screen by the provider. */
 export interface Actions {
-  read: (b: { ask: string; id?: string }) => Promise<string | null>
-  edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; hours?: number; stepAgent?: { step: string; agent: string } }) => Promise<boolean>
+  read: (b: { ask: string; id?: string; base?: string | null; model?: string; effort?: string }) => Promise<string | null>
+  edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; hours?: number; stepAgent?: { step: string; agent: string }; base?: string | null; model?: string; effort?: string }) => Promise<boolean>
   go: (ids: string[]) => Promise<boolean>
   stop: (id: string) => Promise<boolean>
   limits: (id: string, b: { hours: number; capCredits: number }) => Promise<boolean>
@@ -19,6 +19,21 @@ export interface Actions {
   testPlace: (id: string) => Promise<boolean>
   connect: (tool: 'claude' | 'codex', agentId?: string) => Promise<string | null>
   share: (id: string, shared: boolean) => Promise<boolean>
+  /** Show the lines this agent writes to the team while it writes them. Only its owner can. */
+  show: (id: string, live: boolean) => Promise<boolean>
+  project: (b: { id?: string; name?: string; url?: string; base?: string | null; colour?: number }) => Promise<string | null>
+  dropProject: (id: string) => Promise<boolean>
+  branches: (id: string) => Promise<Branches | null>
+  note: (b: { id?: string; rev?: number; title: string; body: string }) => Promise<string | null>
+  dropNote: (id: string) => Promise<boolean>
+  chat: (text: string) => Promise<boolean>
+  /** A question to Hardy that is no job. Answers his words. */
+  ask: (text: string, past: Array<{ me: boolean; text: string }>) => Promise<string | null>
+  pass: (id: string, to: string | null) => Promise<boolean>
+  answerPass: (id: string, yes: boolean) => Promise<boolean>
+  repeat: (b: Record<string, unknown>, done?: string) => Promise<boolean>
+  /** Says "I am here" and answers who else is and what agents are writing right now. */
+  here: (b: { page: string; x?: number | null; y?: number | null; bye?: boolean }) => Promise<{ here: Here[]; live: Live[] } | null>
   disconnect: (id: string) => Promise<boolean>
   changes: (id: string) => Promise<Changes | null>
   pdf: (id: string) => Promise<boolean>
@@ -30,7 +45,8 @@ export interface Actions {
   billing: () => Promise<boolean>
   signOut: () => void
 }
-export interface Store { data: Data; act: Actions; note?: ReactNode }
+/** `data` is the project that is open; `all` is everything in the team, for the bell, the search and the project list. */
+export interface Store { data: Data; all: Data; project: Proj; setProject: (id: string) => void; act: Actions; note?: ReactNode }
 const Ctx = createContext<Store | null>(null)
 export const useStore = () => { const s = useContext(Ctx); if (!s) throw new Error('No data provider'); return s }
 export const StoreProvider = ({ value, children }: { value: Store; children: ReactNode }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -38,7 +54,7 @@ export const StoreProvider = ({ value, children }: { value: Store; children: Rea
 const NOBODY = { member: '', role: 'member' as const, colour: 4 as const, email: null, checked: false }
 /** Works without a store too, so the front page can show a review card before anyone signs in. */
 export const usePerson = () => { const s = useContext(Ctx); return (id: string): Data['people'][number] => s?.data.people.find(p => p.id === id) ?? { ...NOBODY, id, name: id ? id[0].toUpperCase() + id.slice(1) : 'Someone' } }
-export const useJob = (id: string): Job | undefined => useStore().data.jobs.find(j => j.id === id)
+export const useJob = (id: string): Job | undefined => useStore().all.jobs.find(j => j.id === id)
 
 /** Page names live in the address as #home or #job-t-abc, so Back works and a page can be bookmarked. "#/home" and "#/join/KEY" work as well. */
 export const go = (page: string) => { location.hash = page }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Logo from '../../components/Logo'
 import Hardy from '../Hardy'
+import { Seal } from '../motion'
 import { when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
 import { Do, Face, Form, Head, I, Mark, Panel, Tabs, Tag, useAgent } from '../ui'
@@ -10,7 +11,7 @@ import type { Job } from '../types'
 
 /** Finished work. One page of proof, then yes, or no with a reason Hardy keeps. */
 export function Results({ id }: { id?: string }) {
-  const { data, act } = useStore(), person = usePerson()
+  const { data, act } = useStore(), person = usePerson(), [fresh, setNew] = useState('')
   const list = data.jobs.filter(j => ['ready', 'stuck', 'approved', 'declined'].includes(j.state)).sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')), open = list.filter(j => ['ready', 'stuck'].includes(j.state)), job = list.find(j => j.id === id) ?? open.find(j => j.owner === data.me) ?? list[0]
   const [tab, setTab] = useState<'proof' | 'changes'>('proof'), [no, setNo] = useState(false), [why, setWhy] = useState(''), [show, setShow] = useState<'open' | 'all'>(open.length ? 'open' : 'all')
   if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('home')}>Hand something over</button></div></>
@@ -30,11 +31,11 @@ export function Results({ id }: { id?: string }) {
       </div>
       <div className="n-col">
         <Panel title="Your decision">
-          {job.state === 'approved' ? <p className="n-say ok">Approved by {person(job.owner).name}. It is written in the ledger.</p> : job.state === 'declined' ? <><p className="n-say bad">Declined{job.reason && job.reason !== 'Declined' ? `: ${job.reason}` : '.'}</p>{mine && <button className="n-btn full" style={{ marginTop: 14 }} onClick={() => handOverAgain(job)}>Hand it over again</button>}</>
+          {job.state === 'approved' ? <div className="mo-done">{fresh === job.id && <Seal label="Approved" />}<p className="n-say ok">Approved by {person(job.owner).name}{job.base ? `, into ${job.base}` : ''}. It is written in the ledger.</p></div> : job.state === 'declined' ? <><p className="n-say bad">Declined{job.reason && job.reason !== 'Declined' ? `: ${job.reason}` : '.'}</p>{mine && <button className="n-btn full" style={{ marginTop: 14 }} onClick={() => handOverAgain(job)}>Hand it over again</button>}</>
             : job.state === 'stuck' ? <p className="cap">There is nothing to approve yet.</p> : !mine ? <p className="cap">Only {person(job.owner).name} can decide this.</p>
               : no ? <Form run={async () => { if (await act.decline(job.id, why.trim())) { setNo(false); setWhy('') } }} button="Decline and save" disabled={why.trim().length < 3} extra={<button type="button" className="n-btn quiet" onClick={() => setNo(false)}>Back</button>}><div className="n-field"><label htmlFor="why">Why not?</label><textarea id="why" autoFocus className="n-in" rows={4} maxLength={300} value={why} onChange={e => setWhy(e.target.value)} placeholder="Never change the search index without asking me." /><small>Hardy keeps this as a rule from the next job on.</small></div></Form>
                 : <div className="n-col" style={{ gap: 10 }}>{before.length > 0 && <p className="n-say warn">This was built on "{before[0].title}". <a href={'#result-' + before[0].id}>Decide that first</a>.</p>}
-                  <Do className="n-btn go big full" disabled={before.length > 0} wait="Approving" run={() => act.approve(job)}>{data.github.connected ? 'Approve and merge' : 'Approve'}</Do><button className="n-btn full" onClick={() => setNo(true)}>Decline</button>
+                  <Do className="n-btn go big full" disabled={before.length > 0} wait="Approving" run={async () => { if (await act.approve(job)) setNew(job.id) }}>{data.github.connected ? 'Approve and merge' : 'Approve'}</Do><button className="n-btn full" onClick={() => setNo(true)}>Decline</button>
                   <p className="cap" style={{ marginTop: 6 }}>{data.github.connected ? 'Merges exactly the version you see here. If the branch has changed since, Aurora refuses.' : <>GitHub is not connected, so this is only written in the ledger. <a href="#team">Connect it</a> to merge from here.</>}</p></div>}
         </Panel>
         <Panel title="What it took"><dl className="sum"><div><dt className="cap">Agents' credits</dt><dd className="num">{job.agentSpent}</dd></div><div><dt className="cap">Hardy's credits</dt><dd className="num">{job.spend.find(s => s.who === 'hardy')!.credits}</dd></div><div><dt className="cap">Sent back</dt><dd className="num">{((n: number) => `${n} ${n === 1 ? 'time' : 'times'}`)(job.steps.reduce((n, s) => n + Math.max(0, s.tries - 1), 0))}</dd></div><div><dt className="cap">Lines changed</dt><dd className="num"><span className="add">+{files.reduce((n, f) => n + f.added, 0)}</span> <span className="del">-{files.reduce((n, f) => n + f.removed, 0)}</span></dd></div></dl>

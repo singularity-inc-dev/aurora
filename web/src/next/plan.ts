@@ -40,6 +40,7 @@ export const clock = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
 export function when(iso: string, now = new Date()) {
   const d = new Date(iso), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000)
   if (days === 0) return clock(d)
+  if (days < 0 && days > -7) return `${days === -1 ? 'tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(d)}`
   if (days > 0 && days < 7) return `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(d)}`
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }

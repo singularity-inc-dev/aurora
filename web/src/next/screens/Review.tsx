@@ -5,6 +5,10 @@ import { clock, clockAfter, creditsOf, hm, minutesOf, planOf } from '../plan'
 import { go, usePerson, useStore } from '../store'
 import { Do, Face, Faces, Form, I, Mark, useAgent } from '../ui'
 import { CreditBox, TimePick } from './Limits'
+import { modelName } from '../flow'
+import { burst } from '../motion'
+import { useBranches } from './Projects'
+import { EFFORT } from './Home'
 import type { Job } from '../types'
 
 /** What Hardy understood, only shown (the front page). */
@@ -31,12 +35,12 @@ function More({ title, count, open = false, children }: { title: string; count?:
  * Everything can still be changed here. After Go the outcome and the checks are locked.
  */
 export function HandCard({ job, close }: { job: Job; close: () => void }) {
-  const { data, act } = useStore(), person = usePerson(), agent = useAgent(), box = useRef<HTMLDialogElement>(null), [out, setOut] = useState<string | null>(null), [check, setCheck] = useState(''), [path, setPath] = useState('')
+  const { data, all, act, project } = useStore(), branch = useBranches(job.project), goBtn = useRef<HTMLSpanElement>(null), person = usePerson(), agent = useAgent(), box = useRef<HTMLDialogElement>(null), [out, setOut] = useState<string | null>(null), [check, setCheck] = useState(''), [path, setPath] = useState('')
   useEffect(() => { const d = box.current; if (d && !d.open) { d.showModal(); d.querySelector('h2')?.focus({ preventScroll: true }) } return () => d?.close() }, [])
   const plan = useMemo(() => planOf(data.jobs, data.areas), [data.jobs, data.areas]), slot = plan.ok ? plan.slots.find(s => s.id === job.id) : undefined, start = clock(new Date()), waits = plan.clashes.filter(c => c.second === job.id)
   const need = creditsOf(job), mins = minutesOf(job), hardy = job.spend.find(s => s.who === 'hardy')!.credits, usable = data.agents.filter(a => a.owner === data.me || a.shared), crew = [...new Set(job.steps.map(s => agent(s.agent)).filter(a => !!a))], asleep = [...new Set(crew.filter(a => a.state === 'offline' || a.state === 'new').map(a => a.name))]
   const blocked = job.steps.some(s => !s.agent) ? 'agent' : !job.writes.length ? 'files' : hardy > data.credits.left ? 'credits' : null
-  const others = data.jobs.filter(j => j.owner === data.me && j.state === 'draft' && j.id !== job.id && j.writes.length && j.steps.every(s => s.agent)), run = (ids: string[]) => async () => { if (await act.go(ids)) close() }
+  const others = data.jobs.filter(j => j.owner === data.me && j.state === 'draft' && j.id !== job.id && j.writes.length && j.steps.every(s => s.agent)), run = (ids: string[]) => async () => { const at = goBtn.current?.getBoundingClientRect(); if (await act.go(ids)) { close(); burst(at) } }
   return (
     <dialog ref={box} className="hc" aria-labelledby="hc-t" onCancel={e => { e.preventDefault(); close() }} onClick={e => { if (e.target === box.current) close() }}>
       <div className="hc-wrap"><div className="hc-hardy" data-theme="dark"><span className="hc-peek"><Hardy size={112} hands={false} /></span></div><div data-theme="dark"><Holding /></div><div className="hc-in">
@@ -52,7 +56,11 @@ export function HandCard({ job, close }: { job: Job; close: () => void }) {
             <div><span>Credits</span><b className="num">{need}</b><label htmlFor="hc-c">Never more than</label><CreditBox id="hc-c" value={job.cap} save={n => act.edit(job.id, { capCredits: n })} /></div>
             <div><span>Who works on it</span><b className="hc-crew">{crew.length ? <Faces ids={[...new Set(crew.map(a => a.owner)), 'hardy']} size={30} /> : 'Nobody yet'}</b><label>{slot ? (slot.start ? `Starts about ${clockAfter(start, slot.start)}, done by about ${clockAfter(start, slot.end)}` : `Starts now, done by about ${clockAfter(start, slot.end)}`) : ''}</label></div>
           </div>
-          {blocked === 'agent' && <p className="n-say warn">{usable.length ? 'Pick an agent for each step below.' : <>No agent is connected yet. <a href="#agents">Connect your Claude Code or Codex</a>. This card waits for you.</>}</p>}
+          <div className="hc-with"><span className="n-dd ic">{I.branch}<label className="vh" htmlFor="hc-b">Branch</label>{branch.names.length ? <Dropdown id="hc-b" label="Start from and merge into this branch" value={job.base ?? branch.main ?? ''} onChange={v => void act.edit(job.id, { base: v })} options={branch.names.map(n => ({ value: n, label: n }))} /> : <span className="hm-none">{job.base ?? project.main ?? 'main branch'}</span>}</span>
+            <span className="n-dd ic">{I.chip}<label className="vh" htmlFor="hc-m">Model</label><Dropdown id="hc-m" label="Model" value={job.model} onChange={v => void act.edit(job.id, { model: v })} options={[{ value: 'auto', label: 'Auto', hint: 'Fits each step' }, ...all.models.map(m => ({ value: m.id, label: m.name, hint: m.hint }))]} /></span>
+            <span className="n-dd"><label className="vh" htmlFor="hc-e">Effort</label><Dropdown id="hc-e" label="How hard it thinks" value={job.effort} onChange={v => void act.edit(job.id, { effort: v })} options={EFFORT} /></span></div>
+          {blocked === 'agent' && job.model !== 'auto' && <p className="n-say warn">No {all.models.find(m => m.id === job.model)?.tool === 'codex' ? 'Codex' : 'Claude Code'} is connected in {project.name}, and {modelName(all, job.model)} only runs there. Pick Auto or connect one.</p>}
+          {blocked === 'agent' && job.model === 'auto' && <p className="n-say warn">{usable.length ? 'Pick an agent for each step below.' : <>No agent is connected yet. <a href="#agents">Connect your Claude Code or Codex</a>. This card waits for you.</>}</p>}
           {blocked === 'credits' && <p className="n-say warn">Hardy needs {hardy} credits and you have {data.credits.left}. <a href="#credits">Get credits</a></p>}
           {!blocked && asleep.length > 0 && <p className="n-say warn">{asleep.join(' and ')} {asleep.length === 1 ? 'is' : 'are'} not running right now. You can press Go, but the job waits until the helper is started on that computer. <a href="#agents">How</a></p>}
           {job.cap < need && <p className="n-say warn">The credit limit is below what I expect to need, so I may stop before the end.</p>}
@@ -64,14 +72,14 @@ export function HandCard({ job, close }: { job: Job; close: () => void }) {
           <More title="What you asked for" count={job.asked.length}><ul className="rv-list">{job.asked.map(t => <li key={t}><Mark s="pass" /><span>{t}</span></li>)}</ul></More>
           <More title="How I will prove it" count={`${job.checks.length} checks`}><ul className="rv-list">{job.checks.map(c => <li key={c.id}><Mark s={c.kind === 'you' ? 'you' : 'waiting'} /><span>{c.text}<small>{c.how}</small></span>{c.kind !== 'tests' && <button className="rv-x" aria-label={`Remove check: ${c.text}`} onClick={() => act.edit(job.id, { dropCheck: c.id })}>{I.x}</button>}</li>)}</ul>
             <form className="n-add" onSubmit={async e => { e.preventDefault(); if (check.trim() && await act.edit(job.id, { addCheck: check.trim() })) setCheck('') }}><label className="vh" htmlFor="ac">Add a check</label><input id="ac" className="n-in" maxLength={160} value={check} onChange={e => setCheck(e.target.value)} placeholder="Add something that must be true" /><button className="n-btn sm" disabled={!check.trim()}>Add</button></form></More>
-          <More title="Steps and agents" count={job.steps.length} open={blocked === 'agent' && usable.length > 0}><ol className="hc-steps">{job.steps.map(s => <li key={s.id}><span><b>{s.title}</b><span className="cap">{hm(s.minutes)}</span></span><label className="vh" htmlFor={'ag' + s.id}>Agent for {s.title}</label><span className="n-dd"><Dropdown id={'ag' + s.id} label={`Agent for ${s.title}`} placeholder="Pick an agent" value={s.agent ?? ''} onChange={v => act.edit(job.id, { stepAgent: { step: s.id, agent: v } })} options={usable.map(u => ({ value: u.id, label: `${person(u.owner).name}, ${u.tool}` }))} /></span></li>)}</ol><p className="cap" style={{ marginTop: 12 }}>Agents run on their owner's own plan. Only Hardy's {hardy} credits are paid to Aurora.</p></More>
+          <More title="Steps and agents" count={job.steps.length} open={blocked === 'agent' && usable.length > 0}><ol className="hc-steps">{job.steps.map(s => <li key={s.id}><span><b>{s.title}</b><span className="cap">{hm(s.minutes)}{s.agent && `, ${modelName(all, s.model, agent(s.agent)?.tool)}, ${s.effort} effort`}{s.why && s.why !== 'You picked it' && `. ${s.why}`}</span></span><label className="vh" htmlFor={'ag' + s.id}>Agent for {s.title}</label><span className="n-dd"><Dropdown id={'ag' + s.id} label={`Agent for ${s.title}`} placeholder="Pick an agent" value={s.agent ?? ''} onChange={v => act.edit(job.id, { stepAgent: { step: s.id, agent: v } })} options={usable.map(u => ({ value: u.id, label: `${person(u.owner).name}, ${u.tool}` }))} /></span></li>)}</ol><p className="cap" style={{ marginTop: 12 }}>Agents run on their owner's own plan. Only Hardy's {hardy} credits are paid to Aurora.</p></More>
           <More title="Files it may change" count={job.writes.length} open={!job.writes.length}>{job.writes.length === 0 && <p className="n-say warn" style={{ marginBottom: 12 }}>I could not tell. Add at least one folder or file, like <code>src/invoices</code>.</p>}<div className="n-chips">{job.writes.map(w => <span key={w}><code>{w}</code><button className="rv-x" aria-label={`Remove ${w}`} onClick={() => act.edit(job.id, { writes: job.writes.filter(x => x !== w) })}>{I.x}</button></span>)}</div>
             <form className="n-add" onSubmit={async e => { e.preventDefault(); if (path.trim() && await act.edit(job.id, { writes: [...job.writes, path.trim()] })) setPath('') }}><label className="vh" htmlFor="fp">Folder or file</label><input id="fp" className="n-in n-mono" value={path} onChange={e => setPath(e.target.value)} placeholder="src/invoices" /><button className="n-btn sm" disabled={!path.trim()}>Add</button></form></More>
           {(job.word || job.risk) && <More title="My honest view"><p>{job.word}</p><p className="cap" style={{ marginTop: 6 }}>{job.risk}</p></More>}
         </div>
         <footer><Do className="n-btn quiet" ask="Press again to delete" run={async () => { if (await act.drop(job.id)) close() }}>Delete</Do><button className="n-btn quiet" onClick={() => go('handover-' + job.id)}>Change words</button>
           {others.length > 0 && !blocked && <Do run={run([job.id, ...others.map(j => j.id)])} wait="Handing over">Go on all {others.length + 1}</Do>}
-          <Do className="n-btn go big" disabled={!!blocked} run={run([job.id])} wait="Handing over">Go</Do></footer>
+          <span ref={goBtn} className="hc-go"><Do className="n-btn go big" disabled={!!blocked} run={run([job.id])} wait="Handing over">Go</Do></span></footer>
       </div></div>
     </dialog>)
 }

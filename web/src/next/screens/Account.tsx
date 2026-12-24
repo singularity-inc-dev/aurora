@@ -3,6 +3,7 @@ import { Dropdown } from '../../components/Dropdown'
 import { when } from '../plan'
 import { go, usePerson, useStore } from '../store'
 import { Copy, Do, Donut, Face, Field, Form, Head, I, Panel, Pick, Switch, Tabs, Tag, ThemeSwitch } from '../ui'
+import { Seal } from '../motion'
 import type { Agent, Channel, Data } from '../types'
 
 const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
@@ -23,17 +24,18 @@ export function Connect({ again, done }: { again?: Agent; done?: () => void }) {
 }
 
 export function Agents() {
-  const { data, act } = useStore(), person = usePerson(), [open, setOpen] = useState<null | 'new' | string>(data.agents.some(a => a.owner === data.me) ? null : 'new')
+  const { data, act, project } = useStore(), person = usePerson(), [open, setOpen] = useState<null | 'new' | string>(data.agents.some(a => a.owner === data.me) ? null : 'new')
   const mine = data.agents.filter(a => a.owner === data.me), rest = data.agents.filter(a => a.owner !== data.me)
   const state = (a: Agent) => <Tag s={a.state === 'working' ? 'working' : a.state === 'ready' ? 'done' : 'plain'}>{{ working: 'Working', ready: 'Ready', offline: 'Offline', new: 'Not started yet' }[a.state]}</Tag>, seen = (a: Agent) => (a.seenAt ? `Last seen ${when(a.seenAt)}` : 'The helper has not called in yet')
   return (<>
-    <Head title="Agents" sub="Your own Claude Code or Codex, with your own login. Aurora never sees it."><button className="n-btn go" aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? null : 'new')}>{I.plus} Connect an agent</button></Head>
-    {open === 'new' && <Connect done={mine.length ? () => setOpen(null) : undefined} />}
+    <Head title="Agents" sub={`Your own Claude Code or Codex for ${project.name}, with your own login. Aurora never sees it.`}><button className="n-btn go" aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? null : 'new')}>{I.plus} Connect an agent</button></Head>
+    {/* a key belongs to the open project */}{open === 'new' && <Connect done={mine.length ? () => setOpen(null) : undefined} />}
     {mine.length > 0 && <Panel title="Yours" flush><ul className="n-rows">{mine.map(a => <li key={a.id}><Face who={a.owner} /><span className="grow"><b>{a.tool}</b><span className="cap">{seen(a)}</span></span>
-      {data.team && <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="cap">Teammates may use it</span><Switch on={a.shared} set={v => act.share(a.id, v)} label={`Share ${a.tool} with the team`} /></span>}{state(a)}
+      {data.team && <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="cap">Teammates may use it</span><Switch on={a.shared} set={v => act.share(a.id, v)} label={`Share ${a.tool} with the team`} /></span>}<span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="cap">Show code live</span><Switch on={a.live} set={v => act.show(a.id, v)} label={`Show the lines ${a.tool} writes while it writes them`} /></span>{state(a)}
       <button className="n-btn sm" onClick={() => setOpen(open === a.id ? null : a.id)}>New key</button><Do className="n-btn sm quiet" ask="Press again" run={() => act.disconnect(a.id)}>Disconnect</Do></li>)}</ul></Panel>}
     {mine.find(a => a.id === open) && <Connect key={open} again={mine.find(a => a.id === open)} done={() => setOpen(null)} />}
     {mine.some(a => a.tool === 'Claude Code' && a.seenAt) && <Panel title="One chat in both places"><p>Show what you type in Claude Code itself in the chat of your open job. Run this once in your project folder:</p><code className="n-cmd" style={{ margin: '12px 0' }}>node aurora-agent.mjs mirror on</code><div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><Copy text="node aurora-agent.mjs mirror on" label="Copy the line" /><span className="cap">Off until you run it. Lines that look like passwords or keys are left out. "mirror off" stops it.</span></div></Panel>}
+    <Panel title="Any other coding agent"><p>Cursor, Gemini CLI and other tools that speak MCP can join in too. They see whose files are taken, read and write the shared notes, and write drafts. They can never start, approve or merge.</p><p className="cap" style={{ margin: '10px 0' }}>Connect Claude Code or Codex once in the project folder, then add this as an MCP server there:</p><code className="n-cmd" style={{ margin: '0 0 12px' }}>node aurora-agent.mjs mcp</code><Copy text="node aurora-agent.mjs mcp" label="Copy the line" /></Panel>
     {rest.length > 0 && <Panel title="Your team's" flush><ul className="n-rows">{rest.map(a => <li key={a.id}><Face who={a.owner} /><span className="grow"><b>{person(a.owner).name}'s {a.tool}</b><span className="cap">{seen(a)}</span></span><span className="cap">{a.shared ? 'Shared with you' : 'Only for their own jobs'}</span>{state(a)}</li>)}</ul></Panel>}
     {data.team && <p className="cap" style={{ maxWidth: '74ch' }}>An agent works on a teammate's job only while its owner shares it. Claude and Codex plans are made for one person each, so check your plan's terms before you share.</p>}
   </>)
@@ -59,9 +61,9 @@ function People() {
 }
 
 export function Github() {
-  const { data, act } = useStore(), [url, setUrl] = useState(''), [edit, setEdit] = useState(!data.repo)
+  const { data, act, project } = useStore(), [url, setUrl] = useState(''), [edit, setEdit] = useState(!data.repo)
   return (
-    <Panel title="GitHub project" side={data.repo && <Tag s={data.github.connected ? 'done' : 'you'}>{data.github.connected ? 'Connected' : 'Linked, not connected'}</Tag>}>
+    <Panel title={`GitHub repo of ${project.name}`} side={data.repo && <Tag s={data.github.connected ? 'done' : 'you'}>{data.github.connected ? 'Connected' : 'Linked, not connected'}</Tag>}>
       {edit && data.admin ? <Form run={async () => { if (await act.team('repo', { url: url.trim() }, 'Linked.')) setEdit(false) }} button="Link it" disabled={!/[\w.-]+\/[\w.-]+/.test(url)} extra={data.repo ? <button type="button" className="n-btn quiet" onClick={() => setEdit(false)}>Cancel</button> : undefined}><Field id="gh" label="Address or owner/name"><input id="gh" className="n-in n-mono" value={url} onChange={e => setUrl(e.target.value)} placeholder="your-name/your-project" /></Field></Form>
         : data.repo ? <><p><a href={`https://github.com/${data.repo}`} target="_blank" rel="noopener noreferrer">{data.repo}</a></p><p className="cap" style={{ margin: '8px 0 16px' }}>{data.github.connected ? 'Approve merges for real, only the version you saw, and never past your branch protection.' : data.github.app ? 'Connect it so Approve can merge for real and Hardy can see your file names.' : 'Real merges are not switched on for this Aurora server yet, so Approve is only written in the ledger.'}</p>
           {data.admin && <div style={{ display: 'flex', gap: 10 }}>{!data.github.connected && data.github.app && <Do className="n-btn go sm" run={async () => { const r = await act.team('github-connect', {}); if (r?.url) location.href = r.url }}>Connect GitHub</Do>}<button className="n-btn sm" onClick={() => setEdit(true)}>Change</button></div>}</>
@@ -133,7 +135,7 @@ export function Pay({ what }: { what: 'seats' | 'credits' }) {
     </div></>)
 }
 export const Paid = () => { const { data } = useStore(); return (
-  <div className="n-panel" style={{ maxWidth: 560, margin: '6vh auto 0', padding: 36 }}><span className="n-mark pass" style={{ width: 40, height: 40 }}>{I.check}</span><h1 style={{ font: "700 25px/1.25 'Space Grotesk',Inter,sans-serif", margin: '20px 0 8px' }}>Payment complete</h1><p className="cap">Stripe tells Aurora within a minute. You have {data.credits.left} credits{data.credits.seats ? ` and ${data.credits.seats} seats` : ''} right now.</p><div style={{ display: 'flex', gap: 10, marginTop: 26 }}><button className="n-btn go" onClick={() => go('handover')}>Hand something over</button><button className="n-btn" onClick={() => go('credits')}>See credits</button></div></div>) }
+  <div className="n-panel" style={{ maxWidth: 560, margin: '6vh auto 0', padding: 36 }}><Seal size={76} label="Paid" /><h1 style={{ font: "700 25px/1.25 'Space Grotesk',Inter,sans-serif", margin: '20px 0 8px' }}>Payment complete</h1><p className="cap">Stripe tells Aurora within a minute. You have {data.credits.left} credits{data.credits.seats ? ` and ${data.credits.seats} seats` : ''} right now.</p><div style={{ display: 'flex', gap: 10, marginTop: 26 }}><button className="n-btn go" onClick={() => go('handover')}>Hand something over</button><button className="n-btn" onClick={() => go('credits')}>See credits</button></div></div>) }
 
 function Place({ c }: { c: Channel }) {
   const { act } = useStore(), [open, setOpen] = useState(false), [link, setLink] = useState(''), [token, setToken] = useState(''), [room, setRoom] = useState(''), mail = c.id === 'gmail'
