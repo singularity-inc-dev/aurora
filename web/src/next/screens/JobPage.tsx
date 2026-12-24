@@ -16,7 +16,7 @@ function Chat({ job }: { job: Job }) {
       <div className="j-log" aria-live="polite" ref={log}>
         <div className="j-m"><Face who={job.owner} /><div><span className="who">{person(job.owner).name}<span>handed this over</span></span><p>{job.ask}</p></div></div>
         {list.map(m => { const a = m.from.startsWith('agent:') ? agent(m.from.slice(6)) : null, who = a ? a.owner : m.from.startsWith('agent:') ? job.owner : m.from; return (
-          <div key={m.id} className="j-m"><Face who={who} /><div><span className="who">{a ? a.name : m.from.startsWith('agent:') ? 'An agent' : person(who).name}<span>{when(m.at)}</span></span><p>{m.text}</p></div></div>) })}</div>
+          <div key={m.id} className="j-m"><Face who={who} /><div><span className="who">{a ? a.name : m.from.startsWith('agent:') ? 'An agent' : person(who).name}<span>{when(m.at)}{m.typed && ', in Claude Code'}</span></span><p>{m.text}</p></div></div>) })}</div>
       <Form className="j-send" button="Send" wait="Sending" disabled={!text.trim()} run={async () => { if (await act.say(job.id, text.trim())) setText('') }}><label className="vh" htmlFor="say">Message Hardy</label><input id="say" className="n-in" maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={open ? 'Tell Hardy something. The agent reads it before its next step.' : 'Ask Hardy about this job'} /></Form>
     </section>)
 }

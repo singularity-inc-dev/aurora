@@ -224,6 +224,7 @@ async function start(store: Store, t: Task, after: string[]) {
 }
 
 // ---- 3. Agents: take a step, hand it back ----
+const OLD_TESTS = 'oldtests'
 const current = (c: Card) => c.steps.find(s => s.state !== 'done')
 const callsFor = (me: Principal, agents: AgentRow[]) => (s: CardStep) => (me.agentId ? s.agent === me.agentId : agents.some(a => a.id === s.agent && a.member_id === me.memberId))
 const usable = (t: Task, a: AgentRow | undefined, members: Array<{ id: string; name: string }>) => !!a && (a.shared || members.find(m => m.id === a.member_id)?.name.toLowerCase() === t.owner)
@@ -232,7 +233,7 @@ export async function nextStep(store: Store, me: Principal) {
   await tickJobs(store, me.projectId)
   const [tasks, runs, agents, members, project] = await Promise.all([store.tasks(me.projectId), store.runs(me.projectId), store.agents(me.projectId), store.members(me.projectId), store.project(me.projectId)]), mine = callsFor(me, agents)
   const pick = tasks.filter(running).filter(t => { const s = current(t.card!); return s && mine(s) && usable(t, agents.find(a => a.id === s.agent), members) }).sort((a, b) => (a.started_at ?? '').localeCompare(b.started_at ?? ''))[0]
-  if (!pick) return null
+  if (!pick) return togetherTask(store, me, tasks)
   const s0 = current(pick.card!)!, fresh = s0.state !== 'working'
   const t = (await store.patchCard(pick.task_id, c => { const s = current(c); if (!s || s.id !== s0.id) return null; if (s.state !== 'working') { s.state = 'working'; s.tries++ } return c })) ?? pick
   await store.patchRun(t.task_id, { last_step_at: now() }, { state: 'running' })
@@ -242,7 +243,7 @@ export async function nextStep(store: Store, me: Principal) {
   return {
     kind: 'step', taskId: t.task_id, title: t.title, branch: t.branch, bases: c.after.map(id => tasks.find(x => x.task_id === id)?.branch).filter(Boolean), headSha: [...c.steps].reverse().find(x => x.sha)?.sha ?? null,
     outcome: c.outcome, asked: c.asked, filled: c.guesses.map(g => g.text), left: c.left, answer: c.question ? `${c.question.text} ${c.question.options[c.question.pick]}` : null, step: { id: s.id, n, of: c.steps.length, title: s.title, tryNo: s.tries, last: n === c.steps.length, sentBack: s.reason }, undo: s.outside ?? [],
-    done: c.steps.filter(x => x.state === 'done').map(x => `${x.title}${x.summary ? `: ${x.summary}` : ''}`), checks: c.checks.map(k => ({ id: k.id, text: k.text, how: k.how, kind: k.kind })), scope: t.claims, reads: c.reads, teamRules: set.rules.map(r => r.text), notes: msgs.map(m => `${cap(m.who)}: ${m.body}`),
+    done: c.steps.filter(x => x.state === 'done').map(x => `${x.title}${x.summary ? `: ${x.summary}` : ''}`), checks: c.checks.map(k => ({ id: k.id, text: k.text, how: k.how, kind: k.kind })), scope: t.claims, reads: c.reads, teamRules: set.rules.map(r => r.text), notes: msgs.map(m => `${cap(m.who)}: ${m.body.replace(TYPED, '')}`),
     maxLines: set.limits.lines, centsLeft: run ? Math.max(0, run.task_cap_cents - run.task_spent_cents) : 0, quietMinutes: QUIET_MS / 60_000,
   }
 }
@@ -279,6 +280,8 @@ export async function stepDone(store: Store, me: Principal, b: Record<string, un
     if (stuck) await stuckJob(store, t, `"${s.title}" was sent back ${s.tries} times. Last reason: ${wrong.slice(0, 300)}`)
     return { verdict: stuck ? 'stuck' : 'again', reason: wrong }
   }
+  // Tests that were there before the job. When they changed, the helper also runs the old versions: a pass that needs changed tests is the person's call.
+  const ot = b.oldTests && typeof b.oldTests === 'object' ? (b.oldTests as Record<string, unknown>) : null, touched = ot?.result === 'failed' ? list(ot.changed, 20, 300) : []
   const proof = (Array.isArray(b.proof) ? b.proof : []).slice(0, 20).map(p => p as Record<string, unknown>)
   const moved = await store.patchCard(id, c => {
     const x = current(c); if (!x || x.id !== s.id || x.state !== 'working') return null
@@ -291,13 +294,16 @@ export async function stepDone(store: Store, me: Principal, b: Record<string, un
       if (k.kind === 'proof' && file && all.has(file)) { k.state = 'pass'; k.proof = `${one(p.test, 160)} passed on ${sha.slice(0, 7)}` }
       else k.proof = note ? `The agent says: ${note}` : k.proof
     }
+    c.checks = c.checks.filter(k => k.id !== OLD_TESTS)
+    if (touched.length) c.checks.push({ id: OLD_TESTS, text: 'The agent changed tests you already had', how: 'Hardy runs the old versions too', kind: 'you', state: 'you', proof: `Changed: ${touched.slice(0, 4).join(', ')}${touched.length > 4 ? ` and ${touched.length - 4} more` : ''}. With the old versions the tests fail. Check that you wanted this.` })
     if (last) for (const k of c.checks) if (k.state === 'waiting') { k.state = 'you'; k.proof = k.proof ?? 'The agent named no test for this, so look for yourself' }
     return c
   })
   if (!moved || current(moved.card!)?.id === s.id) throw new HttpError(409, 'not_your_step', 'This step was settled by another request.')
   await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: id, who: `agent:${s.agent}`, body: summary || `Finished "${s.title}".`, created_at: now() })
   await say(store, t, 'Hardy', `Took step ${n} of ${of} of "${t.title}" at ${sha.slice(0, 7)}: tests pass, all files inside the job`, 'agents', cap(t.owner))
-  const what = [summary ? `${name} says: ${summary}` : `${name} finished it.`, `Tests pass and all ${files.length} files are inside the job.`, s.tries > 1 ? `It took ${s.tries} tries.` : '']
+  if (touched.length) await say(store, t, 'Hardy', `Flagged "${t.title}": tests that were there before were changed, and the old versions fail`, 'blocked', 'Team rule')
+  const what = [summary ? `${name} says: ${summary}` : `${name} finished it.`, `Tests pass and all ${files.length} files are inside the job.`, s.tries > 1 ? `It took ${s.tries} tries.` : '', touched.length ? 'The agent changed tests you already had, and the old versions fail. Look at that check before you approve.' : '']
   if (!last) { await report(store, moved, `${s.title} is done`, `Step ${n} of ${of}`, what, false); return { verdict: 'done', next: true } }
   const c = moved.card!, ev = [{ check: 'scope', ok: true, detail: "all files inside the job's files" }, { check: 'tests', ok: true, detail: "passed (run on the agent's own computer, not by Hardy)" }, { check: 'verdict', ok: true, detail: 'Ready' }]
   const done = await store.patchTask(id, { status: 'handed_back', finished_at: now(), head_sha: sha, branch_head: sha, checks_result: 'passed', ready_state: 'ready', evidence: ev, agent_note: summary || null, pr_ref: `branch ${t.branch}`, external: true }, { status: 'handed_over' })
@@ -309,6 +315,41 @@ export async function stepDone(store: Store, me: Principal, b: Record<string, un
     await startReady(store, me.projectId)
   }
   return { verdict: 'finished', next: false }
+}
+
+// ---- Finished jobs are also tested together: each one passed alone, which does not prove they work side by side. ----
+const TRY_MS = 45 * 60_000
+/** Only the tips: a job that was built on another one already contains it. */
+const tips = (tasks: Task[]) => { const f = tasks.filter(t => finished(t) && t.head_sha), inside = new Set<string>(), dig = (id: string) => { for (const a of tasks.find(t => t.task_id === id)?.card?.after ?? []) if (!inside.has(a)) { inside.add(a); dig(a) } }; f.forEach(t => dig(t.task_id)); return f.filter(t => !inside.has(t.task_id)).sort((a, b) => a.task_id.localeCompare(b.task_id)).slice(0, 6) }
+const setKey = (ts: Task[]) => ts.map(t => `${t.task_id}@${t.head_sha!.slice(0, 12)}`).join('+')
+async function togetherTask(store: Store, me: Principal, tasks: Task[]) {
+  if (!me.agentId) return null
+  const ts = tips(tasks); if (ts.length < 2) return null
+  const key = setKey(ts), held = ts[0].card!.together
+  if (held?.key === key && (held.state === 'done' || Date.now() - Date.parse(held.at) < TRY_MS)) return null
+  const mine = await store.patchCard(ts[0].task_id, c => (c.together?.key === key && c.together.at !== held?.at ? null : { ...c, together: { key, state: 'running', at: now(), with: ts.slice(1).map(t => t.task_id) } }))
+  return mine?.card?.together?.key === key ? { kind: 'together', key, jobs: ts.map(t => ({ title: t.title, branch: t.branch, headSha: t.head_sha })) } : null
+}
+export async function togetherDone(store: Store, me: Principal, x: Record<string, unknown>) {
+  const ts = tips(await store.tasks(me.projectId)), result = x.result === 'passed' || x.result === 'failed' || x.result === 'conflict' ? x.result : null
+  if (!me.agentId || !result) throw new HttpError(400, 'bad_request', 'A connected agent has to send passed, failed or conflict.')
+  if (ts.length < 2 || x.key !== setKey(ts) || ts[0].card!.together?.key !== x.key) return { ok: true, old: true } // someone decided a job meanwhile: this answer is about another set
+  const detail = one(x.detail, 600), names = ts.map(t => `"${t.title}"`).join(' and ')
+  for (const t of ts) {
+    await store.patchCard(t.task_id, c => ({ ...c, together: { key: String(x.key), state: 'done', at: now(), with: ts.filter(o => o !== t).map(o => o.task_id), result, detail } }))
+    if (result !== 'passed') await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: 'hardy', body: `This job is fine alone, but ${result === 'conflict' ? 'it cannot be merged together with' : 'the tests fail when it is put together with'} ${ts.filter(o => o !== t).map(o => `"${o.title}"`).join(' and ')}. Approve one, then hand the other over again.`, created_at: now() })
+  }
+  await say(store, ts[0], 'Hardy', `Tested ${names} together: ${{ passed: 'the tests pass', failed: 'the tests fail', conflict: 'they do not merge cleanly' }[result]}`, result === 'passed' ? 'agents' : 'blocked', 'Team rule')
+  return { ok: true }
+}
+
+// ---- What a person types in Claude Code itself, when they switched that on ("aurora-agent.mjs mirror on") ----
+export const TYPED = '[in Claude Code] '
+export async function mirror(store: Store, me: Principal, x: Record<string, unknown>) {
+  const text = one(x.text, 2000); if (!me.agentId || !text) throw new HttpError(400, 'bad_message', 'Nothing to show.')
+  const mine = (await store.tasks(me.projectId)).filter(t => t.owner === me.owner && t.card), t = mine.filter(running)[0] ?? mine.filter(finished)[0] ?? mine.filter(queued)[0]
+  if (t) await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: x.from === 'agent' ? `agent:${me.agentId}` : me.owner, body: TYPED + text, created_at: now() })
+  return { ok: true, shown: !!t }
 }
 
 async function stuckJob(store: Store, t: Task, why: string) {

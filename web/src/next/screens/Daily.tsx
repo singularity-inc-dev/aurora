@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Dropdown } from '../../components/Dropdown'
 import Logo from '../../components/Logo'
+import Hardy, { type Mood } from '../Hardy'
 import { clock, clockAfter, creditsOf, hm, minutesOf, planOf, when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
 import { Do, Face, Form, Head, I, Mark, Panel, Tabs, Tag, useAgent } from '../ui'
@@ -17,10 +18,11 @@ export function HomeScreen() {
   const mine = (s: Job['state']) => data.jobs.filter(j => j.state === s && j.owner === data.me)
   const ready = mine('ready'), stuck = mine('stuck'), drafts = mine('draft'), swaps = data.jobs.filter(j => j.owner === data.me && j.swap && j.state === 'queued'), offers = data.transfers.incoming
   const plan = useMemo(() => planOf(data.jobs.filter(j => j.state !== 'draft'), data.areas), [data.jobs, data.areas]), slots = plan.ok ? plan.slots : [], running = data.jobs.filter(j => ['working', 'queued'].includes(j.state)), need = ready.length + stuck.length + drafts.length + swaps.length + offers.length
-  const crew = data.agents.filter(a => a.owner === data.me || a.shared), feed = data.ledger.filter(r => r.kind !== 'manual').slice(0, 7), last = slots.length ? clockAfter(clock(now), Math.max(...slots.map(s => s.end))) : ''
+  const crew = data.agents.filter(a => a.owner === data.me || a.shared), feed = data.ledger.filter(r => r.kind !== 'manual').slice(0, 5), last = slots.length ? clockAfter(clock(now), Math.max(...slots.map(s => s.end))) : ''
   const start = [{ done: data.agents.some(a => a.owner === data.me), to: 'agents', b: 'Connect your agent', t: 'Your own Claude Code or Codex.' }, { done: !!data.repo, to: 'team', b: 'Link your GitHub project', t: 'So approved work can be merged.' }, { done: data.email.checked || !data.on.mail, to: 'preferences-account', b: 'Check your email', t: 'So reports can reach you.' }]
+  const mood: Mood = stuck.length ? 'stuck' : ready.length ? 'done' : running.length ? 'work' : need ? 'idle' : 'sleep'
   return (<>
-    <div><h1 className="hm-hi">{part(now.getHours())}, {me.name}.</h1><p className="hm-now">{need ? `${need} ${need === 1 ? 'thing needs' : 'things need'} you.` : 'Nothing needs you.'} {running.length ? `${running.length} ${running.length === 1 ? 'job is' : 'jobs are'} in Hardy's hands, done by about ${last}.` : 'Nothing is running.'}</p></div>
+    <div className="hm-top"><div><h1 className="hm-hi">{part(now.getHours())}, {me.name}.</h1><p className="hm-now">{need ? `${need} ${need === 1 ? 'thing needs' : 'things need'} you.` : 'Nothing needs you.'} {running.length ? `${running.length} ${running.length === 1 ? 'job is' : 'jobs are'} in Hardy's hands, done by about ${last}.` : 'Nothing is running.'}</p></div><Hardy mood={mood} size={104} /></div>
 
     <form className="hm-ask" onSubmit={e => e.preventDefault()}>
       <label className="vh" htmlFor="hm">What should be finished when you come back?</label>
@@ -56,17 +58,18 @@ export function Results({ id }: { id?: string }) {
   const { data, act } = useStore(), person = usePerson()
   const list = data.jobs.filter(j => ['ready', 'stuck', 'approved', 'declined'].includes(j.state)).sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')), open = list.filter(j => ['ready', 'stuck'].includes(j.state)), job = list.find(j => j.id === id) ?? open.find(j => j.owner === data.me) ?? list[0]
   const [tab, setTab] = useState<'proof' | 'changes'>('proof'), [no, setNo] = useState(false), [why, setWhy] = useState(''), [show, setShow] = useState<'open' | 'all'>(open.length ? 'open' : 'all')
-  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('handover')}>Hand something over</button></div></>
+  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('handover')}>Hand something over</button></div></>
   const shown = (show === 'open' ? open : list).slice(0, 30), mine = job.owner === data.me, pass = job.checks.filter(c => c.state === 'pass').length, you = job.checks.filter(c => c.state === 'you'), files = job.steps.flatMap(s => s.files), rep = data.reports.find(r => r.job === job.id)
   const before = job.after.map(a => data.jobs.find(j => j.id === a)).filter((j): j is Job => !!j && !['approved'].includes(j.state))
   return (<>
-    <Head title="Results" sub="Everything Hardy finished, with the proof. Only the person who handed it over can approve it." />
+    <Head title="Results" sub="The proof first. Then your yes or no." />
     <Tabs label="Which results" value={show} onPick={setShow} items={[{ id: 'open', label: 'To decide', count: open.length }, { id: 'all', label: 'All', count: list.length }]} />
-    <div className="n-grid" style={{ gridTemplateColumns: '250px minmax(0,1fr) 300px' }}>
+    <div className="n-grid g-res">
       <Panel flush><div className="n-rows">{shown.length === 0 && <div className="n-empty">Nothing to decide.</div>}{shown.map(j => <a key={j.id} href={'#result-' + j.id} onClick={() => setNo(false)} aria-current={j.id === job.id} style={j.id === job.id ? { background: 'var(--raise)' } : undefined}><span className="grow"><b>{j.title}</b><Tag s={j.state}>{{ ready: 'Ready', stuck: 'Stuck', approved: 'Approved', declined: 'Declined' }[j.state as 'ready']}</Tag></span></a>)}</div></Panel>
       <div className="n-col">
         <section className="n-panel n-pb" style={{ paddingTop: 22 }}><div className="rv-hardy"><Face who="hardy" size={38} /><div><p className="rv-out">{job.outcome}</p><p className="cap" style={{ marginTop: 10 }}>{person(job.owner).name}'s job, finished {job.finishedAt && when(job.finishedAt)}. {pass} of {job.checks.length} checks passed{you.length ? `, ${you.length} ${you.length === 1 ? 'needs' : 'need'} your eyes` : ''}.</p></div></div></section>
         {job.state === 'stuck' && <Stuck job={job} />}
+        {job.together && <p className={'n-say ' + (job.together.result === 'passed' ? 'ok' : 'warn')}>{job.together.result === 'passed' ? <>Also tested together with {job.together.with.map(w => `"${w.title}"`).join(' and ')}. The tests pass.</> : <>Fine alone, but {job.together.result === 'conflict' ? 'it does not merge cleanly with' : 'the tests fail when it is put together with'} {job.together.with.map((w, i) => <span key={w.id}>{i > 0 && ' and '}<a href={'#result-' + w.id}>"{w.title}"</a></span>)}. Approve one, then hand the other over again.</>}</p>}
         <Tabs label="Proof or changes" value={tab} onPick={setTab} items={[{ id: 'proof', label: 'Proof', count: job.checks.length }, { id: 'changes', label: 'Changes', count: new Set(files.map(f => f.path)).size }]} />
         {tab === 'proof' ? <Panel flush><ul className="n-rows">{job.checks.map(c => <li key={c.id}><Mark s={c.state} /><span className="grow"><b>{c.text}</b><span className="cap">{c.proof ?? c.how}</span></span></li>)}</ul></Panel> : <Changes key={job.id} job={job} />}
       </div>
@@ -89,11 +92,11 @@ export function Results({ id }: { id?: string }) {
 const SENT: Record<string, string> = { gmail: 'Email', discord: 'Discord', slack: 'Slack' }
 export function Reports({ id }: { id?: string }) {
   const { data, act } = useStore(), person = usePerson(), agent = useAgent(), r = data.reports.find(x => x.id === id) ?? data.reports[0], job = useJob(r?.job ?? '')
-  if (!r || !job) return <><Head title="Reports"><a className="n-btn" href="#preferences">Where reports go</a></Head><div className="n-panel n-empty"><b>No reports yet.</b>Hardy writes one after each step.</div></>
+  if (!r || !job) return <><Head title="Reports"><a className="n-btn" href="#preferences">Where reports go</a></Head><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>No reports yet.</b>Hardy writes one after each step.</div></>
   const places = Object.entries(r.sent)
   return (<>
-    <Head title="Reports" sub={`After each step, ${data.team ? 'the person who handed over and the admin get' : 'you get'} a short message with this report as a PDF.`}><a className="n-btn" href="#preferences">Where reports go</a><Do className="n-btn go" wait="Making the PDF" run={() => act.pdf(r.id)}>Download the PDF</Do></Head>
-    <div className="n-grid" style={{ gridTemplateColumns: '300px minmax(0,1fr)' }}>
+    <Head title="Reports" sub="One after every step."><a className="n-btn" href="#preferences">Where reports go</a><Do className="n-btn go" wait="Making the PDF" run={() => act.pdf(r.id)}>Download the PDF</Do></Head>
+    <div className="n-grid g-rep">
       <Panel flush><div className="n-rows">{data.reports.map(x => <a key={x.id} href={'#reports-' + x.id} aria-current={x.id === r.id} style={x.id === r.id ? { background: 'var(--raise)' } : undefined}><span className="grow"><b>{x.title}</b><span className="cap">{x.step}, {when(x.at)}</span></span></a>)}</div></Panel>
       <div className="n-col">
         <p className="n-say">{places.length === 0 ? 'This report was only written here. Nothing was sent.' : places.map(([p, s]) => <span key={p} style={{ display: 'block' }}>{s === 'sent' ? <Tag s="done">Sent by {SENT[p]}</Tag> : <Tag s="stuck">{SENT[p]} did not work: {s}</Tag>}</span>)}</p>
@@ -114,10 +117,10 @@ export function LedgerPage() {
   useEffect(() => { let on = true; act.checkLedger().then(c => { if (on && c) setChain(c) }); return () => { on = false } }, [top, act])
   const of = (k: keyof typeof GROUP) => data.ledger.filter(r => (GROUP[k] as readonly string[]).includes(r.kind)), rows = (f === 'all' ? data.ledger : of(f)).filter(r => (r.who + r.what + r.allowed + r.model).toLowerCase().includes(q.toLowerCase()))
   return (<>
-    <Head title="Ledger" sub="Who did it, who allowed it, and which model. Each line is locked to the one before, so an edit would show."><label className="vh" htmlFor="lq">Search the ledger</label><input id="lq" className="n-in" style={{ width: 260 }} placeholder="Search the ledger" value={q} onChange={e => setQ(e.target.value)} /></Head>
+    <Head title="Ledger" sub="Who did it, who allowed it, which model."><label className="vh" htmlFor="lq">Search the ledger</label><input id="lq" className="n-in" style={{ width: 260 }} placeholder="Search the ledger" value={q} onChange={e => setQ(e.target.value)} /></Head>
     <p className={'n-say ' + (!chain ? '' : chain.ok ? 'ok' : 'bad')} role="status">{!chain ? 'Checking every line' : chain.ok ? 'Checked just now: no line has been changed.' : `The chain is broken at line ${chain.brokenAt}. Someone changed a line after it was written.`}</p>
     <Tabs label="Kind of event" value={f} onPick={setF} items={[{ id: 'all', label: 'Everything', count: data.ledger.length }, { id: 'agents', label: 'Hardy and agents', count: of('agents').length }, { id: 'people', label: 'People', count: of('people').length }, { id: 'blocked', label: 'Stopped by a rule', count: of('blocked').length }]} />
-    <Panel flush><table className="n-table"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Allowed by</th><th>Model</th><th>Proof</th></tr></thead><tbody>{rows.map(r => <tr key={r.seq}><td className="num" style={{ whiteSpace: 'nowrap' }}>{when(r.at)}</td><td style={{ whiteSpace: 'nowrap' }}>{r.who}</td><td>{r.what}{r.kind === 'blocked' && <> <Tag s="you">Stopped</Tag></>}</td><td>{r.allowed}</td><td>{r.model}</td><td><code className="cap">{r.proof}</code></td></tr>)}{rows.length === 0 && <tr><td colSpan={6} className="n-empty">{data.ledger.length ? 'No events match.' : 'Nothing has happened yet. Every step is written here.'}</td></tr>}</tbody></table></Panel>
+    <Panel flush><table className="n-table led"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Allowed by</th><th>Model</th><th>Proof</th></tr></thead><tbody>{rows.map(r => <tr key={r.seq}><td className="num" style={{ whiteSpace: 'nowrap' }}>{when(r.at)}</td><td style={{ whiteSpace: 'nowrap' }}>{r.who}</td><td>{r.what}{r.kind === 'blocked' && <> <Tag s="you">Stopped</Tag></>}</td><td data-l="Allowed by">{r.allowed}</td><td data-l="Model">{r.model}</td><td data-l="Proof"><code className="cap">{r.proof}</code></td></tr>)}{rows.length === 0 && <tr><td colSpan={6} className="n-empty">{data.ledger.length ? 'No events match.' : 'Nothing has happened yet. Every step is written here.'}</td></tr>}</tbody></table></Panel>
     {data.ledger.length === 300 && <p className="cap">These are the newest 300 lines. The check above covers all of them, older ones too.</p>}
   </>)
 }

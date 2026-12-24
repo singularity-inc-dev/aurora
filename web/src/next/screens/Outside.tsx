@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { API_BASE, api } from '../../api'
 import { useSession } from '../../auth'
 import Brand from '../../components/Brand'
+import Hardy, { type Mood } from '../Hardy'
 import { enter, explain } from '../server'
 import { go, useStore } from '../store'
 import { Do, Field, Form, I, Switch, ThemeSwitch } from '../ui'
@@ -90,7 +91,7 @@ function Dots() {
       g.clearRect(0, 0, w, h)
       const light = document.documentElement.dataset.theme === 'light', col = light ? ['#0B7A36', '#2B857B', '#3D74B8'] : ['#2BE05E', '#27B9A6', '#4C82D8']
       for (const [a, b, s] of seed) {
-        const x = (0.36 + a * 0.68) * w, k = a * 6.2 + t * 0.00012, ridge = h * (0.62 + 0.13 * Math.sin(k) + 0.06 * Math.sin(k * 2.3 + 1)), y = ridge - Math.pow(b, 2.4) * h * 0.52 + (s - 0.5) * 16, lift = (ridge - y) / (h * 0.52)
+        const x = (w < 821 ? a * 1.04 : 0.36 + a * 0.68) * w, k = a * 6.2 + t * 0.00012, ridge = h * ((w < 821 ? 0.8 : 0.62) + (w < 821 ? 0.05 : 0.13) * Math.sin(k) + 0.06 * Math.sin(k * 2.3 + 1)), tall = h * (w < 821 ? 0.2 : 0.52), y = ridge - Math.pow(b, 2.4) * tall + (s - 0.5) * 16, lift = (ridge - y) / tall
         g.globalAlpha = Math.min(1, a * 3.2) * (0.85 - lift * 0.6); g.fillStyle = col[lift < 0.28 ? 0 : lift < 0.6 ? 1 : 2]; g.fillRect(x, y, 1.5, 1.5)
       }
       g.globalAlpha = 1
@@ -106,7 +107,7 @@ function Dots() {
 
 const FAQ: Array<[string, string]> = [
   ['How is this different from Claude Code or Codex?', 'They can run for hours, and Aurora uses them. The difference is who says it is done. Hardy runs the whole job across your agents and your team, and checks it against what you agreed before the work began.'],
-  ['Do I have to leave my own tools?', 'No. Aurora starts your own Claude Code or Codex on your own computer, with your own login. Keep using them as you do today.'],
+  ['Do I have to leave my own tools?', 'No. Aurora starts your own Claude Code or Codex on your own computer, with your own login. You can also show what you type in Claude Code in the same chat in Aurora.'],
   ['Who can merge?', 'Only the person who handed the work over. Hardy never merges by itself.'],
   ['Does it work for one person?', 'Yes. You sign up on your own and can stay that way. Make a team inside Aurora when you need one.'],
   ['What if Hardy gets it wrong?', 'You see the proof first and can decline with a reason. Hardy keeps that reason as a rule for next time.'],
@@ -124,11 +125,13 @@ export function Landing() {
   return (<>
     <header className="h-nav"><div><Lockup /><nav aria-label="Page"><a href="#" onClick={to('how')}>How it works</a><a href="#" onClick={to('who')}>Alone or as a team</a><a href="#" onClick={to('cost')}>Price</a><a href="#" onClick={to('faq')}>Questions</a></nav><ThemeSwitch />{!s && <a className="n-btn quiet" href="#signin">Sign in</a>}<a className="n-btn go" href={start.href}>{start.t}</a></div></header>
     <main>
-      <section className="h-hero"><Dots /><div className="h-w"><h1>Hand over the job. <em>Come back to it done.</em></h1><p>Give Hardy a night, a weekend or a holiday's worth of work. It runs your own Claude Code and Codex, checks every step, and comes back to you with the proof.</p><div className="h-cta"><a className="n-btn go big" href={start.href}>{start.t}</a><a className="n-btn big" href="#" onClick={to('how')}>See how it works</a></div></div></section>
+      <section className="h-hero"><Dots /><div className="h-w"><h1>Hand over the job. <em>Come back to it done.</em></h1><p>Give Hardy a night, a weekend or a holiday's worth of work. It runs your own Claude Code and Codex, checks every step, and comes back to you with the proof.</p><div className="h-cta"><a className="n-btn go big" href={start.href}>{start.t}</a><a className="n-btn big" href="#" onClick={to('how')}>See how it works</a></div><Hardy mood="work" size={150} /></div></section>
       <section className="h-sec" id="how"><div className="h-w"><h2>You see what Hardy understood before anything starts.</h2><p className="lead">Write the job in your own words. Hardy shows the exact result it will bring back, what it filled in for you, and how it will prove it. This is an example.</p>
         <div className="h-shot"><ReviewCard job={CARD} /></div>
         <ol className="h-steps">{[['Hand over', 'Say what you want finished. Check what Hardy understood. Say yes and log off.'], ['Hardy runs the night', 'It splits the job, picks the agents, checks each step and sends back anything that fails.'], ['Decide once', 'One page of proof in the morning. Approve it, or say why not and Hardy remembers.']].map(([b, t], i) => <li key={b}><i>{i + 1}</i><b>{b}</b><span>{t}</span></li>)}</ol></div></section>
       <section className="h-sec" id="who"><div className="h-w"><h2>The same Aurora, alone or as a team.</h2><div className="h-two"><div><h3>On your own</h3><p>Get your Saturday back. Bring the plans you already pay for, line up several jobs, and let Hardy work out the order.</p></div><div><h3>With your team</h3><p>Everyone brings their own agent. When two jobs touch the same files, Hardy spots it before the work starts and decides which goes first.</p></div></div></div></section>
+      <section className="h-sec" id="hardy"><div className="h-w"><h2>Meet Hardy.</h2><p className="lead">He keeps watch over the job while you are away. You can see how it is going by looking at him.</p>
+        <div className="h-meet">{([['idle', 'Waiting for you'], ['work', 'On the job'], ['done', 'Ready for your yes'], ['stuck', 'Needs an answer'], ['sleep', 'Nothing to do']] as Array<[Mood, string]>).map(([m, t]) => <figure key={m}><Hardy mood={m} size={112} label={t} /><b>{t}</b></figure>)}</div></div></section>
       <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $25 a person each month. Your agents keep using the plan you already have.</p></div></section>
       <section className="h-sec" id="faq"><div className="h-w h-faq"><h2>Questions</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
     </main>

@@ -10,7 +10,7 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | `SUPABASE_SERVICE_KEY` | Storage | Service-role key. Server only. |
 | `AUTH_SECRET` | Sign-in | 16+ random characters. Changing it signs everyone out. |
 | `GEMINI_KEY_1` … `GEMINI_KEY_4` | Agent work | At least one. |
-| `GEMINI_MODEL` | optional | Default `gemini-2.5-flash`. |
+| `GEMINI_MODEL` | optional | Default `gemini-3.8-flash`. If it is set to `gemini-2.5-flash` in Vercel, remove it: Google retired that model on 1 December 2026. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Credits | Test-mode keys only for now. |
 | `APP_URL` | Links, GitHub return | The public address of the site. |
 | `ALLOWED_ORIGIN` | optional | Only if the site is served from a second address. |

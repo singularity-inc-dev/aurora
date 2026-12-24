@@ -4,6 +4,7 @@ import { setSession, useSession } from '../auth'
 import { useGithubReturn } from '../githubReturn'
 import { STORAGE_MESSAGE, setStorageDown, useStorageDown } from '../storage'
 import { StoreProvider, go, type Actions } from './store'
+import Hardy from './Hardy'
 import { Toast, type Say } from './ui'
 import type { Changes, Data } from './types'
 
@@ -65,7 +66,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: st
   }, [load])
 
   if (storageDown && !data) return <Wait title="Aurora's storage is not connected" text={STORAGE_MESSAGE} again={load} />
-  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span className="n-tag live">Opening your space</span></div>
+  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span style={{ textAlign: 'center' }}><Hardy mood="work" size={96} label="Opening your space" /><br /><span className="cap">Opening your space</span></span></div>
   return <StoreProvider value={{ data, act, note }}>{children}{down && <div className="n-toast bad" role="status">{down} What you see may be out of date.</div>}<Toast say={say} close={() => setSay(null)} /></StoreProvider>
 }
-const Wait = ({ title, text, again }: { title: string; text: string; again: () => void }) => <div className="n-wait"><div className="n-panel n-empty" style={{ maxWidth: 460 }}><b>{title}</b>{text}<br /><button className="n-btn" onClick={again}>Try again</button></div></div>
+const Wait = ({ title, text, again }: { title: string; text: string; again: () => void }) => <div className="n-wait"><div className="n-panel n-empty" style={{ maxWidth: 460 }}><Hardy mood="stuck" size={84} /><b>{title}</b>{text}<br /><button className="n-btn" onClick={again}>Try again</button></div></div>

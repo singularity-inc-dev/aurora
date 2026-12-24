@@ -74,6 +74,8 @@ export interface Card {
   after: string[]              // jobs whose finished branches this one was built on
   yields: string[]             // jobs this one agreed to let go first
   swap: { by: string; from: string } | null
+  /** The last time this finished job was merged with the other finished ones and tested. key = every job and commit in that try. */
+  together?: { key: string; state: 'running' | 'done'; at: string; with: string[]; result?: 'passed' | 'failed' | 'conflict'; detail?: string } | null
 }
 export interface AgentRow { id: string; project_id: string; member_id: string; tool: 'claude' | 'codex'; shared: boolean; last_seen_at: string | null; created_at: string }
 export interface JobMessage { id: string; project_id: string; task_id: string; who: string; body: string; created_at: string }

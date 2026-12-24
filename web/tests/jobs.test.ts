@@ -161,6 +161,34 @@ describe('agents and steps', () => {
     expect((await doStep(a, { files: [f('src/app/[id]/page.tsx')] }))!.json.verdict).toBe('finished'); expect((await stateOf(p, id)).steps[0].files[0].path).toBe('src/app/[id]/page.tsx')
     for (const w of ['src/*.ts', 'src/app/[id]', '../up']) { const x = await job('read', { ask: 'Make the wildcard job work.' }, p.tok); expect((await job('edit', { id: x.json.id, writes: [w] }, p.tok)).status, w).toBe(400) }
   })
+  it('changed old tests that fail in their old version become a check for the person, never a quiet pass', async () => {
+    const p = await person('Tom'), a = await connect(p), id = await handOver(p, 'Make search fast for everyone.', ['src/search'])
+    await doStep(a, { oldTests: { changed: ['src/search/a.test.ts'], result: 'failed' } }); const j = await stateOf(p, id), k = j.checks.find(c => c.id === 'oldtests')!
+    expect(j.state).toBe('ready'); expect(k.state).toBe('you'); expect(k.proof).toContain('src/search/a.test.ts')
+    const id2 = await handOver(p, 'Make the menu nicer for everyone.', ['src/menu']); await doStep(a, { headSha: sha('b'), oldTests: { changed: ['src/menu/a.test.ts'], result: 'passed' } }); expect((await stateOf(p, id2)).checks.some(c => c.id === 'oldtests')).toBe(false)
+  })
+  it('two finished jobs are tested together once, and a failure shows on both', async () => {
+    const p = await person('Tom'), a = await connect(p), one = await handOver(p, 'Make search fast for everyone.', ['src/search']); await doStep(a)
+    expect((await agent('next', 'GET', undefined, a.tok)).json.task).toBeNull()
+    const two = await handOver(p, 'Make the menu nicer for everyone.', ['src/menu']); await doStep(a, { headSha: sha('b') })
+    const t = (await agent('next', 'GET', undefined, a.tok)).json.task; expect(t.kind).toBe('together'); expect(t.jobs).toHaveLength(2)
+    expect((await agent('next', 'GET', undefined, a.tok)).json.task).toBeNull() // someone is on it
+    expect((await agent('step', 'POST', { together: { key: 'other', result: 'passed' } }, a.tok)).json.old).toBe(true)
+    expect((await agent('step', 'POST', { together: { key: t.key, result: 'failed', detail: 'x' } }, a.tok)).json.ok).toBe(true)
+    expect((await stateOf(p, one)).together).toMatchObject({ result: 'failed', with: [{ id: two }] }); expect((await stateOf(p, two)).together!.with[0].id).toBe(one)
+    expect((await agent('next', 'GET', undefined, a.tok)).json.task).toBeNull()
+    await call(reject, 'POST', { taskId: two, reason: 'Not now please' }, p.tok); expect((await stateOf(p, one)).together).toBeNull()
+  })
+  it('a job built on another one is not tested together with it: it already contains it', async () => {
+    const p = await person('Tom'), a = await connect(p); await handOver(p, 'Make search fast for everyone.', ['src/search']); await handOver(p, 'Make search pretty for everyone.', ['src/search']); await doStep(a); await doStep(a, { headSha: sha('b') })
+    expect((await agent('next', 'GET', undefined, a.tok)).json.task).toBeNull()
+  })
+  it('what is typed in Claude Code shows in the open job, only with an agent key', async () => {
+    const p = await person('Tom'), a = await connect(p); expect((await agent('heartbeat', 'POST', { mirror: { from: 'person', text: 'hello' } }, a.tok)).json.shown).toBe(false)
+    await handOver(p, 'Make search fast for everyone.', ['src/search']); await agent('heartbeat', 'POST', { mirror: { from: 'person', text: 'Use the old index' } }, a.tok)
+    expect((await state(p.tok)).messages.at(-1)).toMatchObject({ from: 'tom', text: 'Use the old index', typed: true }); expect((await agent('next', 'GET', undefined, a.tok)).json.task.notes.join()).toContain('Tom: Use the old index')
+    expect((await agent('heartbeat', 'POST', { mirror: { from: 'person', text: 'x' } }, p.tok)).status).toBe(400)
+  })
   it('a waiting agent keeps its step and says why in the chat', async () => {
     const p = await person('Tom'), a = await connect(p), id = await handOver(p, 'Make search fast for everyone.', ['src/search']); await agent('next', 'GET', undefined, a.tok)
     expect((await agent('heartbeat', 'POST', { taskId: id, note: 'Claude Code has hit its session limit. It tries again every 15 minutes.' }, a.tok)).status).toBe(200); expect((await state(p.tok)).messages.at(-1)!.text).toContain('session limit')

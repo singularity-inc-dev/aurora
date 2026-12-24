@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import './next.css'
+import './look.css'
 import { useSession } from '../auth'
 import { go, usePage, usePerson, useStore } from './store'
 import { ServerStore } from './server'
@@ -13,20 +14,31 @@ import Queue from './screens/Queue'
 import Review from './screens/Review'
 import Write from './screens/Write'
 
-const WORK = [['home', 'Home', I.home], ['handover', 'Hand over', I.hand], ['queue', 'Queue', I.queue], ['results', 'Results', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]] as const
-const SET = [['agents', 'Agents', I.agents], ['team', 'Team', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
+const WORK = [['home', 'Home', I.home], ['handover', 'Hand over', I.hand], ['queue', 'Queue', I.queue], ['results', 'Results', I.sun]] as const
+const SET = [['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger], ['agents', 'Agents', I.agents], ['team', 'Team', I.team], ['credits', 'Credits', I.credits], ['preferences', 'Preferences', I.prefs]] as const
 const UNDER: Record<string, string> = { review: 'handover', job: 'queue', result: 'results', plans: 'credits', pay: 'credits', paid: 'credits' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }
 const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your PIN', join: 'Join a team', privacy: 'Privacy', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', ...Object.fromEntries([...WORK, ...SET].map(x => [x[0], x[1]])) }
 
+const useCounts = (): Record<string, number> => { const { data } = useStore(); return { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
+type Item = readonly [string, string, ReactNode]
 export function Side({ at }: { at: string }) {
-  const { data, note } = useStore(), me = usePerson()(data.me)
-  const n: Record<string, number> = { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, queue: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length }
-  const link = ([id, label, icon]: readonly [string, string, ReactNode]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] ? <i className={id === 'results' ? 'hot' : ''}>{n[id]}</i> : null}</a>
+  const { data, note } = useStore(), me = usePerson()(data.me), n = useCounts()
+  const list = (items: readonly Item[], label: string) => { const i = items.findIndex(x => x[0] === at); return <nav aria-label={label}><span className="n-here" aria-hidden="true" style={{ transform: `translateY(${Math.max(0, i) * 38}px)`, opacity: i < 0 ? 0 : 1 }} />{items.map(link)}</nav> }
+  const link = ([id, label, icon]: Item) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] ? <i className={id === 'results' ? 'hot' : ''}>{n[id]}</i> : null}</a>
   return (
-    <aside className="n-side"><Lockup size={24} to="#home" /><nav aria-label="Work">{WORK.map(link)}</nav><nav aria-label="Account">{SET.map(link)}</nav>
+    <aside className="n-side"><Lockup size={24} to="#home" />{list(WORK, 'Work')}{list(SET, 'Account')}
       <div className="n-foot">{note && <p className="n-note">{note}</p>}<ThemeSwitch full /><a className="n-me" href="#preferences-account" style={{ textDecoration: 'none' }}><Face who={data.me} /><div><b>{me.name}</b><span className="cap">{data.team ?? 'Just you'}</span></div></a></div></aside>)
+}
+
+/** On a phone: five places at the thumb, everything else one tap away. */
+function PhoneBar({ at }: { at: string }) {
+  const [more, setMore] = useState(false), n = useCounts(), { data } = useStore(), page = usePage()
+  useEffect(() => setMore(false), [page])
+  return (<>
+    {more && <><button className="n-shade" aria-label="Close the menu" onClick={() => setMore(false)} /><nav className="n-more" aria-label="More pages">{SET.map(([id, label, icon]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} onClick={() => setMore(false)}>{icon}{label}</a>)}<ThemeSwitch full /></nav></>}
+    <nav className="n-tabbar" aria-label="Pages">{WORK.map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || SET.some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
 }
 
 /** The screens of a signed-in person. `arg` is what follows the page name: a job, a report or a tab. */
@@ -38,7 +50,7 @@ export function Inside({ name, arg }: { name: string; arg: string }) {
     case 'pay': return <Pay key={arg} what={arg === 'credits' ? 'credits' : 'seats'} />; case 'paid': return <Paid />; case 'preferences': return <Preferences key={arg} first={arg} />; default: return <HomeScreen />
   } }
   if (name === 'setup') return <Setup />
-  return <div className="n-app"><Side at={UNDER[name] ?? (NAMES[name] ? name : 'home')} /><main className="n-main">{screen()}</main></div>
+  return <div className="n-app"><header className="n-topbar"><Lockup size={22} to="#home" /></header><Side at={UNDER[name] ?? (NAMES[name] ? name : 'home')} /><main className="n-main"><div className="n-page" key={name + (name === 'job' ? arg : '')}>{screen()}</div></main><PhoneBar at={UNDER[name] ?? (NAMES[name] ? name : 'home')} /></div>
 }
 export function where(page: string) {
   const cut = page.search(/[-/]/), raw = cut < 0 ? page : page.slice(0, cut)

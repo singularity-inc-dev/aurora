@@ -1,6 +1,6 @@
 import { HttpError, bodyOf, route, str } from '../http.js'
 import { requireMemberOrAgent } from '../auth.js'
-import { beat } from '../jobs.js'
+import { beat, mirror } from '../jobs.js'
 import { getStore } from '../store.js'
 import { projectOf } from '../types.js'
 
@@ -8,6 +8,7 @@ import { projectOf } from '../types.js'
 export default route(['POST'], async req => {
   const me = await requireMemberOrAgent(req), owner = me.owner
   const b = bodyOf(req)
+  if (b.mirror && typeof b.mirror === 'object') return { body: await mirror(getStore(), me, b.mirror as Record<string, unknown>) }
   const id = str(b.taskId, 80)
   if (!id) throw new HttpError(400, 'bad_request', 'taskId is required.')
   const store = getStore()

@@ -7,7 +7,7 @@ import { proofOf } from './core/index.js'
 import { modelReady } from './gemini.js'
 import { appConfigured } from './githubapp.js'
 import { repoSlug } from './github.js'
-import { TOOL_NAME, agentRate, queued } from './jobs.js'
+import { TOOL_NAME, TYPED, agentRate, queued } from './jobs.js'
 import { CENTS_PER_CREDIT } from './rules.js'
 import { mailReady } from './mailer.js'
 import { settingsOf, unseal } from './settings.js'
@@ -44,7 +44,8 @@ export async function appState(store: Store, me: Principal, req: Req) {
   const mine = members.find(m => m.id === me.memberId)!, names = new Map(members.map(m => [m.id, m.name.toLowerCase()])), rate = agentRate(runs, tasks), credits = opened, s = settingsOf(project), admin = me.role === 'admin'
   const jobs = tasks.filter((t): t is Task & { card: Card } => !!t.card && (t.owner === me.owner || t.status !== 'proposed' || !!t.card.queued_at))
   const busy = new Set(jobs.filter(t => t.status === 'handed_over').map(t => t.card.steps.find(x => x.state === 'working')?.agent ?? ''))
-  const views = jobs.map(t => jobView(t, runs.find(r => r.task_id === t.task_id), rate, agents, names))
+  const both = (t: Task & { card: Card }) => { const g = t.card.together; if (!g || g.state !== 'done' || t.outcome !== null) return null; const o = g.with.map(id => tasks.find(x => x.task_id === id)); return o.every(x => x && x.outcome === null && x.ready_state === 'ready') ? { result: g.result!, with: o.map(x => ({ id: x!.task_id, title: x!.title })), at: g.at } : null }
+  const views = jobs.map(t => ({ ...jobView(t, runs.find(r => r.task_id === t.task_id), rate, agents, names), together: both(t) }))
   const month = new Date(now).toISOString().slice(0, 7), used = new Map<string, { who: string; label: string; credits: number }>()
   for (const j of views) if (j.startedAt?.startsWith(month)) {
     const add = (who: string, label: string, n: number) => { if (n > 0) used.set(who, { who, label, credits: (used.get(who)?.credits ?? 0) + n }) }
@@ -59,7 +60,7 @@ export async function appState(store: Store, me: Principal, req: Req) {
     invites: admin ? await invitesFor(store, me.projectId, req) : [], transfers: await transfersFor(store, me),
     agents: agents.map(a => ({ id: a.id, owner: names.get(a.member_id) ?? '', tool: TOOL_NAME[a.tool], state: agentState(a, busy, now), shared: a.shared, seenAt: a.last_seen_at })),
     jobs: views, areas: s.areas, every: s.every, limits: s.limits, rules: s.rules,
-    messages: messages.map(m => ({ id: m.id, job: m.task_id, from: m.who, text: m.body, at: m.created_at })),
+    messages: messages.map(m => ({ id: m.id, job: m.task_id, from: m.who, text: m.body.replace(TYPED, ''), typed: m.body.startsWith(TYPED), at: m.created_at })),
     reports: reports.filter(r => jobs.some(t => t.task_id === r.task_id)).reverse().map(r => ({ id: r.id, job: r.task_id, title: r.title, step: r.step, lines: r.lines, sent: r.sent, at: r.created_at })),
     ledger: ledger.map(r => ({ seq: r.seq, at: r.ts, who: r.who, what: r.what, allowed: r.allowed_by, model: r.model, kind: r.kind, proof: proofOf(r.hash) })),
     channels: [

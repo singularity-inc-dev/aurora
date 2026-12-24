@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import Logo from '../components/Logo'
+import { HardyHead } from './Hardy'
 import { usePerson, useStore } from './store'
 import type { Check, Job, Share, Step } from './types'
 
@@ -44,7 +44,7 @@ export function Tabs<T extends string>({ items, value, onPick, label }: { items:
 /** A person, or Hardy, as a small circle. `tool` adds the agent they bring. */
 export function Face({ who, size = 32 }: { who: string; size?: number }) {
   const person = usePerson()(who)
-  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><Logo size={Math.round(size * 0.52)} /></span>
+  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><HardyHead size={Math.round(size * 0.66)} /></span>
   return <span className={'n-face c' + person.colour} style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} title={person.name}>{person.name.slice(0, 2)}</span>
 }
 export const Faces = ({ ids, size = 28 }: { ids: string[]; size?: number }) => <span className="n-faces">{ids.map(i => <Face key={i} who={i} size={size} />)}</span>
@@ -59,6 +59,7 @@ export function Mark({ s }: { s: CheckState }) {
 }
 
 const colour = (n: number | 'h') => (n === 'h' ? 'var(--ch)' : `var(--c${n})`)
+const RING = 40
 /** Who the credits go to. The slices, the legend and the total come from the same rows. */
 export function Donut({ rows, size = 148, label }: { rows: Share[]; size?: number; label: string }) {
   const person = usePerson(), total = rows.reduce((n, r) => n + r.credits, 0), r = 15.915, id = useId()
@@ -68,7 +69,7 @@ export function Donut({ rows, size = 148, label }: { rows: Share[]; size?: numbe
   return (
     <div className="n-donut">
       <svg width={size} height={size} viewBox="0 0 42 42" role="img" aria-labelledby={id}><title id={id}>{`${label}: ${rows.map(x => `${x.label} ${x.credits}`).join(', ')}`}</title>
-        {parts.map((x, i) => <circle key={i} cx="21" cy="21" r={r} fill="none" stroke={x.c} strokeOpacity={x.dim ? 0.55 : 1} strokeWidth="5.5" strokeDasharray={`${Math.max(0, x.pct - 1)} ${100 - Math.max(0, x.pct - 1)}`} strokeDashoffset={25 - x.from} />)}
+        {Array.from({ length: RING }, (_, i) => { const p = ((i + 0.5) / RING) * 100, x = parts.find(y => p >= y.from && p < y.from + y.pct), a = (i / RING) * 2 * Math.PI - Math.PI / 2; return <circle key={i} cx={21 + r * Math.cos(a)} cy={21 + r * Math.sin(a)} r="1.05" fill={x?.c ?? 'var(--dot2)'} fillOpacity={x?.dim ? 0.55 : 1} /> })}
         <text x="21" y="21.2" textAnchor="middle" className="n-donut-n">{total}</text><text x="21" y="25.6" textAnchor="middle" className="n-donut-l">credits</text></svg>
       <ul>{parts.map((x, i) => <li key={i}><i style={{ background: x.c, opacity: x.dim ? 0.55 : 1 }} /><span>{x.label}</span><b>{x.credits}</b></li>)}</ul>
     </div>)

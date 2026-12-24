@@ -10,11 +10,14 @@
 //   --agent-args "..."     extra words for claude or codex, for example --agent-args "--model opus"
 //   --once                 stop after one step
 //
+//   node aurora-agent.mjs mirror on|off    shows what you type in Claude Code itself, and its last answer, in the chat of your open job in Aurora.
+//                                          Off until you switch it on. Lines that look like passwords or keys are left out.
+//
 // Older commands for single task notes (settings AURORA_URL and AURORA_AGENT_TOKEN):
 //   next | heartbeat [--spent CENTS] | watch [--every SECONDS] | report --tests passed|failed|not-tested | report --test-cmd "npm test"
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
-import { basename } from 'node:path'
+import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 
 const [cmd = 'help', ...rest] = process.argv.slice(2)
 const flag = (n, d) => { const i = rest.indexOf('--' + n); return i >= 0 && rest[i + 1] !== undefined ? rest[i + 1] : d }
@@ -22,6 +25,8 @@ const flag = (n, d) => { const i = rest.indexOf('--' + n); return i >= 0 && rest
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim()
 const die = m => { console.error('aurora-agent: ' + m); process.exit(1) }
 if (cmd === 'run') await run()
+if (cmd === 'mirror') mirror(rest[0])
+if (cmd === 'hook') await hook()
 const URL_ = (process.env.AURORA_URL || '').replace(/\/+$/, ''), TOKEN = process.env.AURORA_AGENT_TOKEN || ''
 if (!URL_ || !TOKEN) die('set AURORA_URL and AURORA_AGENT_TOKEN first.')
 // Saved inside .git so `git add -A` can never commit it into your branch.
@@ -73,6 +78,35 @@ Give this brief to your agent. When it is done, run: aurora-agent.mjs report --t
   console.log(`Reported ${files.length} file(s), ${changedLines} line(s), tests ${tests}. Hardy's verdict: ${r.verdict ?? 'unchanged'}.`)
   console.log('Remember: push the branch yourself. Only your owner can merge, with Approve.')
 } else console.log('Commands: next | heartbeat [--spent CENTS] | watch [--every SECONDS] | report --tests passed|failed|not-tested [--base origin/main] [--summary "..."] | report --test-cmd "npm test"')
+
+// ---------------------------------------------------------------- mirror: your own Claude Code chat, shown in Aurora
+function mirror(how) {
+  if (how !== 'on' && how !== 'off') die('say "mirror on" or "mirror off".')
+  let dir; try { dir = git('rev-parse', '--absolute-git-dir'); process.chdir(git('rev-parse', '--show-toplevel')) } catch { die('run this inside your project folder.') }
+  if (how === 'on' && !existsSync(dir + '/aurora-agent.json')) die('connect first: run the line from the Agents page once.')
+  const file = '.claude/settings.local.json', s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, line = `node "${resolve(process.argv[1]).replace(/\\/g, '/')}" hook`
+  s.hooks ??= {}
+  for (const e of ['UserPromptSubmit', 'Stop']) {
+    s.hooks[e] = (s.hooks[e] ?? []).filter(g => !g.hooks?.some(h => /aurora-agent\.mjs" hook$/.test(h.command ?? '')))
+    if (how === 'on') s.hooks[e].push({ hooks: [{ type: 'command', command: line, timeout: 10 }] })
+    if (!s.hooks[e].length) delete s.hooks[e]
+  }
+  if (!Object.keys(s.hooks).length) delete s.hooks
+  mkdirSync('.claude', { recursive: true }); writeFileSync(file, JSON.stringify(s, null, 2) + '\n')
+  const skip = dir + '/info/exclude', have = existsSync(skip) ? readFileSync(skip, 'utf8') : ''; if (!have.includes('/' + file)) appendFileSync(skip, `\n/${file}\n`)
+  console.log(how === 'on' ? 'On. What you type in Claude Code in this folder now shows in the chat of your open job in Aurora. Start a new Claude Code session to use it.' : 'Off. Nothing you type in Claude Code is sent to Aurora.'); process.exit(0)
+}
+/** Called by Claude Code itself. It never prints and never fails, so it can never disturb your session. */
+async function hook() {
+  try {
+    if (process.env.AURORA_RUN) process.exit(0) // Aurora's own steps report by themselves
+    const x = JSON.parse(readFileSync(0, 'utf8')), c = JSON.parse(readFileSync(git('rev-parse', '--absolute-git-dir') + '/aurora-agent.json', 'utf8'))
+    const text = noSecrets(String((x.hook_event_name === 'Stop' ? x.last_assistant_message : x.prompt) ?? '')).trim().slice(0, 1900)
+    if (text) await fetch(c.url + '/api/agent/heartbeat', { method: 'POST', headers: { authorization: 'Bearer ' + c.key, 'content-type': 'application/json' }, body: JSON.stringify({ mirror: { from: x.hook_event_name === 'Stop' ? 'agent' : 'person', text } }), signal: AbortSignal.timeout(6000) })
+  } catch { /* offline, or not connected */ }
+  process.exit(0)
+}
+function noSecrets(t) { return t.split('\n').filter(l => !/(key|secret|token|password|passwd|pin)\s*[:=]|\b(sk|pk|rk|ghp|gho|xox[abp]|AIza|eyJ)[-_A-Za-z0-9]{12,}|-----BEGIN/i.test(l)).join('\n') }
 
 // ---------------------------------------------------------------- run: work through jobs by itself
 async function run() {
@@ -139,7 +173,7 @@ Never list a test that does not exist. When you are done, answer with one or two
     // Claude Code may edit files and run your test command, nothing else. Codex may write inside this folder only. Both read the brief from their input.
     const words = extra.match(/"[^"]*"|\S+/g)?.map(w => w.replace(/^"|"$/g, '')) ?? []
     const args = tool === 'claude' ? ['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits', '--max-budget-usd', Math.max(0.5, t.centsLeft / 100).toFixed(2), '--allowedTools', `Bash(${test} *)`, ...words] : ['exec', '--sandbox', 'workspace-write', ...words, '-']
-    const p = spawn(program, win ? args.map(a => '"' + a.replace(/"/g, '\\"') + '"') : args, { stdio: ['pipe', 'pipe', 'pipe'], shell: win })
+    const p = spawn(program, win ? args.map(a => '"' + a.replace(/"/g, '\\"') + '"') : args, { stdio: ['pipe', 'pipe', 'pipe'], shell: win, env: { ...process.env, AURORA_RUN: '1' } })
     const stop = () => { if (win) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']); else p.kill() }
     let out = '', err = '', lost = null
     p.stderr.on('data', d => { err = (err + d).slice(-2000); process.stderr.write(d) })
@@ -156,6 +190,32 @@ Never list a test that does not exist. When you are done, answer with one or two
     }
     p.on('error', () => end(1)); p.on('close', end)
   })
+
+  const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e)\/|[._-](test|spec)\.[a-z]+$|(^|\/)test_[^/]+\.py$|Tests?\.(java|kt|cs|swift)$|\.snap$/i
+  /** Runs your test command once. CI makes test tools run once instead of watching. `tidy` puts what the tests left behind in the stash, so it cannot block the next step. */
+  const tests = async (tidy = true) => {
+    const r = await new Promise(done => {
+      const p = spawn(test, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], detached: !win, env: { CI: 'true', ...process.env } })
+      let o = '', late = false; const keep = d => { o = (o + d).slice(-4000) }; p.stdout.on('data', keep); p.stderr.on('data', keep)
+      const limit = setTimeout(() => { late = true; if (win) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']); else try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }, TEST_MAX)
+      const end = code => { clearTimeout(limit); done({ code: late ? 1 : code, o: late ? `${o}\nThe tests were stopped: they did not finish in ${Math.round(TEST_MAX / 60_000)} minutes.` : o }) }
+      p.on('close', end); p.on('error', () => end(1))
+    })
+    if (tidy && mess()) { tryGit('stash', 'push', '--quiet', '--include-untracked', '-m', 'Aurora: left behind by the tests'); say('your tests left files behind that are not in .gitignore. They are in "git stash".') }
+    return r
+  }
+  /** Nothing else to do: put the finished jobs together on a loose commit, run the tests once, and forget that commit. Nothing is pushed. */
+  const together = async t => {
+    if (mess() || !t.jobs.every(j => /^aurora\/[a-z0-9-]{1,60}$/.test(j.branch) && /^[0-9a-f]{40}$/.test(j.headSha))) return
+    say(`testing ${t.jobs.length} finished jobs together: ${t.jobs.map(j => `"${j.title}"`).join(', ')}`)
+    let result = 'passed', detail = ''
+    try {
+      git('fetch', '--quiet', 'origin'); git('checkout', '--quiet', '--detach', base)
+      for (const j of t.jobs) if (tryGit('merge', '--quiet', '--no-edit', j.headSha) === null) { tryGit('merge', '--abort'); result = 'conflict'; detail = `"${j.title}" does not merge with the others.`; break }
+      if (result === 'passed') { const r = await tests(); if (r.code !== 0) { result = 'failed'; detail = noSecrets(r.o.replace(/\u001b\[[0-9;]*m/g, '')).slice(-500) } }
+    } finally { if (home) tryGit('checkout', '--quiet', home) }
+    await call('step', { together: { key: t.key, result, detail } }); say({ passed: 'they work together.', failed: 'the tests fail when they are put together. Aurora says so on both jobs.', conflict: 'they do not merge cleanly. Aurora says so on both jobs.' }[result])
+  }
 
   let working = false, ran = false, used = 0 // ran = the agent was started, so a failure from here on counts as a try; used = what it says that cost, in cents
   const work = async t => {
@@ -197,20 +257,21 @@ Never list a test that does not exist. When you are done, answer with one or two
     git('add', '-A'); if (git('diff', '--cached', '--name-only')) git('commit', '--quiet', '-m', `${t.step.title}\n\nAurora job: ${t.title}`)
     say('running your tests: ' + test)
     const beat = setInterval(() => call('heartbeat', { taskId: t.taskId }).catch(() => {}), 60_000)
-    const r = await new Promise(done => {
-      const p = spawn(test, { shell: true, stdio: ['ignore', 'pipe', 'pipe'], detached: !win, env: { CI: 'true', ...process.env } }) // CI makes test tools run once instead of watching
-      let o = '', late = false; const keep = d => { o = (o + d).slice(-4000) }; p.stdout.on('data', keep); p.stderr.on('data', keep)
-      const limit = setTimeout(() => { late = true; if (win) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']); else try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }, TEST_MAX)
-      const end = code => { clearTimeout(limit); done({ code: late ? 1 : code, o: late ? `${o}\nThe tests were stopped: they did not finish in ${Math.round(TEST_MAX / 60_000)} minutes.` : o }) }
-      p.on('close', end); p.on('error', () => end(1))
-    }); clearInterval(beat)
-    if (mess()) { tryGit('stash', 'push', '--quiet', '--include-untracked', '-m', 'Aurora: left behind by the tests'); say('your tests left files behind that are not in .gitignore. They are in "git stash".') }
+    const r = await tests()
+    // Tests that were there before this job: when the agent changed them, the old versions run too, so weakening a test cannot pass quietly.
+    const start = begin(), changed = r.code !== 0 ? [] : git('diff', '--name-only', '--no-renames', '--diff-filter=MD', '-z', start, 'HEAD').split('\0').filter(p => p && TEST_FILE.test(p))
+    let oldTests; if (changed.length) {
+      say('the agent changed tests you already had, so the old versions run as well.')
+      git('--literal-pathspecs', 'checkout', '--quiet', start, '--', ...changed); const o = await tests(false); git('reset', '--quiet', '--hard', 'HEAD')
+      oldTests = { changed: changed.slice(0, 20), result: o.code === 0 ? 'passed' : 'failed' }
+    }
+    clearInterval(beat)
     const head = git('rev-parse', 'HEAD')
     const files = git('diff', '--numstat', '--no-renames', '-z', from, 'HEAD').split('\0').filter(Boolean).map(l => { const [x, y, ...p] = l.split('\t'); return { path: p.join('\t'), added: +x || 0, removed: +y || 0 } })
     git('push', '--quiet', '--force-with-lease', 'origin', `HEAD:refs/heads/${t.branch}`)
     // The tail of a failing test run goes back so the next try knows what broke. Lines that look like secrets are left out.
-    const tail = r.code === 0 ? undefined : r.o.replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter(l => !/(key|secret|token|password)\s*[:=]/i.test(l)).join('\n').slice(-1100)
-    const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: head, tests: r.code === 0 ? 'passed' : 'failed', testTail: tail, files, proof: Array.isArray(proof) ? proof : [], summary: a.text, spentCents: used })
+    const tail = r.code === 0 ? undefined : noSecrets(r.o.replace(/\u001b\[[0-9;]*m/g, '')).slice(-1100)
+    const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: head, tests: r.code === 0 ? 'passed' : 'failed', testTail: tail, files, proof: Array.isArray(proof) ? proof : [], ...(oldTests ? { oldTests } : {}), summary: a.text, spentCents: used })
     working = false
     say({ done: 'Hardy took it.', finished: 'Hardy took it. The job is finished and waits for approval.', again: 'Hardy sent it back: ' + v.reason, stuck: 'Hardy stopped the job: ' + v.reason }[v.verdict] ?? v.verdict)
   }
@@ -224,7 +285,8 @@ Never list a test that does not exist. When you are done, answer with one or two
   for (;;) {
     let t = null
     try { t = (await call('next')).task; if (quiet) { say('back online.'); quiet = false } } catch (e) { if (!quiet) { say('Aurora cannot be reached (' + e.message + '). Trying again.'); quiet = true } }
-    if (t) {
+    if (t?.kind === 'together') { try { await together(t) } catch (e) { say('could not test the finished jobs together: ' + short(e.stderr || e.message)) } if (rest.includes('--once')) bye() }
+    else if (t) {
       try { await work(t); told = '' } catch (e) {
         working = false
         const why = short(e.stderr || e.message), mine = /not committed/.test(why); say('this step failed here: ' + why)

@@ -1,6 +1,9 @@
 import { HttpError } from './http.js'
 
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+// gemini-2.5-flash was retired on 1 December 2026.
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash', OLD = /^gemini-2/.test(MODEL)
+/** Newer models think first, and those tokens count towards the same limit. Without room for them a short answer comes back empty. */
+const THINK_ROOM = 3000
 export const modelReady = () => keys().length > 0
 const keys = () => [1, 2, 3, 4].map(i => process.env[`GEMINI_KEY_${i}`]).filter((k): k is string => !!k && k.trim().length > 0).map(k => k.trim())
 let cursor = 0
@@ -24,20 +27,20 @@ export async function generate(history: Array<{ role: 'user' | 'model'; text: st
     let r: Response
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-        method: 'POST', signal: AbortSignal.timeout(opts.timeoutMs ?? 9000),
+        method: 'POST', signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
         headers: { 'content-type': 'application/json', 'x-goog-api-key': ks[idx] },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: opts.system ?? HARDY_SYSTEM }] },
           contents: history.map(h => ({ role: h.role, parts: [{ text: h.text }] })),
-          generationConfig: { maxOutputTokens: opts.maxTokens ?? 400, temperature: opts.json ? 0.2 : 0.4, ...(opts.json ? { responseMimeType: 'application/json' } : {}) },
+          generationConfig: { maxOutputTokens: (opts.maxTokens ?? 400) + (OLD ? 0 : THINK_ROOM), ...(OLD ? { temperature: opts.json ? 0.2 : 0.4 } : { thinkingConfig: { thinkingLevel: 'low' } }), ...(opts.json ? { responseMimeType: 'application/json' } : {}) },
         }),
       })
     } catch { throw new HttpError(502, 'upstream_unreachable', 'Hardy’s model did not answer in time.') }
     if (r.status === 429) { cursor = (idx + 1) % ks.length; continue }
     if (!r.ok) throw new HttpError(502, 'upstream', `Hardy’s model returned an error (${r.status}).`)
     cursor = idx
-    const j = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    const text = j.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('').trim()
+    const j = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> }
+    const text = j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? '').join('').trim()
     if (!text) throw new HttpError(502, 'empty', 'Hardy’s model returned nothing.')
     return text
   }

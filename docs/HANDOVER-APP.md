@@ -16,6 +16,10 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 4. Leave the helper window open and the computer awake. The result comes to the Results page and by email.
 5. Press **Approve**. With the GitHub App connected it merges. Without it, only the ledger is written.
 
+## Give a pilot team its credits
+
+Open `web/supabase/pilot-credits.sql`, change the email and the number, and run it in the Supabase SQL editor.
+
 ## What Hardy does with each step
 
 - Sends it back when tests fail or were not run, when nothing was changed, when a file outside the job was changed, or when too many lines were changed. After the allowed tries it stops the job and says why.
@@ -36,12 +40,12 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 ## Limits
 
 - The tests run on the person's computer, not on Hardy's server. Hardy trusts the helper's report.
-- Hardy cannot yet tell when an agent weakens a test inside the files it may change.
-- Two separate jobs that ran side by side are not tested together.
-- What is typed inside Claude Code's own window is not shown in Aurora. A message written in Aurora reaches the agent at its next step.
+- When an agent changes tests that were there before, the helper also runs the old versions. If those fail, the person gets a check to decide. A new test that proves little is not caught.
+- Finished jobs that ran side by side are tested together by an idle helper, at most 6 at a time. A failure shows on each job but does not block Approve.
+- What is typed in Claude Code itself shows in Aurora only after `node aurora-agent.mjs mirror on`. Codex is not mirrored. A message written in Aurora reaches the agent at its next step.
 - The computer has to stay awake with the helper running.
 - The credits shown for agents are an estimate. Only Hardy's credits are charged.
-- The signed-in pages are made for a desktop. The phone layout comes later.
+- The helper itself needs a computer. On a phone you can hand over, read the proof and decide.
 
 ## Tested, and not tested
 
