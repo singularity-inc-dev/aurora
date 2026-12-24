@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Dropdown } from '../../components/Dropdown'
+import { Dots } from '../dotfont'
 import { Hop } from '../motion'
 import { go, usePage, usePerson, useStore } from '../store'
 import { Do, Face, Faces, Field, Form, Head, I, Panel, Tag } from '../ui'
@@ -38,7 +39,7 @@ type Sum = EveryProject['spaces'][number]['projects'][number]
 /** The dotted picture, what the project is, and the button that opens the whole map. */
 const Box = ({ p, children, facts, sum, at, expand }: { p: Pick<Proj, 'name' | 'colour' | 'repo' | 'about'>; children?: ReactNode; facts?: ReactNode; sum: Sum['sum']; at?: ReactNode; expand: ReactNode }) => (<>
   <div className="pm-pic">{sum?.parts.length ? <Sketch parts={sum.parts} /> : <span className="cap">The map draws itself once a helper runs here or GitHub is connected.</span>}</div>
-  <div className="pm-txt"><header><Tile p={p} size={36} /><span className="grow"><b>{p.name}</b><span className="cap">{p.repo ?? 'No GitHub repo yet'}</span></span>{at}</header>
+  <div className="pm-txt"><header><Tile p={p} size={36} /><span className="grow"><Dots text={p.name} px={2.2} max={190} /><span className="cap">{p.repo ?? 'No GitHub repo yet'}</span></span>{at}</header>
     <p className="pm-about">{p.about || <span className="cap">No description yet.</span>}</p>
     <div className="pj-facts">{sum && <span className="num">{I.map}{sum.files.toLocaleString('en-GB')} files, {sum.parts.length} parts</span>}{facts}{sum?.last && <span>Last change by {sum.last[0]}, {ago(sum.last[1])}</span>}</div>
     <footer>{expand}{children}</footer></div></>)
@@ -54,10 +55,10 @@ export default function Projects() {
     <Head title="Project map" sub={all.team ? `Everything ${all.team} works on. Expand a project to see its whole code, and who changed what.` : 'Everything you work on. Expand a project to see its whole code, and who changed what.'}>{all.admin && <button className="n-btn go" onClick={() => setEdit('new')}>{I.plus} New project</button>}</Head>
     <Hop className="pm-grid" at={project.id}>{all.projects.map(p => { const jobs = all.jobs.filter(j => j.project === p.id), run = jobs.filter(j => j.state === 'working').length, you = jobs.filter(j => ['ready', 'stuck'].includes(j.state)).length, agents = all.agents.filter(a => a.project === p.id); return (
       <article key={p.id} className="pm-card" data-hop={hue(p.colour)} data-id={p.id}>
-        <Box p={p} sum={sumOf(p.id)} at={p.id === project.id && <Tag s="done">Open now</Tag>} facts={<><span>{I.branch}{p.main ?? 'main branch'}</span>{run > 0 && <span className="num">{run} working</span>}{you > 0 && <span className="num warn">{you} to decide</span>}</>}
+        <Box p={p} sum={sumOf(p.id)} at={<>{p.id === project.id && <Tag s="done">Open now</Tag>}{all.admin && <button type="button" className="n-icon" aria-label={`Change ${p.name}`} onClick={() => setEdit(p)}>{I.gear}</button>}</>} facts={<><span>{I.branch}{p.main ?? 'main branch'}</span>{run > 0 && <span className="num">{run} working</span>}{you > 0 && <span className="num warn">{you} to decide</span>}</>}
           expand={<button type="button" className="n-btn go sm" aria-label={`Expand the map of ${p.name}`} onClick={() => { setProject(p.id); go('map-' + p.id) }}>{I.grow} Expand</button>}>
           <button type="button" className="n-btn sm" onClick={() => { setProject(p.id); go('space') }}>Workspace</button>{all.admin && p.repo && !p.connected && all.github.app && <button className="n-btn sm" onClick={async () => { setProject(p.id); await new Promise(r => setTimeout(r)); const r = await act.team('github-connect', { project: p.id }); if (r?.url) location.href = r.url }}>Connect GitHub</button>}
-          <span className="grow" />{agents.length > 0 && <Faces ids={[...new Set(agents.map(a => a.owner))]} size={24} />}{all.admin && <button type="button" className="n-icon" aria-label={`Change ${p.name}`} onClick={() => setEdit(p)}>{I.gear}</button>}</Box></article>) })}
+          <span className="grow" />{agents.length > 0 && <Faces ids={[...new Set(agents.map(a => a.owner))]} size={24} />}</Box></article>) })}
       {all.admin && <button type="button" className="pj-card pj-new" data-hop="var(--accent)" data-id="new" onClick={() => setEdit('new')}>{I.plus}<b>New project</b><span className="cap">Another repo, with its own agents, notes and jobs</span></button>}</Hop>
     {others.map(s => <section key={s.id} className="pm-more"><h2>{s.name}</h2><div className="pm-grid">{s.projects.map(p => <article key={p.id} className="pm-card"><Box p={p} sum={p.sum} expand={<Do className="n-btn sm" wait="Opening" run={async () => { if (await act.team('switch', { space: s.id })) go('map-' + p.id) }}>{I.grow} Expand</Do>}><span className="cap">Opens {s.name}</span></Box></article>)}</div></section>)}
     <Panel title="Your teams" flush side={!making && <button className="n-btn sm" onClick={() => setMaking(true)}>{I.plus} New team</button>}>
