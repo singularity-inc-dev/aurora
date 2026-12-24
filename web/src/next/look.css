@@ -100,24 +100,31 @@ html{background:var(--bg)}
 
 /* Hardy: one figure, five moods */
 .hy{overflow:visible;flex:none}.hy *{transform-box:view-box}
-.m-ink,.m-foot,.m-dot{fill:var(--text)}.m-line{fill:none;stroke:var(--text);stroke-width:9.5;stroke-linecap:round;stroke-linejoin:round}
+.m-ink,.m-foot{fill:var(--text)}.m-acc,.m-tail,.m-star,.m-flame,.m-glow{fill:var(--accent)}
 .m-eyes{fill:var(--bg);transform-box:fill-box!important;transform-origin:50% 50%;animation:blink 4.8s infinite}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
-.m-cheek{fill:var(--accent);opacity:.45}.m-smile{fill:none;stroke:var(--bg);stroke-width:1.5;stroke-linecap:round}
-.m-cap,.m-sign{fill:var(--accent)}.m-specs{fill:none;stroke:var(--accent);stroke-width:1.9;stroke-linecap:round}.m-band{stroke:var(--accent);stroke-width:3.4}
-.m-wheel circle{fill:var(--dot2);stroke:var(--bg);stroke-width:1.6}.m-wheel path{stroke:var(--text);stroke-width:1.1;stroke-linecap:round}
+.m-eyes.lit{fill:var(--accent)}.m-eyes.dark{fill:#0A0A0A}[data-theme=light] .m-eyes.dark{fill:#fff}.m-nose{fill:var(--bg)}.m-visor{fill:var(--bg)}.m-smile{fill:none;stroke:var(--bg);stroke-width:1.5;stroke-linecap:round}.m-smile.dark{stroke:#0A0A0A}[data-theme=light] .m-smile.dark{stroke:#fff}
+.m-cap{fill:var(--accent)}.m-band{stroke:var(--accent);stroke-width:3.4}
+.m-ring,.m-trail,.m-steam{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}.m-trail{stroke-width:4}.m-steam{stroke-width:2.4}.m-handle,.m-feel,.m-leg{fill:none;stroke:var(--text);stroke-width:3;stroke-linecap:round}.m-feel{stroke-width:2}.m-leg{stroke-width:4.4}
+.m-orbit{fill:none;stroke:var(--text);stroke-width:5.6;stroke-linecap:round;stroke-dasharray:.01 99.99;stroke-dashoffset:-12}.m-wings{fill:var(--dot2)}.m-beam{fill:var(--accent);opacity:.18}.m-flame{opacity:0}
 .m-write{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:32;stroke-dashoffset:32}
 .m-yes{fill:none;stroke:var(--accent);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14;stroke-dashoffset:14;opacity:0}.m-z,.m-ask{opacity:0;fill:var(--mute)}.m-ask{fill:var(--warn)}
 .m-all{transform-origin:24px 40px;animation:breathe 3.6s ease-in-out infinite}@keyframes breathe{50%{transform:scale(1.014,.975)}}
 .hy-still *{animation:none!important}
 .hy-work .m-all{animation:step .7s ease-in-out infinite}@keyframes step{0%,100%{transform:rotate(-3deg)}25%,75%{transform:translateY(-1.4px)}50%{transform:rotate(3deg)}}
 .hy-work .m-foot{animation:foot .7s ease-in-out infinite}.hy-work .m-foot.r{animation-delay:-.35s}@keyframes foot{0%,100%{transform:translate(-1.2px,0)}50%{transform:translate(1.2px,-1.4px)}}
-.hy-work.m-therefore .m-all,.hy-work.m-cab .m-all,.hy-work.m-chalk .m-all{animation:none}
-.hy-work .m-dot{animation:bob 1.2s ease-in-out infinite}.hy-work .m-dot.c{animation-delay:.16s}.hy-work .m-dot.b{animation-delay:.32s}@keyframes bob{0%,50%,100%{transform:none}25%{transform:translateY(-4px)}}
-.hy-work .m-wheel{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.hy-work.m-cab .m-ink,.hy-work.m-cab .m-eyes,.hy-work.m-cab .m-smile,.hy-work.m-cab .m-sign{animation:bump .5s ease-in-out infinite}@keyframes bump{50%{transform:translateY(-.8px)}}
+.hy-work.m-chalk .m-all,.hy-work.m-opener .m-all{animation:none}.hy-work:is(.m-rays,.m-moon,.m-planet,.m-fox,.m-lantern,.m-mug) .m-all{animation:breathe 1.8s ease-in-out infinite}.hy-work:is(.m-rocket,.m-comet,.m-saucer,.m-firefly) .m-all{animation:float 1.6s ease-in-out infinite}@keyframes float{0%,100%{transform:translateY(1px) rotate(-1.5deg)}50%{transform:translateY(-3px) rotate(1.5deg)}}
+@keyframes bob{0%,50%,100%{transform:none}25%{transform:translateY(-4px)}}
+.m-tail{transform-origin:29px 40px;animation:sweep 3.6s ease-in-out infinite}.hy-work .m-tail,.hy-done .m-tail{animation-duration:1.1s}@keyframes sweep{0%,100%{transform:rotate(3deg)}50%{transform:rotate(15deg)}}
+.m-ray{transform-box:fill-box!important;transform-origin:50% 100%;animation:ray 3.2s ease-in-out infinite}.hy-work .m-ray{animation-duration:1.1s}@keyframes ray{0%,100%{transform:none}50%{transform:scaleY(.86)}}
+.hy-work .m-orbit{animation:orbit 1.8s linear infinite}@keyframes orbit{from{stroke-dashoffset:-2}to{stroke-dashoffset:-48}}.hy-work .m-star{animation:glow 1.1s ease-in-out infinite}
+.hy-work .m-flame{opacity:1;transform-origin:24px 36px;animation:flame .32s ease-in-out infinite}@keyframes flame{50%{transform:scaleY(.68)}}.hy-work .m-trail{animation:glow .7s ease-in-out infinite}
+.hy-work .m-beam{animation:beam 1.4s ease-in-out infinite}@keyframes beam{50%{opacity:.6}}.hy-work .m-glow{animation:glow 1.1s ease-in-out infinite}.hy-sleep .m-glow{opacity:.35}
+.hy-work .m-wings{transform-origin:24px 24px;animation:wing .22s ease-in-out infinite}@keyframes wing{50%{transform:scaleY(.6)}}.m-steam{animation:steam 2.4s ease-in-out infinite}@keyframes steam{0%,100%{transform:translateY(1px);opacity:.55}50%{transform:translateY(-1px);opacity:1}}
+.hy-work .m-leg{animation:leg .5s ease-in-out infinite;transform-origin:24px 35px}.hy-work .m-leg.r{animation-delay:-.25s}@keyframes leg{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(24deg)}}
 .hy-work .m-stick{animation:write 2.4s ease-in-out infinite}@keyframes write{0%,100%{transform:translate(-9px,0) rotate(8deg)}80%{transform:translate(12px,0) rotate(8deg)}}.m-stick{transform-origin:24px 40px;transform:rotate(8deg)}.hy-work .m-write{animation:draw 2.4s ease-in-out infinite}@keyframes draw{0%{stroke-dashoffset:32}80%,94%{stroke-dashoffset:0}100%{stroke-dashoffset:-32}}
 .hy-done .m-all{animation:hop 2.4s var(--ease) infinite}@keyframes hop{0%,38%,100%{transform:none}8%{transform:scale(1.06,.92)}18%{transform:translateY(-4px) scale(.98,1.03)}28%{transform:scale(1.03,.96)}}
 .hy-done .m-yes{opacity:1;animation:tick 2.4s var(--ease) infinite}@keyframes tick{0%,10%{stroke-dashoffset:14}30%,90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-.hy-sleep .m-eyes{animation:none;transform:scaleY(.16)}.hy-sleep .m-ink,.hy-sleep .m-dot,.hy-sleep .m-line{opacity:.72}.hy-sleep .m-z{opacity:1}.hy-sleep .m-z circle{animation:zz 2.7s ease-in-out infinite both}.hy-sleep .m-z circle:nth-child(2){animation-delay:.4s}.hy-sleep .m-z circle:nth-child(3){animation-delay:.8s}@keyframes zz{0%,100%{opacity:0;transform:translate(-1px,2px)}50%{opacity:1}}
+.hy-sleep .m-eyes{animation:none;transform:scaleY(.16)}.hy-sleep .m-ink{opacity:.72}.hy-sleep .m-z{opacity:1}.hy-sleep .m-z circle{animation:zz 2.7s ease-in-out infinite both}.hy-sleep .m-z circle:nth-child(2){animation-delay:.4s}.hy-sleep .m-z circle:nth-child(3){animation-delay:.8s}@keyframes zz{0%,100%{opacity:0;transform:translate(-1px,2px)}50%{opacity:1}}
 .hy-stuck .m-all{animation:tilt 3s ease-in-out infinite}@keyframes tilt{0%,20%,100%{transform:none}35%,75%{transform:rotate(-8deg)}}.hy-stuck .m-ask{opacity:1;animation:glow 1s steps(2) infinite}@keyframes glow{50%{opacity:.5}}
 
 /* phone */
