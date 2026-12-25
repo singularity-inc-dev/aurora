@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { clock, clockAfter, creditsOf, hm, minutesOf, planOf, when, type Clash, type Slot } from '../plan'
 import { go, usePerson, useStore } from '../store'
-import Hardy from '../Hardy'
 import { Do, Face, Faces, Head, I, JOB_WORD, Panel, Tag, useAgent } from '../ui'
 
 /** The time line: used on the Queue page and, smaller, on Home. */
@@ -31,7 +30,7 @@ export default function Queue() {
   const plan = useMemo(() => planOf(data.jobs, data.areas), [data.jobs, data.areas]), job = (id: string) => data.jobs.find(j => j.id === id)!
   const head = <Head title="Queue" sub="Hardy sorts the order."><button className="n-btn go" onClick={() => go('handover')}>{I.plus} Hand over</button></Head>
   if (!plan.ok) return <>{head}<div className="n-panel n-pb" style={{ paddingTop: 20 }}><p className="n-say bad">These jobs wait on each other in a circle, so none of them can start: {plan.cycle.map(c => `"${job(c).title}"`).join(', ')}.</p><p style={{ margin: '16px 0' }}>Take one of yours out of the queue, or change its files, and the others start.</p>{plan.cycle.map(job).filter(j => j.owner === data.me && j.state === 'queued').map(j => <Do key={j.id} run={() => act.stop(j.id)}>Take out "{j.title}"</Do>)}</div></>
-  if (plan.slots.length === 0) return <>{head}<div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>The queue is empty.</b>Hand something over before you log off.<br /><button className="n-btn" onClick={() => go('handover')}>Hand over</button></div><Repeats /></>
+  if (plan.slots.length === 0) return <>{head}<div className="n-panel n-empty"><b>The queue is empty.</b>Hand something over before you log off.<br /><button className="n-btn" onClick={() => go('handover')}>Hand over</button></div><Repeats /></>
   const why = (c: Clash) => { const a = job(c.first), b = job(c.second), n = person(a.owner).name; return c.why === 'reads' ? <>"{b.title}" uses <code>{c.on}</code>, which "{a.title}" changes. Going second means it is built on the finished version.</>
     : <>Both change <code>{c.on}</code>. {c.why === 'area_owner' ? `${n} owns that part of the code, so ${n}'s job goes first.` : c.why === 'swap' ? `${person(b.owner).name} agreed to let it go first.` : c.why === 'started' ? 'It has already started.' : `${n} handed over first.`} The second job starts from the first one's finished work.</> }
   return (<>
@@ -49,7 +48,7 @@ export default function Queue() {
             </div>) })}</div>}
       </Panel>
       <Panel title="Who is on it" flush><ul className="n-rows">{plan.slots.map(s => { const j = job(s.id); return (
-        <li key={s.id}><Faces ids={[...new Set(j.steps.map(p => agent(p.agent)?.owner ?? '').filter(Boolean)), 'hardy']} /><span className="grow"><b style={{ fontWeight: 500 }}>{j.title}</b><span className="cap num">{creditsOf(j)} credits expected</span></span>
+        <li key={s.id}><Faces ids={[...new Set(j.steps.map(p => agent(p.agent)?.owner ?? '').filter(Boolean))]} /><span className="grow"><b style={{ fontWeight: 500 }}>{j.title}</b><span className="cap num">{creditsOf(j)} credits expected</span></span>
           {j.owner === data.me && j.state === 'queued' && <Do className="n-btn sm" run={() => act.stop(j.id)}>Take out</Do>}</li>) })}</ul></Panel>
     </div><Repeats />
   </>)

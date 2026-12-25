@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { API_BASE, api } from '../../api'
 import { useSession, setStaying, staying } from '../../auth'
 import Brand from '../../components/Brand'
-import Hardy, { type Mood } from '../Hardy'
+import Hardy from '../Hardy'
 import { enter, explain } from '../server'
 import { go, useStore } from '../store'
 import { Do, Field, Form, I, Switch, ThemeSwitch } from '../ui'
@@ -130,8 +130,6 @@ export function Landing() {
         <div className="h-shot"><ReviewCard job={CARD} /></div>
         <ol className="h-steps">{[['Hand over', 'Say what you want finished. Check what Hardy understood. Say yes and log off.'], ['Hardy runs the night', 'It splits the job, picks the agents, checks each step and sends back anything that fails.'], ['Decide once', 'One page of proof in the morning. Approve it, or say why not and Hardy remembers.']].map(([b, t], i) => <li key={b}><i>{i + 1}</i><b>{b}</b><span>{t}</span></li>)}</ol></div></section>
       <section className="h-sec" id="who"><div className="h-w"><h2>The same Aurora, alone or as a team.</h2><div className="h-two"><div><h3>On your own</h3><p>Get your Saturday back. Bring the plans you already pay for, line up several jobs, and let Hardy work out the order.</p></div><div><h3>With your team</h3><p>Everyone brings their own agent. When two jobs touch the same files, Hardy spots it before the work starts and decides which goes first.</p></div></div></div></section>
-      <section className="h-sec" id="hardy"><div className="h-w"><h2>Meet Hardy.</h2><p className="lead">He keeps watch over the job while you are away. You can see how it is going by looking at him.</p>
-        <div className="h-meet">{([['idle', 'Waiting for you'], ['work', 'On the job'], ['done', 'Ready for your yes'], ['stuck', 'Needs an answer'], ['sleep', 'Nothing to do']] as Array<[Mood, string]>).map(([m, t]) => <figure key={m}><Hardy mood={m} size={112} label={t} /><b>{t}</b></figure>)}</div></div></section>
       <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $25 a person each month. Your agents keep using the plan you already have.</p></div></section>
       <section className="h-sec" id="faq"><div className="h-w h-faq"><h2>Questions</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
     </main>

@@ -11,7 +11,7 @@ import { toolIn } from '../api/_lib/codemap'
 import { REST, ROOT, partsOf } from '../api/_lib/parts'
 import { chartOf, sketchOf, walk } from '../src/next/dots'
 import { dots } from '../src/next/dotfont'
-import { World } from '../src/next/world'
+import { HOME, World } from '../src/next/world'
 
 async function call(h: unknown, method: string, body?: unknown, tok?: string, query: Record<string, string> = {}) {
   let status = 0; let json: any
@@ -92,14 +92,16 @@ describe('migration 016', () => {
   })
 })
 describe('the map in 3D', () => {
-  const heights = (n: number) => Array.from({ length: n }, (_, i) => 1 + (i % 6)), world = (n: number) => { const p = own.slice(0, n), w = new World(chartOf(p, 1.1), p, heights(p.length)); w.w = 900; w.h = 700; w.margin = 200; w.paint(() => ({ colour: '#fff', strong: 1 }), () => true); for (let i = 0; i < 40; i++) w.step(1, true); return w }
+  const world = (n: number) => { const p = own.slice(0, n), w = new World(chartOf(p, 1.1), p, p.map((_, i) => (i % 6) / 5)); w.w = 1100; w.h = 700; w.room = 780; w.mx = 390; w.margin = 34; w.pad = 172; w.paint(() => ({ colour: '#ffffff', strong: 1 }), () => true); for (let i = 0; i < 40; i++) w.step(1, true); return w }
   const pen = () => new Proxy({}, { get: (_t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D
   beforeEach(() => { vi.stubGlobal('document', { createElement: () => ({ getContext: pen }) }) })
-  it('fits between its callouts from every side, together and pulled apart, and every callout points at its own part', () => {
-    for (const split of [0, 0.5, 1]) for (const yaw of [0, 1, 2, 3, 4, 5]) { const w = world(own.length); Object.assign(w.to, { split, yaw, tilt: 0.86 }); for (let i = 0; i < 40; i++) w.step(1, true); w.draw(pen()); expect(w.spots).toHaveLength(w.chart.lands.length); for (const s of w.spots) { expect(s.x).toBeGreaterThan(170); expect(s.x).toBeLessThan(730); expect(s.y).toBeGreaterThan(0); expect(s.y).toBeLessThan(700) } }
+  it('never runs under the panel beside it or out of the window, together or apart, from any side', () => {
+    for (const split of [HOME.split, 0.95]) for (const yaw of [0, 1, 2, 3, 4, 5]) for (const tilt of [HOME.tilt, 1.5]) { const w = world(own.length); Object.assign(w.to, { split, yaw, tilt }); for (let i = 0; i < 40; i++) w.step(1, true); w.draw(pen()); expect(w.spots).toHaveLength(w.chart.lands.length); for (const s of w.spots) { expect(s.left).toBeGreaterThan(0); expect(s.right).toBeLessThan(782); expect(s.top).toBeGreaterThan(20); expect(s.y).toBeLessThan(680); expect(s.right).toBeGreaterThan(s.left) } }
   })
-  it('finds the file that is pressed, and none beside the map', () => { const w = world(60); w.to.tilt = 1.5; for (let i = 0; i < 40; i++) w.step(1, true); w.draw(pen()); const l = w.chart.lands[0], i = w.chart.at[l.y * w.chart.w + l.x]; expect(w.hit(w.spots[0].x, w.spots[0].y)).toBe(i); expect(w.hit(3, 3)).toBe(-1) })
+  it('keeps every file on one low level: no columns', () => { const src = readFileSync(join(process.cwd(), 'src/next/screens/CodeMap.tsx'), 'utf8'); expect(src).toContain('Math.min(1, Math.max(0, touches(i).length - 1) * 0.2)') })
+  it('finds the file that is pressed, and none beside the map', () => { const w = world(60); w.to.tilt = 1.5; for (let i = 0; i < 40; i++) w.step(1, true); w.draw(pen()); const f = w.chart.lands[0].part.files[0], p = (w as unknown as { sx: Float32Array; top: Float32Array }); expect(w.hit(p.sx[f], p.top[f])).toBe(f); expect(w.hit(3, 3)).toBe(-1) })
   it('stands still for people who asked for less motion', () => { const w = world(60); expect(w.step(0.016, true)).toBe(false) })
+  it('plays the history: only files touched so far light up, and closing it brings all back', () => { const w = world(60); w.tell(true); expect(w.story).toBe(true); w.touch([3, 4]); expect([...w.hot].filter(h => h > -99)).toHaveLength(2); w.tell(false); expect(w.story).toBe(false); expect([...w.hot].some(h => h > -99)).toBe(false) })
   it('sets the folders of an open part apart', () => { const w = world(own.length), k = w.chart.lands.findIndex((_, i) => w.foldersOf(i).length > 2); expect(k).toBeGreaterThanOrEqual(0); const f = w.foldersOf(k); for (let a = 0; a < f.length; a++) for (let b = a + 1; b < f.length; b++) expect(Math.hypot(f[a].x + f[a].ox - f[b].x - f[b].ox, f[a].y + f[a].oy - f[b].y - f[b].oy)).toBeGreaterThan(1) })
 })
 describe('dot lettering', () => {

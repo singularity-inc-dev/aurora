@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { Dropdown } from '../../components/Dropdown'
-import Hardy, { type Mood } from '../Hardy'
+import Hardy from '../Hardy'
 import { creditsOf, hm, minutesOf, planOf, until } from '../plan'
 import { modelName } from '../flow'
 import { DotMatrix, Stream, still } from '../motion'
@@ -119,14 +119,13 @@ export default function Home({ card, words, chat, hand: start0 }: { card?: strin
     setReading(r.id); if (r.talk && r.talk !== from) go('chat-' + r.talk)
   }
   const enter = () => (mode === 'ask' ? ask() : send()), said = lines[lines.length - 1]?.who === 'hardy' ? lines[lines.length - 2] : undefined
-  const running = data.jobs.some(j => j.state === 'working' && j.owner === data.me), mood: Mood = talk.some(j => j.state === 'stuck') ? 'stuck' : running ? 'work' : 'idle'
   const start = useMemo(() => [{ done: data.agents.some(a => a.owner === data.me), to: 'agents', b: 'Connect your Claude Code or Codex' }, { done: !!data.repo, to: 'team', b: 'Link your GitHub project' }, { done: data.email.checked || !data.on.mail, to: 'preferences-account', b: 'Check your email address' }], [data]), left = start.filter(s => !s.done)
   return (
     <div className={'hm-wrap' + (panel.open ? ' open' : '')}>{panel.open && <Chats at={at} close={() => panel.set(false)} small={panel.small} />}{!panel.open && <button type="button" className="n-btn sm hm-chats" aria-label="Open your chats" onClick={() => panel.set(true)}>{I.past} Chats{all.talks.length > 0 && <i>{all.talks.length}</i>}</button>}<div className="hm">
       <div className="hm-top"><span className="hm-name">{tk?.title}</span>{any && !panel.open && <button type="button" className="n-btn sm quiet" onClick={() => { seen.delete(''); again(n => n + 1); go('home') }}>{I.plus} New chat</button>}</div>
-      {lost ? <div className="hm-empty"><Hardy mood="stuck" size={84} /><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
+      {lost ? <div className="hm-empty"><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
         : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><DotMatrix glyph="glass" size={64} turn /><p>Opening the chat</p></div>
-        : !any ? <div className="hm-empty"><Hardy mood={mood} size={104} /><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
+        : !any ? <div className="hm-empty"><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
         {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</div>
         : <div className="hm-talk" aria-live="polite">
           {lines.map(l => { if (!l.job) return l.who === 'me' ? <Mine key={l.id} text={l.text} /> : <div key={l.id} className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b"><p className="tk-text"><Stream text={l.text} play={newest === l.id} /></p></div></div>

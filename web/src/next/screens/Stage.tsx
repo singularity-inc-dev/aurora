@@ -1,27 +1,29 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { sketchOf, type Chart } from '../dots'
-import { Dots } from '../dotfont'
 import { still } from '../motion'
-import { I } from '../ui'
+import { Face, I } from '../ui'
 import { HOME, World, type Folder, type Look } from '../world'
 
-const DARK = ['#2BFF6A', '#19C3FF', '#FF3EA5', '#FFB300', '#9B5CFF', '#FF5A36', '#12F0C8', '#4D7CFF', '#F04DFF', '#B9FF2B', '#FF2E5F', '#FFE03D', '#5FE3FF'], LIGHT = ['#00A843', '#0089E0', '#E6007E', '#E08600', '#6D2BFF', '#F03A12', '#009E86', '#2450FF', '#B800D6', '#5E9E00', '#D9003C', '#B38A00', '#007FA3']
+const DARK = ['#34D982', '#4AA8FF', '#FF5E93', '#FFB83D', '#A97DFF', '#FF7B57', '#35D6CB', '#7D8DFF', '#EC70DE', '#B2E04A', '#FF5663', '#FFDA4D', '#78D3FF'], LIGHT = ['#12B061', '#1E86EA', '#EF3F79', '#F09A0B', '#8653F0', '#F15C33', '#0FAEA3', '#5568F2', '#D048C0', '#7FB51B', '#E53645', '#D9AE12', '#35A9E6']
 export const isLight = () => document.documentElement.dataset.theme === 'light'
-/** The colour of a land. The same number is the same colour on the box, on the map and in the callout. */
+/** The colour of a part. The same number is the same colour on the box, on the model and in the list. */
 export const landHue = (i: number) => (isLight() ? LIGHT : DARK)[i % DARK.length]
 export const useTheme = () => { const [t, set] = useState(isLight()); useEffect(() => { const h = () => set(isLight()); window.addEventListener('aurora:theme', h); return () => window.removeEventListener('aurora:theme', h) }, []); return t }
-const lookOf = (): Look => { const c = getComputedStyle(document.documentElement), v = (n: string, d: string) => c.getPropertyValue(n).trim() || d, light = isLight(); return { text: v('--text', '#fff'), ground: light ? '#A9AAA6' : '#565A58', accent: v('--accent', '#2BFF6A'), light } }
+const lookOf = (): Look => (isLight() ? { text: '#14181A', ground: '#B9BBB6', mute: '#B4B7B2', light: true } : { text: '#FFFFFF', ground: '#5A5F5D', mute: '#5A605E', light: false })
+const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('')
+/** The top and the edge of a tray: a breath of the part's own colour, or plain when the colours mean something else. */
+const trayOf = (i: number, tinted: boolean): [string, string] => (isLight() ? tinted ? [mix(landHue(i), '#FFFFFF', 0.17), mix(landHue(i), '#D9DBD6', 0.3)] : ['#ECEDE9', '#D3D5D0'] : tinted ? [mix(landHue(i), '#141617', 0.17), mix(landHue(i), '#060707', 0.13)] : ['#1D2021', '#0E1010'])
 const many = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'file' : 'files'}`
 function fit(c: HTMLCanvasElement, w: number, h: number) { const k = Math.min(2.5, devicePixelRatio || 1); if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k) } const g = c.getContext('2d'); g?.setTransform(k, 0, 0, k, 0, 0); return g }
 
-/** The small world on a project's box. It stands still, and turns while someone points at the box. */
+/** The small model on a project's box. It stands still, and turns while someone points at the box. */
 export function Sketch({ parts }: { parts: Array<[string, number]> }) {
   const cv = useRef<HTMLCanvasElement>(null), light = useTheme(), key = JSON.stringify(parts)
   useEffect(() => {
-    const c = cv.current; if (!c) return; const chart = sketchOf(parts), w = new World(chart, [], new Array(chart.of.length).fill(2)), card = c.closest('.pm-card') ?? c; w.alive = false; w.margin = 4; w.pad = 26; w.look = lookOf(); w.now.split = w.to.split = 0.3; w.now.tilt = w.to.tilt = 0.78
+    const c = cv.current; if (!c) return; const chart = sketchOf(parts), w = new World(chart, [], new Array(chart.of.length).fill(0)), card = c.closest('.pm-card') ?? c; w.margin = 6; w.pad = 30; w.look = lookOf(); w.trays = chart.lands.map((_, i) => trayOf(i, true)); w.now.split = w.to.split = 0.34
     w.paint(i => ({ colour: landHue(chart.land[i]), strong: 1 }), () => true)
     let id = 0, on = false, t = performance.now(); const calm = still()
-    const step = (now: number) => { const dt = Math.min(0.05, (now - t) / 1000); t = now; w.w = c.clientWidth; w.h = c.clientHeight; if (on) w.to.yaw += dt * 0.7; const more = w.step(dt, calm), g = fit(c, w.w, w.h); if (g) w.draw(g); id = on || more ? requestAnimationFrame(step) : 0 }
+    const step = (now: number) => { const dt = Math.min(0.05, (now - t) / 1000); t = now; w.w = c.clientWidth; w.h = c.clientHeight; if (on) w.to.yaw += dt * 0.5; const more = w.step(dt, calm), g = fit(c, w.w, w.h); if (g) w.draw(g); id = on || more ? requestAnimationFrame(step) : 0 }
     const go = () => { if (!id) { t = performance.now(); id = requestAnimationFrame(step) } }, over = () => { if (!calm) { on = true; go() } }, out = () => { on = false }
     go(); card.addEventListener('pointerenter', over); card.addEventListener('pointerleave', out); card.addEventListener('focusin', over); card.addEventListener('focusout', out)
     const o = typeof ResizeObserver === 'function' ? new ResizeObserver(go) : null; o?.observe(c)
@@ -30,95 +32,105 @@ export function Sketch({ parts }: { parts: Array<[string, number]> }) {
   return <canvas ref={cv} className="pm-sketch" aria-hidden="true" />
 }
 
-interface StageProps { chart: Chart; paths: string[]; heights: number[]; colour: (i: number) => [string, number]; lit: (i: number) => boolean; /** files an agent changes right now */ live: Map<number, string>; file: number | null; part: number | null; pickFile: (i: number | null) => void; pickPart: (i: number | null) => void; tell: (i: number) => { title: string; sub: string }; note: (i: number) => { when: string; text: string } | null; /** changes when the colours or the lit files change */ redraw: string; /** inside a part, every folder gets a colour of its own */ tint: boolean }
-const NOTE = { w: 186, h: 62 }
-/** The whole code as a small world: turn it with a drag, pull its parts away from each other, press a column to read its history. */
-export function Stage({ chart, paths, heights, colour, lit, live, file, part, pickFile, pickPart, tell, note, redraw, tint }: StageProps) {
-  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), cards = useRef<Array<HTMLButtonElement | null>>([]), names = useRef<Array<HTMLSpanElement | null>>([])
-  const [dim, setDim] = useState({ w: 0, h: 0 }), [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null), [spin, setSpin] = useState(!still()), [split, setSplit] = useState(HOME.split), [flat, setFlat] = useState(false), [touched, setTouched] = useState(false), [folders, setFolders] = useState<Folder[]>([])
-  const sides = dim.w >= 760 && part === null, flags = dim.w >= 420 && dim.w < 760 && part === null, world = useMemo(() => new World(chart, paths, heights), [chart, heights]) // eslint-disable-line react-hooks/exhaustive-deps
-  const wake = useRef((_again?: boolean) => {}), turn = useRef(spin); turn.current = spin
+/** Small tabs in one bar. The light part slides to the tab that is chosen. */
+export function Seg<T extends string>({ label, value, set, items }: { label: string; value: T; set: (v: T) => void; items: Array<readonly [T, string]> }) {
+  const box = useRef<HTMLDivElement>(null), [at, setAt] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => { const b = box.current!, m = () => { const e = b.querySelector<HTMLElement>('[aria-checked=true]'); if (e) setAt({ x: e.offsetLeft, w: e.offsetWidth }) }; m(); if (typeof ResizeObserver !== 'function') return; const o = new ResizeObserver(m); o.observe(b); return () => o.disconnect() }, [value])
+  const step = (d: number) => { const i = items.findIndex(x => x[0] === value), n = items[(i + d + items.length) % items.length][0]; set(n); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-checked=true]')?.focus()) }
+  return <div className="sg" role="radiogroup" aria-label={label} ref={box} onKeyDown={e => { if (e.key === 'ArrowRight') { e.preventDefault(); step(1) } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) } }}>{at && <i style={{ transform: `translateX(${at.x}px)`, width: at.w }} />}{items.map(([v, t]) => <button type="button" key={v} role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} onClick={() => set(v)}>{t}</button>)}</div>
+}
+const Flip = ({ on, set, children, className = '' }: { on: boolean; set: (v: boolean) => void; children: string; className?: string }) => <button type="button" role="switch" aria-checked={on} className={'fl ' + className} onClick={() => set(!on)}>{children}<i /></button>
+
+/** One change in the history, oldest first. */
+export interface Tale { files: number[]; who: string; name: string; what: string; when: string }
+interface StageProps { chart: Chart; paths: string[]; heights: number[]; colour: (i: number) => [string, number]; lit: (i: number) => boolean; /** files an agent changes right now */ live: Map<number, string>; file: number | null; part: number | null; pickFile: (i: number | null) => void; pickPart: (i: number | null) => void; tell: (i: number) => { title: string; sub: string }; /** changes when the colours or the lit files change */ redraw: string; /** the colours are those of the parts */ tint: boolean; tales: Tale[]; /** what floats above the model */ top: ReactNode; /** the panel beside it, and whether it is open */ side: ReactNode; open: boolean }
+/** The whole code as a small model on trays: turn it with a drag, move its parts apart, press a dot to read its history, or play how it was built. */
+export function Stage({ chart, paths, heights, colour, lit, live, file, part, pickFile, pickPart, tell, redraw, tint, tales, top, side, open }: StageProps) {
+  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), names = useRef<Array<HTMLButtonElement | null>>([]), subs = useRef<Array<HTMLSpanElement | null>>([])
+  const [dim, setDim] = useState({ w: 0, h: 0 }), [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null), [turning, setTurning] = useState(false), [apart, setApart] = useState(false), [flat, setFlat] = useState(false), [named, setNamed] = useState(true), [folders, setFolders] = useState<Folder[]>([]), [play, setPlay] = useState<{ k: number; on: boolean } | null>(null), telling = play !== null
+  const small = dim.w < 560, wideOne = dim.w >= 860, beside = open && wideOne, world = useMemo(() => { const w = new World(chart, paths, heights); if (!still()) { w.now.yaw = HOME.yaw + 0.95; w.now.tilt = 1.25; w.slow = true } return w }, [chart, heights]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sides = useRef(new Map<string, { k: number; dx: number; dy: number; x: number; y: number }>()), wake = useRef(() => {}), turn = useRef(turning), show = useRef(named); turn.current = turning; show.current = named
   useLayoutEffect(() => { const b = box.current!, m = () => setDim({ w: b.clientWidth, h: b.clientHeight }); m(); if (typeof ResizeObserver !== 'function') return; const o = new ResizeObserver(m); o.observe(b); return () => o.disconnect() }, [])
-  useEffect(() => { world.look = lookOf(); world.paint(i => { const [c, a] = tint && chart.land[i] === part ? [landHue(part + world.folderOf(i) * 4), 1] : colour(i); return { colour: c, strong: a } }, lit); wake.current() }, [world, redraw, tint, part]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { world.w = dim.w; world.h = dim.h; world.margin = sides ? NOTE.w + 22 : 14; world.pad = dim.w < 420 ? 170 : flags ? 290 : 130; world.up = dim.w < 420 ? 42 : flags ? 34 : part === null ? 18 : 30; world.part = part ?? -1; world.to.split = split; world.to.tilt = flat ? 1.5 : HOME.tilt; setFolders(part === null ? [] : world.foldersOf(part)); wake.current(true) }, [world, dim, sides, part, split, flat])
+  useEffect(() => { world.look = lookOf(); world.trays = chart.lands.map((_, i) => trayOf(i, tint)); world.paint(i => { const [c, a] = tint && chart.land[i] === part ? [landHue(part + world.folderOf(i) * 4), 1] : colour(i); return { colour: c, strong: a } }, lit); wake.current() }, [world, redraw, tint, part]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { world.w = dim.w; world.h = dim.h; world.room = beside ? dim.w - 332 : dim.w; world.mx = world.room / 2; world.margin = small ? 12 : 34; world.pad = (small ? 176 : 172) + (telling ? 58 : 0); world.up = (small ? 12 : 14) + (telling ? 29 : 0); world.part = part ?? -1; world.to.split = apart ? 0.95 : HOME.split; world.to.tilt = flat ? 1.5 : HOME.tilt; setFolders(part === null ? [] : world.foldersOf(part)); wake.current() }, [world, dim, small, beside, part, apart, flat, telling])
   useEffect(() => { world.file = file ?? -1; world.live = new Set(live.keys()); wake.current() }, [world, file, live])
 
-  // One loop for everything: the view, the dots, and the callouts that follow them.
-  const slots = useRef<Array<{ side: 'l' | 'r'; x: number; y: number; tx: number; ty: number; a: number }>>([]), dealt = useRef(99)
+  // The history: every change lights its files for a moment, and what was touched stays lit.
+  const pace = Math.max(110, Math.min(700, 11_000 / Math.max(1, tales.length)))
+  const tellAt = useCallback((k: number) => { world.tell(true); for (let i = 0; i < k; i++) world.touch(tales[i].files); if (k > 0) { world.hot.forEach((h, i) => { if (h > -99) world.hot[i] = h - 3 }); world.touch(tales[k - 1].files) } wake.current() }, [world, tales])
+  const begin = () => { pickPart(null); pickFile(null); world.tell(true); setPlay({ k: 0, on: true }) }, end = () => { world.tell(false); setPlay(null); wake.current() }
+  useEffect(() => { if (!play?.on) return; if (play.k >= tales.length) { setPlay({ k: tales.length, on: false }); return } const t = setTimeout(() => { world.touch(tales[play.k].files); wake.current(); setPlay({ k: play.k + 1, on: true }) }, play.k ? pace : 700); return () => clearTimeout(t) }, [play, tales, world, pace])
+  useEffect(() => { world.tell(false); setPlay(null) }, [world, redraw]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tale = play && play.k > 0 ? tales[play.k - 1] : null
+
+  // One loop for the view, the dots and the names. It rests when nothing moves.
   useEffect(() => {
-    dealt.current = 99; slots.current = chart.lands.map(() => ({ side: 'l', x: 0, y: 0, tx: 0, ty: -1, a: 0 })); const calm = still(); let id = 0, t = performance.now(), base = world.to.yaw, clock = 0, idle = 0, seen = true
-    const deal = () => { // which callout stands where: the lands on the left go left, the higher ones stand higher
-      const l = world.spots.map((s, i) => ({ i, ...s })).sort((a, b) => a.x - b.x), cut = Math.ceil(l.length / 2); for (const [side, part] of [['l', l.slice(0, cut)], ['r', l.slice(cut)]] as const) {
-        part.sort((a, b) => a.y - b.y); const room = world.h - 74, G = Math.min(NOTE.h + 42, (room - 12) / Math.max(1, part.length)), from = Math.max(14, (room - G * part.length) / 2 + 14), top = part.map((s, k) => (from + k * G) * 0.75 + (s.y - 24) * 0.25); for (let k = 0; k < top.length; k++) top[k] = Math.max(top[k], k ? top[k - 1] + NOTE.h + 12 : 12); for (let k = top.length - 1; k >= 0; k--) top[k] = Math.min(top[k], k === top.length - 1 ? room - NOTE.h : top[k + 1] - NOTE.h - 12)
-        part.forEach((s, k) => { const o = slots.current[s.i]; if (o.side !== side || o.ty < 0) { o.side = side; o.y = top[k]; o.a = calm ? 1 : 0 } o.ty = top[k]; o.x = side === 'l' ? 14 : world.w - 14 - NOTE.w }) }
-      dealt.current = world.now.yaw }
+    sides.current.clear(); let id = 0, t = performance.now(), idle = 0, seen = true; const calm = still()
     const step = (now: number) => {
-      id = 0; const c = cv.current; if (!c || !seen || document.hidden) return; const dt = Math.min(0.05, (now - t) / 1000); t = now; clock += dt
-      if (turn.current && !calm) { if (held.current) base = world.to.yaw; else if (!inside.current) { base += dt * 0.1; world.to.yaw = base } /* it waits while the mouse is on it, so nothing runs away from a press */ else base = world.to.yaw } else base = world.to.yaw
-      world.calm = calm; world.alive = !calm && turn.current; const more = world.step(dt, calm); idle = more || held.current ? 0 : idle + 1
-      if (idle < 3 || world.alive || (world.live.size && !calm) || idle % 2) { const g = fit(c, world.w, world.h); if (g) { world.draw(g)
-        if (world.part < 0 && world.w >= 760) { const off = Math.abs(world.now.yaw - dealt.current); if (off > 0.32 || dealt.current === 99) deal()
-          const clear = Math.max(0, Math.min(1, 1 - (world.now.zoom - 1.2) / 0.3)) // close up, the callouts make room
-          slots.current.forEach((o, i) => { const s = world.spots[i], el = cards.current[i]; if (!s) return; o.y += (o.ty - o.y) * (calm ? 1 : 1 - Math.exp(-dt * 8)); o.a = Math.min(1, o.a + dt * 3); if (el) { el.style.transform = `translate(${o.x}px,${o.y.toFixed(1)}px)`; const a = o.a * clear; el.style.opacity = String(a); el.style.pointerEvents = a < 0.4 ? 'none' : ''; el.dataset.side = o.side }
-            const x = o.side === 'l' ? o.x + NOTE.w + 7 : o.x - 7, y = o.y + 8, m = o.side === 'l' ? Math.min(x + 22, s.x) : Math.max(x - 22, s.x); g.globalAlpha = o.a * clear * (world.over >= 0 && world.over !== i ? 0.2 : 0.9); g.fillStyle = landHue(i)
-            const dash = (x0: number, y0: number, x1: number, y1: number) => { const len = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(len / 5); for (let k = 0; k <= n; k++) { g.beginPath(); g.arc(x0 + ((x1 - x0) * k) / Math.max(1, n), y0 + ((y1 - y0) * k) / Math.max(1, n), 1.15, 0, 7); g.fill() } }
-            dash(x, y, m, y); dash(m, y, s.x, s.y); g.beginPath(); g.arc(s.x, s.y, 4.5, 0, 7); g.fillStyle = world.look.light ? '#fff' : '#000'; g.fill(); g.lineWidth = 2; g.strokeStyle = landHue(i); g.stroke(); g.globalAlpha = 1 }) }
-        // In a narrower window there is no room at the sides: the names stand in two rows above and two below.
-        if (world.part < 0 && world.w >= 420 && world.w < 760) { const clear = Math.max(0, Math.min(1, 1 - (world.now.zoom - 1.2) / 0.3)); if (dealt.current === 99 || Math.abs(world.now.yaw - dealt.current) > 0.32) {
-            const l = world.spots.map((s, i) => ({ i, ...s })).sort((a, b) => a.y - b.y), cut = Math.ceil(l.length / 2)
-            for (const [side, some] of [['l', l.slice(0, cut)], ['r', l.slice(cut)]] as const) { some.sort((a, b) => a.x - b.x); const cols = Math.max(1, Math.ceil(some.length / 2)), wide = (world.w - 16) / cols; some.forEach((s, k) => { const o = slots.current[s.i], row = k % 2; if (o.side !== side || o.ty < 0) { o.side = side; o.a = calm ? 1 : 0; o.ty = -1 } o.tx = 8 + (Math.floor(k / 2) + (some.length % 2 && k === some.length - 1 ? 0.5 : 0.5 + (row ? 0.24 : -0.24))) * wide; const room = (cards.current[s.i]?.offsetWidth ?? 140) / 2 + 4; o.tx = Math.max(room, Math.min(world.w - room, o.tx)); const y = side === 'l' ? (row ? 82 : 32) : world.h - (row ? 100 : 150); if (o.ty < 0) { o.x = o.tx; o.y = y } o.ty = y }) }
-            dealt.current = world.now.yaw }
-          slots.current.forEach((o, i) => { const s = world.spots[i], el = cards.current[i], k = calm ? 1 : 1 - Math.exp(-dt * 8); if (!s || !el) return; o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; o.a = Math.min(1, o.a + dt * 3); const a = o.a * clear; el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-50%)`; el.style.opacity = String(a); el.style.pointerEvents = a < 0.4 ? 'none' : ''
-            const y = o.y + (o.side === 'l' ? 22 : -20), n = Math.max(1, Math.floor(Math.hypot(s.x - o.x, s.y - y) / 5)); g.fillStyle = landHue(i); g.globalAlpha = a * (world.over >= 0 && world.over !== i ? 0.2 : 0.9); for (let q = 0; q <= n; q++) { g.beginPath(); g.arc(o.x + ((s.x - o.x) * q) / n, y + ((s.y - y) * q) / n, 1.15, 0, 7); g.fill() } g.beginPath(); g.arc(s.x, s.y, 4, 0, 7); g.fillStyle = world.look.light ? '#fff' : '#000'; g.fill(); g.lineWidth = 2; g.strokeStyle = landHue(i); g.stroke(); g.globalAlpha = 1 }) }
-        world.folders.forEach((f, i) => { const el = names.current[i]; if (el) el.style.transform = `translate(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px) translate(-50%,-100%)` }) } }
-      if (more || world.alive || held.current || (world.live.size && !calm) || idle < 30) id = requestAnimationFrame(step)
+      id = 0; const c = cv.current; if (!c || !seen || !world.w || document.hidden) return; const dt = Math.min(0.05, (now - t) / 1000); t = now
+      if (turn.current && !calm && !held.current && !inside.current) world.to.yaw += dt * 0.14
+      world.calm = calm; const more = world.step(dt, calm), g = fit(c, world.w, world.h); if (!g) return; world.draw(g); idle = more || held.current ? 0 : idle + 1
+      // A name stands next to its part, on the side where it covers the fewest other dots, and glides when that side changes.
+      const taken: Array<[number, number, number, number]> = [], H = 24, ease = calm ? 1 : 1 - Math.exp(-dt * 9); let glide = false
+      const put = (el: HTMLElement | null, key: string, spots: Array<[number, number]>, on: boolean, land: number, few: number) => {
+        if (!el) return; const w = el.offsetWidth || 60, was = sides.current.get(key); let best = -1, cost = Infinity
+        if (on) spots.forEach(([cx, y], k) => { const x = Math.max(8, Math.min((world.room || world.w) - w - 8, cx - w / 2)); if (taken.some(([a, b, p, q]) => x < a + p + 3 && x + w + 3 > a && y < b + q + 2 && y + H + 2 > b) || y < 56 || y > world.h - 92) return; const c = (land < 0 ? 0 : world.covers(land, x, y, w, H)) + k * 0.4 - (was?.k === k ? 1.6 : 0); if (c < cost) { cost = c; best = k } })
+        if (cost > few) best = -1; el.classList.toggle('off', best < 0); if (best < 0) { sides.current.delete(key); return }
+        const [cx, y] = spots[best], x = Math.max(8, Math.min((world.room || world.w) - w - 8, cx - w / 2)); taken.push([x, y, w, H]); const o = was ? { k: best, dx: was.dx + (was.k === best ? 0 : was.x - x), dy: was.dy + (was.k === best ? 0 : was.y - y), x, y } : { k: best, dx: 0, dy: 0, x, y }; o.dx *= 1 - ease; o.dy *= 1 - ease; if (Math.abs(o.dx) + Math.abs(o.dy) > 0.5) glide = true; sides.current.set(key, o)
+        el.style.transform = `translate(${(x + o.dx).toFixed(1)}px,${(y + o.dy).toFixed(1)}px)` }
+      const order = world.spots.map((s, i) => ({ i, s })).sort((a, b) => (b.i === world.over ? 1 : 0) - (a.i === world.over ? 1 : 0) || b.s.wide - a.s.wide)
+      for (const { i, s } of order) { const w = names.current[i]?.offsetWidth ?? 60, m = (s.top + s.y) / 2 - H / 2; put(names.current[i], 'n' + i, [[s.x, s.y + 4], [s.x, s.top - H - 4], [s.left - w / 2 - 6, m], [s.right + w / 2 + 6, m]], world.part < 0 && (show.current || i === world.over), i, i === world.over ? 999 : 6) }
+      world.folders.map((f, i) => ({ f, i })).sort((a, b) => b.f.n - a.f.n).forEach(({ f, i }) => put(subs.current[i], 'f' + i, [[f.x, f.y + 4], [f.x, f.y + 32]], show.current, -1, 999))
+      if (more || glide || held.current || (turn.current && !calm) || (world.live.size && !calm) || (world.story && idle < 160) || idle < 4) id = requestAnimationFrame(step)
     }
-    wake.current = again => { idle = 0; if (again) dealt.current = 99; if (!id) { t = performance.now(); id = requestAnimationFrame(step) } }; wake.current()
+    wake.current = () => { idle = 0; if (!id) { t = performance.now(); id = requestAnimationFrame(step) } }; wake.current()
     const back = () => { if (!document.hidden) wake.current() }; document.addEventListener('visibilitychange', back)
     const eye = typeof IntersectionObserver === 'function' ? new IntersectionObserver(e => { seen = e[0].isIntersecting; if (seen) wake.current() }) : null; if (box.current) eye?.observe(box.current)
     return () => { cancelAnimationFrame(id); id = -1; document.removeEventListener('visibilitychange', back); eye?.disconnect(); wake.current = () => {} }
-  }, [world]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { wake.current() }, [spin])
+  }, [world])
+  useEffect(() => { wake.current() }, [turning, named])
 
   // One finger or the mouse turns it, two fingers or the wheel come closer. A press without a move picks a file.
-  const held = useRef(false), inside = useRef(false), fingers = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), pinch = useRef(0)
-  const zoomBy = (k: number) => { world.to.zoom = Math.max(0.55, Math.min(3, world.to.zoom * k)); wake.current() }, spot = (e: { clientX: number; clientY: number }) => { const b = box.current!.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
-  useEffect(() => { const b = box.current!, w = (e: WheelEvent) => { if ((e.target as HTMLElement).closest('.cm-bar3')) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0014)) }; b.addEventListener('wheel', w, { passive: false }); return () => b.removeEventListener('wheel', w) }, [world]) // eslint-disable-line react-hooks/exhaustive-deps
-  const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button,input,label')) return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); held.current = true; moved.current = fingers.current.size > 1 ? 99 : 0; pinch.current = 0; try { box.current!.setPointerCapture(e.pointerId) } catch { /* the finger is gone already */ } wake.current() }
+  const held = useRef(false), inside = useRef(false), fingers = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), pinch = useRef(0), OVER = '.cm-dock,.cm-glass,.cm-top,.cm-tale,.cm-lab'
+  const zoomBy = (k: number) => { world.to.zoom = Math.max(0.6, Math.min(3, world.to.zoom * k)); wake.current() }, spot = (e: { clientX: number; clientY: number }) => { const b = box.current!.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
+  useEffect(() => { const b = box.current!, w = (e: WheelEvent) => { if ((e.target as HTMLElement).closest('.cm-dock,.cm-glass')) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0014)) }; b.addEventListener('wheel', w, { passive: false }); return () => b.removeEventListener('wheel', w) }, [world]) // eslint-disable-line react-hooks/exhaustive-deps
+  const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest(OVER)) return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); held.current = true; world.slow = false; moved.current = fingers.current.size > 1 ? 99 : 0; pinch.current = 0; try { box.current!.setPointerCapture(e.pointerId) } catch { /* the finger is gone already */ } wake.current() }
   const move = (e: React.PointerEvent) => {
     const f = fingers.current.get(e.pointerId)
     if (f) { const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; moved.current += Math.abs(dx) + Math.abs(dy)
-      if (fingers.current.size === 2) { const [a, b] = [...fingers.current.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch.current) zoomBy(d / pinch.current); pinch.current = d } else if (moved.current > 5) { world.to.yaw -= dx * 0.0085; if (e.pointerType !== 'touch') { world.to.tilt = Math.max(0.2, Math.min(1.5, world.to.tilt + dy * 0.006)); if (flat && world.to.tilt < 1.42) setFlat(false) } if (!touched) setTouched(true); if (hover) setHover(null); world.hover = -1 }
+      if (fingers.current.size === 2) { const [a, b] = [...fingers.current.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch.current) zoomBy(d / pinch.current); pinch.current = d } else if (moved.current > 5) { world.to.yaw -= dx * 0.0085; if (e.pointerType !== 'touch') { world.to.tilt = Math.max(0.35, Math.min(1.5, world.to.tilt + dy * 0.006)); if (flat && world.to.tilt < 1.42) setFlat(false) } if (hover) setHover(null); world.hover = -1 }
       return }
-    if (e.pointerType === 'touch') return; const p = spot(e), i = (e.target as HTMLElement).closest('button,.cm-bar3') ? -1 : world.hit(p.x, p.y); if (i !== world.hover) { world.hover = i; wake.current(); setHover(i < 0 ? null : { i, ...p }) }
+    if (e.pointerType === 'touch') return; const p = spot(e), i = (e.target as HTMLElement).closest(OVER) ? -1 : world.hit(p.x, p.y); if (i !== world.hover) { world.hover = i; wake.current(); setHover(i < 0 ? null : { i, ...p }) }
   }
   const up = (e: React.PointerEvent) => { if (!fingers.current.delete(e.pointerId)) return; if (fingers.current.size) return; held.current = false; if (moved.current <= 5 && e.type === 'pointerup') { const p = spot(e), i = world.hit(p.x, p.y); pickFile(i < 0 ? null : i); setHover(null) } }
-  const next = (d: number) => { const list = part === null ? paths.map((_, i) => i) : chart.lands[part].part.files, i = file === null ? -1 : list.indexOf(file); pickFile(list[(i + d + list.length) % list.length]) }, look = (yaw: number, tilt = 0) => { world.to.yaw += yaw; world.to.tilt = Math.max(0.2, Math.min(1.5, world.to.tilt + tilt)); setTouched(true); wake.current() }
+  const next = (d: number) => { const list = part === null ? paths.map((_, i) => i) : chart.lands[part].part.files, i = file === null ? -1 : list.indexOf(file); pickFile(list[(i + d + list.length) % list.length]) }, look = (yaw: number, tilt = 0) => { world.to.yaw += yaw; world.to.tilt = Math.max(0.35, Math.min(1.5, world.to.tilt + tilt)); wake.current() }
   const keys = (e: React.KeyboardEvent) => {
     if (e.target !== box.current) return; const k = e.key, s = e.shiftKey
     if (s && k.startsWith('Arrow')) { e.preventDefault(); look(k === 'ArrowLeft' ? 0.25 : k === 'ArrowRight' ? -0.25 : 0, k === 'ArrowUp' ? 0.14 : k === 'ArrowDown' ? -0.14 : 0) }
-    else if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); next(1) } else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); next(-1) } else if (k === '+' || k === '=') zoomBy(1.25); else if (k === '-') zoomBy(0.8); else if (k === ' ') { e.preventDefault(); setSpin(v => !v) }
-    else if (k === 'Enter' && file !== null && part === null) pickPart(chart.land[file]); else if (k === 'Escape') { if (file !== null) pickFile(null); else pickPart(null) }
+    else if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); next(1) } else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); next(-1) } else if (k === '+' || k === '=') zoomBy(1.25); else if (k === '-') zoomBy(0.8); else if (k === ' ') { e.preventDefault(); setTurning(v => !v) }
+    else if (k === 'Enter' && file !== null && part === null) pickPart(chart.land[file]); else if (k === 'Escape') { if (play) end(); else if (file !== null) pickFile(null); else pickPart(null) }
   }
-  const reset = () => { Object.assign(world.to, HOME); world.now.yaw = Math.atan2(Math.sin(world.now.yaw - HOME.yaw), Math.cos(world.now.yaw - HOME.yaw)) + HOME.yaw; setSplit(HOME.split); setFlat(false); pickFile(null); pickPart(null); setSpin(!still()); wake.current() }
   const lift = (i: number) => ({ onPointerEnter: () => { world.over = i; wake.current() }, onPointerLeave: () => { world.over = -1; wake.current() }, onFocus: () => { world.over = i; wake.current() }, onBlur: () => { world.over = -1; wake.current() } })
-  return (
-    <div className={'cm-stage' + (part !== null ? ' near' : '')} ref={box} tabIndex={0} role="application" aria-label="The code as dots in 3D. Arrow keys go from file to file, Shift and an arrow turns it, plus and minus come closer or go away, Enter opens a part, Escape goes back." onKeyDown={keys} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={e => { if (e.pointerType === 'mouse') inside.current = true }} onPointerLeave={() => { inside.current = false; world.hover = -1; setHover(null) }}
-      onDoubleClick={e => { const p = spot(e), i = world.hit(p.x, p.y); if (i >= 0 && part === null) pickPart(chart.land[i]) }} style={{ cursor: hover ? 'pointer' : undefined }}>
+  return (<>
+    <div className={'cm-stage' + (beside ? ' with' : '')} ref={box} tabIndex={0} role="application" aria-label="The code as dots in 3D. Arrow keys go from file to file, Shift and an arrow turns it, plus and minus come closer or go away, Enter opens a part, Escape goes back." onKeyDown={keys} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={e => { if (e.pointerType === 'mouse') inside.current = true }} onPointerLeave={() => { inside.current = false; world.hover = -1; setHover(null); wake.current() }}
+      onDoubleClick={e => { if ((e.target as HTMLElement).closest(OVER)) return; const p = spot(e), i = world.hit(p.x, p.y); if (i >= 0 && part === null) pickPart(chart.land[i]) }} style={{ cursor: hover ? 'pointer' : undefined }}>
       <canvas ref={cv} style={{ width: dim.w, height: dim.h }} />
-      {sides && chart.lands.map((l, i) => { const t = note(i); return <button type="button" key={l.part.id} ref={e => { cards.current[i] = e }} className="cm-note" data-side="l" style={{ '--hue': landHue(i), opacity: 0 } as CSSProperties} onClick={() => { world.over = -1; pickPart(i) }} {...lift(i)}><Dots text={l.part.name} px={2.3} max={NOTE.w} /><span className="cap num">{many(l.part.files.length)}{t ? `, ${t.when}` : ''}</span>{t && <span className="cap">{t.text}</span>}</button> })}
-      {flags && chart.lands.map((l, i) => <button type="button" key={l.part.id} ref={e => { cards.current[i] = e }} className="cm-flag" style={{ '--hue': landHue(i), opacity: 0 } as CSSProperties} onClick={() => { world.over = -1; pickPart(i) }} {...lift(i)}><Dots text={l.part.name} px={1.8} max={142} /><span className="cap num">{many(l.part.files.length)}</span></button>)}
-      {!sides && !flags && part === null && <div className="cm-chips">{chart.lands.map((l, i) => <button type="button" key={l.part.id} style={{ '--hue': landHue(i) } as CSSProperties} onClick={() => pickPart(i)}><i />{l.part.name}<span className="num cap">{l.part.files.length}</span></button>)}</div>}
-      {part !== null && <><button type="button" className="n-btn sm cm-back" onClick={() => pickPart(null)}>{I.left} Whole map</button>{folders.length > 1 && folders.map((f, i) => <span key={f.name} ref={e => { names.current[i] = e }} className="cm-folder" style={{ color: tint ? landHue((part ?? 0) + i * 4) : undefined }}>{f.name && f.n > 1 ? <Dots text={f.name} px={1.8} max={150} /> : null}</span>)}</>}
-      <div className="cm-bar3" role="group" aria-label="Move the map">
-        <button type="button" aria-pressed={spin} onClick={() => setSpin(!spin)}>{spin ? PAUSE : PLAY}<span>{spin ? 'Stop turning' : 'Turn'}</span></button>
-        <label style={{ "--at": split * 100 + "%" } as CSSProperties}><span>Pull apart</span><i aria-hidden="true" /><input type="range" min={0} max={100} value={Math.round(split * 100)} onChange={e => setSplit(Number(e.target.value) / 100)} /></label>
-        <button type="button" aria-pressed={flat} onClick={() => setFlat(!flat)}>{flat ? 'From the side' : 'From above'}</button>
-        <span className="cm-pm"><button type="button" aria-label="Go further away" onClick={() => zoomBy(0.8)}>{MINUS}</button><button type="button" aria-label="Come closer" onClick={() => zoomBy(1.25)}>{I.plus}</button></span>
-        <button type="button" onClick={reset}>Reset</button></div>
-      {!touched && !flags && part === null && dim.w > 0 && <p className="cm-hint">Drag to turn it</p>}
-      {hover && <Tip {...tell(hover.i)} x={hover.x} y={hover.y} w={dim.w} />}
-    </div>)
+      {chart.lands.map((l, i) => <button type="button" key={l.part.id} ref={e => { names.current[i] = e }} className="cm-lab off" onClick={() => { world.over = -1; pickPart(i) }} {...lift(i)} aria-label={`${l.part.name}, ${many(l.part.files.length)}. Open it.`}>{l.part.name}<span className="num">{l.part.files.length}</span></button>)}
+      {folders.length > 1 && folders.map((f, i) => <span key={part + f.name} ref={e => { subs.current[i] = e }} className="cm-lab off still">{f.name || 'Files'}<span className="num">{f.n}</span></span>)}
+      <div className="cm-top">{top}</div>
+      {beside && side}
+      {play ? <div className="cm-dock story" role="group" aria-label="How it was built">
+          <button type="button" className="ic" aria-label={play.on ? 'Pause' : 'Play'} onClick={() => { if (play.on) setPlay({ ...play, on: false }); else if (play.k >= tales.length) begin(); else setPlay({ ...play, on: true }) }}>{play.on ? PAUSE : PLAY}</button>
+          <input type="range" aria-label="Where in the history" min={0} max={tales.length} value={play.k} style={{ '--at': (play.k / Math.max(1, tales.length)) * 100 + '%' } as CSSProperties} onChange={e => { const k = Number(e.target.value); tellAt(k); setPlay({ k, on: false }) }} />
+          <span className="num cm-when">{tale ? tale.when : 'Start'}</span><button type="button" className="ic" aria-label="Close the history" onClick={end}>{I.x}</button></div>
+        : <div className="cm-dock" role="group" aria-label="View">
+          <Seg label="View" value={flat ? 'top' : '3d'} set={v => setFlat(v === 'top')} items={[['3d', '3D'], ['top', 'Top']]} />
+          <Flip on={apart} set={setApart}>Apart</Flip><Flip on={named} set={setNamed}>Names</Flip><Flip on={turning} set={setTurning} className="big">Turn</Flip>
+          {tales.length > 1 && <button type="button" className="cm-play" onClick={begin} aria-label="Play how it was built">{PLAY}<span>History</span></button>}</div>}
+      {tale && <div className="cm-tale" key={play!.k} aria-live="off"><Face who={tale.who} size={28} /><div><b>{tale.what}</b><span>{tale.name}, {many(tale.files.length)}</span></div></div>}
+      {hover && !play && <Tip {...tell(hover.i)} x={hover.x} y={hover.y} w={world.room || dim.w} />}
+    </div>
+    {dim.w > 0 && !wideOne && side}</>)
 }
-const ico = (d: string) => <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>, PAUSE = ico('M7 5v10M13 5v10'), PLAY = ico('M7 4.500v11l8.500-5.500z'), MINUS = ico('M4.500 10h11')
-const Tip = ({ title, sub, x, y, w }: { title: string; sub: string; x: number; y: number; w: number }): ReactNode => <div className="cm-tip" style={{ left: Math.max(150, Math.min(w - 150, x)), top: y }}><b>{title}</b><span>{sub}</span></div>
+const ico = (d: string, full = false) => <svg viewBox="0 0 20 20" width="15" height="15" fill={full ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>, PAUSE = ico('M7 5v10M13 5v10'), PLAY = ico('M7 4.500v11l8.500-5.500z', true)
+const Tip = ({ title, sub, x, y, w }: { title: string; sub: string; x: number; y: number; w: number }): ReactNode => <div className={'cm-tip' + (y < 130 ? ' low' : '')} style={{ left: Math.max(150, Math.min(w - 150, x)), top: y }}><b>{title}</b><span>{sub}</span></div>

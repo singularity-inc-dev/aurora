@@ -18,7 +18,7 @@ function Card({ job }: { job: Job }) {
       <b>{job.title}</b>
       {job.state === 'working' && s && <span className="cap">{s.title}, {hm(minutesOf(job))} left</span>}{job.state === 'stuck' && <span className="cap">{job.stopped ? 'Stopped' : 'Stuck'}</span>}{job.state === 'ready' && <span className="cap">{job.checks.filter(c => c.state === 'pass').length} checks passed</span>}{job.state === 'draft' && <span className="cap">Waits for {job.owner === data.me ? 'your' : person(job.owner).name + "'s"} Go</span>}
       {['working', 'queued', 'stuck'].includes(job.state) && <MiniFlow job={job} />}
-      <span className="sp-foot"><Faces ids={[...new Set([job.owner, ...(a && job.state === 'working' ? [a.owner] : []), 'hardy'])]} size={22} />{job.base && <span className="sp-br">{I.branch}{job.base}</span>}{job.pass && <Tag s="you">Offered to {person(job.pass.to).name}</Tag>}</span>
+      <span className="sp-foot"><Faces ids={[...new Set([job.owner, ...(a && job.state === 'working' ? [a.owner] : [])])]} size={22} />{job.base && <span className="sp-br">{I.branch}{job.base}</span>}{job.pass && <Tag s="you">Offered to {person(job.pass.to).name}</Tag>}</span>
     </a>)
 }
 

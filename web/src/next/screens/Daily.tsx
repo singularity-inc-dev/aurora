@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import Logo from '../../components/Logo'
-import Hardy from '../Hardy'
 import { Seal } from '../motion'
 import { when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
@@ -14,7 +13,7 @@ export function Results({ id }: { id?: string }) {
   const { data, act } = useStore(), person = usePerson(), [fresh, setNew] = useState('')
   const list = data.jobs.filter(j => ['ready', 'stuck', 'approved', 'declined'].includes(j.state)).sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '')), open = list.filter(j => ['ready', 'stuck'].includes(j.state)), job = list.find(j => j.id === id) ?? open.find(j => j.owner === data.me) ?? list[0]
   const [tab, setTab] = useState<'proof' | 'changes'>('proof'), [no, setNo] = useState(false), [why, setWhy] = useState(''), [show, setShow] = useState<'open' | 'all'>(open.length ? 'open' : 'all')
-  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('handover')}>Hand something over</button></div></>
+  if (!job) return <><Head title="Results" /><div className="n-panel n-empty"><b>Nothing finished yet.</b>Work lands here when every check has run.<br /><button className="n-btn" onClick={() => go('handover')}>Hand something over</button></div></>
   const shown = (show === 'open' ? open : list).slice(0, 30), mine = job.owner === data.me, pass = job.checks.filter(c => c.state === 'pass').length, you = job.checks.filter(c => c.state === 'you'), files = job.steps.flatMap(s => s.files), rep = data.reports.find(r => r.job === job.id)
   const before = job.after.map(a => data.jobs.find(j => j.id === a)).filter((j): j is Job => !!j && !['approved'].includes(j.state))
   return (<>
@@ -23,7 +22,7 @@ export function Results({ id }: { id?: string }) {
     <div className="n-grid g-res">
       <Panel flush><div className="n-rows">{shown.length === 0 && <div className="n-empty">Nothing to decide.</div>}{shown.map(j => <a key={j.id} href={'#result-' + j.id} onClick={() => setNo(false)} aria-current={j.id === job.id} style={j.id === job.id ? { background: 'var(--raise)' } : undefined}><span className="grow"><b>{j.title}</b><Tag s={j.state}>{{ ready: 'Ready', stuck: 'Stuck', approved: 'Approved', declined: 'Declined' }[j.state as 'ready']}</Tag></span></a>)}</div></Panel>
       <div className="n-col">
-        <section className="n-panel n-pb" style={{ paddingTop: 22 }}><div className="rv-hardy"><Face who="hardy" size={38} /><div><p className="rv-out">{job.outcome}</p><p className="cap" style={{ marginTop: 10 }}>{person(job.owner).name}'s job, finished {job.finishedAt && when(job.finishedAt)}. {pass} of {job.checks.length} checks passed{you.length ? `, ${you.length} ${you.length === 1 ? 'needs' : 'need'} your eyes` : ''}.</p></div></div></section>
+        <section className="n-panel n-pb" style={{ paddingTop: 22 }}><div><div><p className="rv-out">{job.outcome}</p><p className="cap" style={{ marginTop: 10 }}>{person(job.owner).name}'s job, finished {job.finishedAt && when(job.finishedAt)}. {pass} of {job.checks.length} checks passed{you.length ? `, ${you.length} ${you.length === 1 ? 'needs' : 'need'} your eyes` : ''}.</p></div></div></section>
         {job.state === 'stuck' && <Stuck job={job} />}
         {job.together && <p className={'n-say ' + (job.together.result === 'passed' ? 'ok' : 'warn')}>{job.together.result === 'passed' ? <>Also tested together with {job.together.with.map(w => `"${w.title}"`).join(' and ')}. The tests pass.</> : <>Fine alone, but {job.together.result === 'conflict' ? 'it does not merge cleanly with' : 'the tests fail when it is put together with'} {job.together.with.map((w, i) => <span key={w.id}>{i > 0 && ' and '}<a href={'#result-' + w.id}>"{w.title}"</a></span>)}. Approve one, then decline the other and hand it over again.</>}</p>}
         <Tabs label="Proof or changes" value={tab} onPick={setTab} items={[{ id: 'proof', label: 'Proof', count: job.checks.length }, { id: 'changes', label: 'Changes', count: new Set(files.map(f => f.path)).size }]} />
@@ -48,7 +47,7 @@ export function Results({ id }: { id?: string }) {
 const SENT: Record<string, string> = { gmail: 'Email', discord: 'Discord', slack: 'Slack' }
 export function Reports({ id }: { id?: string }) {
   const { data, act } = useStore(), person = usePerson(), agent = useAgent(), r = data.reports.find(x => x.id === id) ?? data.reports[0], job = useJob(r?.job ?? '')
-  if (!r || !job) return <><Head title="Reports"><a className="n-btn" href="#preferences">Where reports go</a></Head><div className="n-panel n-empty"><Hardy mood="sleep" size={96} /><b>No reports yet.</b>Hardy writes one after each step.</div></>
+  if (!r || !job) return <><Head title="Reports"><a className="n-btn" href="#preferences">Where reports go</a></Head><div className="n-panel n-empty"><b>No reports yet.</b>Hardy writes one after each step.</div></>
   const places = Object.entries(r.sent)
   return (<>
     <Head title="Reports" sub="One after every step."><a className="n-btn" href="#preferences">Where reports go</a><Do className="n-btn go" wait="Making the PDF" run={() => act.pdf(r.id)}>Download the PDF</Do></Head>

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import Hardy from './Hardy'
 import { creditsOf, hm, minutesOf, when } from './plan'
 import { go, usePage, usePerson, useStore } from './store'
 import { Do, I, Mark } from './ui'
@@ -50,7 +49,7 @@ export default function Top({ pages }: { pages: Array<readonly [string, string, 
       {run.length > 0 && <Pop className="tp-run" label={`Hardy is on ${run.length} ${run.length === 1 ? 'job' : 'jobs'}`} button={<><i /><span>{run.length} running</span></>} title={<><b>Running</b>{mine.length > 1 && <Do className="n-btn sm stop" ask="Press again to stop all" wait="Stopping" run={async () => { for (const j of mine) await act.stop(j.id) }}>{I.stop} Stop all mine</Do>}</>}>
         <ul>{run.map(j => { const k = j.steps.filter(s => s.state === 'done').length; return <li key={j.id}><div><a href={'#job-' + j.id}><b>{j.title}</b><span>{j.owner === data.me ? '' : person(j.owner).name + '. '}{j.state === 'queued' ? 'In line' : `Step ${Math.min(k + 1, j.steps.length)} of ${j.steps.length}, ${hm(minutesOf(j))} to go`}</span></a></div>{j.owner === data.me && <Do className="n-btn sm" wait="Stopping" run={() => act.stop(j.id)}>{j.state === 'queued' ? 'Take out' : 'Stop'}</Do>}</li> })}</ul></Pop>}
       <Pop className="n-icon tp-bell" label={n.total ? `Needs you: ${n.total}` : 'Nothing needs you'} button={<>{I.bell}{n.total > 0 && <i>{n.total}</i>}</>} title={<b>Needs you</b>}>
-        {n.total === 0 ? <div className="tp-none"><Hardy mood="sleep" size={72} /><p>Nothing needs you.</p></div> : <ul>
+        {n.total === 0 ? <div className="tp-none"><p>Nothing needs you.</p></div> : <ul>
           {n.offers.map(t => <Row key={t.id} s="you" title={`${t.from} wants to make you the admin`} text={`The offer ends ${when(t.expiresAt)}.`} act={<><Do className="n-btn sm" run={() => act.team('transfer-respond', { id: t.id, accept: true }, 'You are the admin now.')}>Accept</Do><Do className="n-btn sm quiet" run={() => act.team('transfer-respond', { id: t.id, accept: false })}>Decline</Do></>} />)}
           {n.passes.map(j => <Row key={'p' + j.id} s="you" title={`${person(j.pass!.from).name} wants to pass you "${j.title}"`} text="The plan, the checks and everything done so far come along." act={<><Do className="n-btn sm" run={() => act.answerPass(j.id, true)}>Take it</Do><Do className="n-btn sm quiet" run={() => act.answerPass(j.id, false)}>No</Do></>} />)}
           {n.ready.map(j => <Row key={j.id} s="pass" to={'result-' + j.id} title={j.title} text={`Done. ${j.checks.filter(c => c.state === 'pass').length} checks passed, ${j.checks.filter(c => c.state === 'you').length} for you to judge.`} />)}

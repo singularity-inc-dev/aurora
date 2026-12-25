@@ -15,7 +15,7 @@ import type { Job } from '../types'
 export function ReviewCard({ job }: { job: Pick<Job, 'outcome' | 'asked' | 'guesses' | 'checks'> }) {
   return (
     <section className="n-panel" aria-label="Hardy's review">
-      <div className="rv-block"><div className="rv-hardy"><Face who="hardy" size={38} /><div><h3 style={{ marginBottom: 8, color: 'var(--mute)', fontWeight: 500 }}>When you come back</h3><p className="rv-out">{job.outcome}</p></div></div></div>
+      <div className="rv-block"><div><div><h3 style={{ marginBottom: 8, color: 'var(--mute)', fontWeight: 500 }}>When you come back</h3><p className="rv-out">{job.outcome}</p></div></div></div>
       <div className="rv-block rv-two">
         <div><h3>You asked for</h3><ul className="rv-list">{job.asked.map(t => <li key={t}><Mark s="pass" /><span>{t}</span></li>)}</ul></div>
         <div><h3>I filled in</h3><ul className="rv-list">{job.guesses.map(g => <li key={g.id}><Mark s="you" /><span>{g.text}<small>{g.why}</small></span></li>)}</ul></div>
@@ -54,7 +54,7 @@ export function HandCard({ job, close }: { job: Job; close: () => void }) {
           <div className="hc-3">
             <div><span>Time</span><b>{hm(mins)}</b><label htmlFor="hc-h">Stop after</label><TimePick id="hc-h" value={job.hours} set={h => void act.edit(job.id, { hours: h })} /></div>
             <div><span>Credits</span><b className="num">{need}</b><label htmlFor="hc-c">Never more than</label><CreditBox id="hc-c" value={job.cap} save={n => act.edit(job.id, { capCredits: n })} /></div>
-            <div><span>Who works on it</span><b className="hc-crew">{crew.length ? <Faces ids={[...new Set(crew.map(a => a.owner)), 'hardy']} size={30} /> : 'Nobody yet'}</b><label>{slot ? (slot.start ? `Starts about ${clockAfter(start, slot.start)}, done by about ${clockAfter(start, slot.end)}` : `Starts now, done by about ${clockAfter(start, slot.end)}`) : ''}</label></div>
+            <div><span>Who works on it</span><b className="hc-crew">{crew.length ? <Faces ids={[...new Set(crew.map(a => a.owner))]} size={30} /> : 'Nobody yet'}</b><label>{slot ? (slot.start ? `Starts about ${clockAfter(start, slot.start)}, done by about ${clockAfter(start, slot.end)}` : `Starts now, done by about ${clockAfter(start, slot.end)}`) : ''}</label></div>
           </div>
           <div className="hc-with"><span className="n-dd ic">{I.branch}<label className="vh" htmlFor="hc-b">Branch</label>{branch.names.length ? <Dropdown id="hc-b" label="Start from and merge into this branch" value={job.base ?? branch.main ?? ''} onChange={v => void act.edit(job.id, { base: v })} options={branch.names.map(n => ({ value: n, label: n }))} /> : <span className="hm-none">{job.base ?? project.main ?? 'main branch'}</span>}</span>
             <span className="n-dd ic">{I.chip}<label className="vh" htmlFor="hc-m">Model</label><Dropdown id="hc-m" label="Model" value={job.model} onChange={v => void act.edit(job.id, { model: v })} options={[{ value: 'auto', label: 'Auto', hint: 'Fits each step' }, ...all.models.map(m => ({ value: m.id, label: m.name, hint: m.hint }))]} /></span>
