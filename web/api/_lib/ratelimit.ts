@@ -25,8 +25,9 @@ export function hit(bucket: string, who: string, limit: number, windowMs: number
 }
 
 /** Throws a 429 the screens show as a plain message. */
-export function limit(req: Req, bucket: string, max: number, windowMs = 60_000): void {
-  const wait = hit(bucket, clientIp(req), max, windowMs)
+/** `who` = the signed-in person. Without it the caller's address counts, and a whole office behind one address shares the limit. */
+export function limit(req: Req, bucket: string, max: number, windowMs = 60_000, who?: string): void {
+  const wait = hit(bucket, who ?? clientIp(req), max, windowMs)
   if (wait) throw new HttpError(429, 'slow_down', `Too many requests. Try again in ${wait} s.`, { retryAfterSeconds: wait })
 }
 export function resetRateLimits() { hits.clear() }

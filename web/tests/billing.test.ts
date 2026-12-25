@@ -4,8 +4,11 @@ import handover from '../api/handover'
 import { getStore, resetStoreForTests } from '../api/_lib/store'
 import { verifyChain } from '../api/_lib/ledger'
 import { issueToken, reseed, TEAM } from './fixtures'
-import { TEAM_ID, signForTest, verifySignature } from '../api/_lib/billing/stripe'
+import { openCredits } from '../api/_lib/billing/credits'
+import { signForTest, verifySignature } from '../api/_lib/billing/stripe'
 
+/** Every team has its own balance now, so the billing team is simply the signed-in person's team. */
+const TEAM_ID = TEAM
 const WH = 'whsec_test_not_a_real_secret'
 async function call(action: string, method: string, body?: unknown, headers: Record<string, string> = {}) {
   let status = 0; let json: any
@@ -35,7 +38,7 @@ function mockStripe() {
   return calls
 }
 
-beforeEach(async () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; await reseed(); process.env.STRIPE_SECRET_KEY = 'sk_test_fake_for_tests'; process.env.STRIPE_WEBHOOK_SECRET = WH })
+beforeEach(async () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; await reseed(); (getStore() as any).pj.push({ id: TEAM, name: 'Test team', created_at: '2026-01-01' }); await openCredits(getStore(), TEAM_ID); process.env.STRIPE_SECRET_KEY = 'sk_test_fake_for_tests'; process.env.STRIPE_WEBHOOK_SECRET = WH })
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.STRIPE_SECRET_KEY; delete process.env.STRIPE_WEBHOOK_SECRET })
 
 describe('checkout', () => {
@@ -91,7 +94,7 @@ describe('webhook', () => {
     expect(await balance()).toBe(before + 500)
     const rows = (await getStore().allLedger()).filter(r => r.kind === 'billing')
     expect(rows.length).toBe(1); expect(rows[0].what).toContain('500 credits'); expect(verifyChain(await getStore().allLedger()).ok).toBe(true)
-    const st = await call('status', 'GET'); expect(st.json.lastEvent.type).toBe('checkout.session.completed'); expect(st.json.credits).toBe(before + 500)
+    const st = await call('status', 'GET', undefined, signedIn); expect(st.json.lastEvent.type).toBe('checkout.session.completed'); expect(st.json.credits).toBe(before + 500)
   })
   it('a repeat after a crash before the ledger write still writes the ledger row, once', async () => {
     const store = getStore()
@@ -127,6 +130,15 @@ describe('webhook', () => {
   it('verifySignature accepts a good header', () => { expect(verifySignature('{}', signForTest('{}', WH), WH)).toBe(true) })
 })
 
+describe('each team has its own credits', () => {
+  it('status needs a signed-in person and shows only their team', async () => {
+    expect((await call('status', 'GET')).status).toBe(401)
+    await openCredits(getStore(), 'someone-else'); await getStore().reserveCredits('someone-else', 500)
+    expect((await call('status', 'GET', undefined, signedIn)).json.credits).toBe(500)
+  })
+  it('opening twice never adds credits twice', async () => { const b = await balance(); await openCredits(getStore(), TEAM_ID); expect(await balance()).toBe(b) })
+})
+
 describe('credits gate the handover', () => {
   const go = (ids = ['t-webhook-tests']) => call2('handover', { owner: 'asha', taskIds: ids, capCents: 400 })
   async function call2(_n: string, body: any) {
@@ -137,7 +149,7 @@ describe('credits gate the handover', () => {
   }
   it('takes credits from the balance when it hands over', async () => {
     const before = await balance(); const r = await go(); expect(r.status).toBe(201)
-    expect(await balance()).toBe(before - Math.ceil(r.json.reservedCents / 17))
+    expect(await balance()).toBe(before - Math.ceil(r.json.reservedCents / 2))
   })
   it('an empty balance blocks the handover, hands over nothing, keeps the owner cap, writes a blocked ledger row', async () => {
     const store = getStore(); await store.reserveCredits(TEAM_ID, await balance())

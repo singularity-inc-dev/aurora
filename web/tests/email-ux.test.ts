@@ -77,7 +77,8 @@ describe('D: invites', () => {
     const r = await act('invite-create', { name: 'Ben', email: 'ben@example.test' }, m.token)
     expect(r.status).toBe(201); expect(r.json).toMatchObject({ emailed: false, reason: 'send_failed' })
     expect(r.json.reasonText).toBe(REASON_TEXT[reason as keyof typeof REASON_TEXT]); expect(r.json.reasonText).toContain(word)
-    expect(JSON.stringify(r.json)).not.toMatch(/secret-pass|me@gmail|10\.0\.0\.1|ECONN|EAUTH|535/)
+    const { invite, link, ...said } = r.json; expect(invite.id && link).toBeTruthy() // random ids can hold any digits, 535 too, so only the words are checked
+    expect(JSON.stringify(said)).not.toMatch(/secret-pass|me@gmail|10\.0\.0\.1|ECONN|EAUTH|535/); expect(JSON.stringify(r.json)).not.toMatch(/secret-pass|me@gmail|10\.0\.0\.1|ECONN|EAUTH/)
     expect((await get('invites', m.token)).json.invites[0].link).toBe(r.json.link)
   })
   it('an invite made by the older random-token scheme cannot show its link again (the list says null), and still works as a link', async () => {

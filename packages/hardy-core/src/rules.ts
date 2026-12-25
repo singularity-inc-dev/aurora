@@ -1,8 +1,8 @@
 import { classify, type Area, type PlanTask } from './planCheck.js'
 import { normalizeClaim } from './claims.js'
 
-/** Exchange rate: 1 credit = 17 cents ($85 per 500 credits, from the Credits screen). */
-export const CENTS_PER_CREDIT = 17
+/** Exchange rate: 1 credit = 2 cents, the price of the credit pack that is on sale (500 credits for $10, see billing/stripe.ts). */
+export const CENTS_PER_CREDIT = 2
 
 export type Refusal = { code: string; message: string; conflicts?: Array<{ task: string; with: string; owner: string; keeper: string; keeperOwner: string; reason: 'area_owner' | 'earlier_claim' }> }
 const isCents = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
@@ -61,7 +61,7 @@ export function checkClaims(selected: TaskLike[], all: TaskLike[], owner: string
   const why = c.reason === 'area_owner' ? `${cap(c.keeperOwner)} owns that area` : `${cap(c.keeperOwner)} claimed it first`
   return { code: 'claims_overlap', message: `"${c.task}" overlaps ${cap(c.owner)}'s open work on ${c.with}. ${cap(c.keeperOwner)} keeps it (${why}), so "${c.keeper}" goes first and yours waits.`, conflicts }
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 
 /** Rule: only allowed branches may be handed over. "feat/*" style. */
 export function checkBranches(selected: TaskLike[], pattern: string): Refusal | null {

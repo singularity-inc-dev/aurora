@@ -10,7 +10,7 @@ export default function Privacy() {
         <article className="max-w-[40rem]">
           <p className="lp-label">Privacy</p>
           <h1 className="lp-display mt-5 text-[clamp(2.25rem,6vw,4rem)]">What we store, and why.</h1>
-          <p className={P}>Last updated 18 December 2026. This page covers the Aurora landing page, its “Join a pilot” form and the Beta Version app.</p>
+          <p className={P}>Last updated 25 December 2026. This page covers the Aurora landing page, its “Join a pilot” form and the Beta Version app.</p>
 
           <h2 className={H2}>The “Join a pilot” list</h2>
           <p className={P}>When you join the list we store one row:</p>
@@ -44,6 +44,14 @@ export default function Privacy() {
             We email only what you ask for: a code, an invite you were sent, a notice that an admin handover was offered to you, or a test message an admin asked for. For test messages we keep a one-line count (who, when) so we can limit them to 3 an hour; nothing from the message.
             The message passes through our email provider, either Resend or the mail server the host of this Aurora has set up.
             We do not send marketing email from the app.
+          </p>
+
+          <h2 className={H2}>The project map</h2>
+          <p className={P}>
+            When you run the Aurora helper in a project, it reads the project&rsquo;s git history and sends us the file names, their
+            sizes, and for each file the last few changes: the author&rsquo;s name, the agent and model if the commit names them, the
+            time, the title of the commit and how many lines changed. It does not send the code or email addresses for the map. Everyone
+            in your team can see it. A newer map replaces the old one, and it is deleted with the project or the team.
           </p>
 
           <h2 className={H2}>Who else sees your work</h2>

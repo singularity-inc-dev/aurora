@@ -77,7 +77,7 @@ export function stripLinks(text: string): string {
 const clean = (s: string, secrets: readonly string[]) => stripLinks(redact(s, secrets)).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, 300)
 
 // ---- the context
-const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const cap1 = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 const isOpen = (t: TaskLike) => t.outcome === null
 
 export function buildContext(i: ChatInput): HardyContext {

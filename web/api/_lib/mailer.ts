@@ -10,7 +10,7 @@ import { HttpError } from './http.js'
  * Failures are turned into a fixed plain reason; the provider's own error text is dropped, because it can echo the address or the settings.
  */
 export type EmailProvider = 'resend' | 'smtp' | null
-export interface Mail { to: string; subject: string; text: string }
+export interface Mail { to: string; subject: string; text: string; /** content is base64 */ attachments?: Array<{ filename: string; content: string }> }
 const has = (k: string) => !!process.env[k]?.trim()
 export function emailProvider(): EmailProvider {
   if (has('RESEND_API_KEY') && has('EMAIL_FROM')) return 'resend'
@@ -89,11 +89,11 @@ export async function sendMail(m: Mail): Promise<void> {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text }),
+        body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }),
       })
       if (!r.ok) throw Object.assign(new Error('resend'), { resendStatus: r.status })
     } else {
-      await smtpTransport().sendMail({ from, to: m.to, subject: m.subject, text: m.text })
+      await smtpTransport().sendMail({ from, to: m.to, subject: m.subject, text: m.text, attachments: m.attachments?.map(a => ({ filename: a.filename, content: a.content, encoding: 'base64' })) })
     }
     last = { ok: true, at: Date.now() }
   } catch (e) {
