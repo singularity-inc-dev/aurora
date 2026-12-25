@@ -14,12 +14,15 @@ import type { InviteRow, Member, TransferRow } from './types.js'
  * Roles are always read from the database (requireMember); the token never decides who is an admin.
  */
 export const PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _-]{1,39}$/
-export const NAME = /^[A-Za-z][A-Za-z0-9_-]{1,23}$/
+/** A person's name as they write it: one or more words, in any alphabet, 2 to 24 characters. */
+export const NAME = /^(?=.{2,24}$)\p{L}[\p{L}\p{M}\p{N}_-]*(?:[ '’.]{1,2}[\p{L}\p{M}\p{N}_-]+)*\.?$/u
+export const NAME_HELP = 'A name is 2 to 24 letters. Spaces, numbers, - and _ are fine, and it starts with a letter.'
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
 export const INVITE_TTL_MS = 7 * 24 * 3_600_000, TRANSFER_TTL_MS = 48 * 3_600_000
 export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 export const emailOf = (v: unknown) => text(v, 254).toLowerCase()
-export const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1)
+/** "mary ann" becomes "Mary Ann". */
+export const cap1 = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 export const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `${u.slice(0, 1)}${'*'.repeat(Math.max(1, Math.min(6, u.length - 1)))}@${d}` }
 const nowIso = () => new Date().toISOString()
 const ledger = (store: Store, projectId: string, who: string, what: string) => appendLedger(store, { who: cap1(who), what, allowed_by: cap1(who), model: 'none', kind: 'manual', project_id: projectId })
@@ -47,7 +50,7 @@ export async function recordWrongPin(store: Store, projectId: string, m: Member)
   }
 }
 async function confirmPin(store: Store, m: Member, pin: unknown) {
-  if (m.locked_until && Date.parse(m.locked_until) > Date.now()) throw new HttpError(429, 'locked', `Too many wrong PINs. ${m.name} is locked until ${new Date(m.locked_until).toISOString().slice(11, 16)} UTC.`)
+  if (m.locked_until && Date.parse(m.locked_until) > Date.now()) throw new HttpError(429, 'locked', `Too many wrong passwords. ${m.name} is locked until ${new Date(m.locked_until).toISOString().slice(11, 16)} UTC.`)
   if (typeof pin === 'string' && pin.length <= 200 && (await checkPin(pin, m))) { if (m.failed_attempts) await store.patchMember(m.id, { failed_attempts: 0 }, {}); return }
   await recordWrongPin(store, m.project_id, m)
   throw new HttpError(400, 'bad_pin_confirm', 'That PIN is not right.')
@@ -140,12 +143,12 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     // By email alone: the new PIN then works in every space where this person has checked the same address.
     const proj = project ? await store.projectByName(project) : null, m = proj ? await store.memberByEmail(proj.id, email) : project ? null : (await store.membersByEmail(email)).find(x => x.email_verified_at) ?? null
     if (m && m.email_verified_at) {
-      try { answer.challengeId = await emailCode(store, m, 'reset_pin', 'choosing a new PIN', 'Reset your Aurora PIN', project ? undefined : { everywhere: true }) } catch { /* rate limit or mail trouble: same answer */ }
+      try { answer.challengeId = await emailCode(store, m, 'reset_pin', 'choosing a new password', 'Reset your Aurora password', project ? undefined : { everywhere: true }) } catch { /* rate limit or mail trouble: same answer */ }
     }
     return { body: answer }
   }
   if (action === 'pin-reset') {
-    if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', 'The PIN must be at least 6 characters.')
+    if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', 'The password must be at least 6 characters.')
     const row = await consumeOtp(store, b.challengeId, b.code, { purpose: 'reset_pin' })
     const m = await store.memberById(row.subject)
     if (!m || m.email?.toLowerCase() !== row.email) throw new HttpError(400, 'bad_code', 'That code is not right or has expired.')
@@ -157,8 +160,8 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     const token = text(b.token, 100), name = text(b.name, 24)
     const inv = token.length >= 20 ? await store.inviteByHash(hashToken(token)) : null
     if (!inv || !usable(inv)) throw BAD_INVITE
-    if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
-    if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', 'The PIN must be at least 6 characters.')
+    if (!NAME.test(name)) throw new HttpError(400, 'bad_name', NAME_HELP)
+    if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', 'The password must be at least 6 characters.')
     const proj = await store.project(inv.team); if (!proj) throw BAD_INVITE
     if (await store.member(inv.team, name)) throw new HttpError(409, 'name_taken', 'That name is already used in this team. Pick another.')
     if (await store.memberByEmail(inv.team, inv.email)) throw new HttpError(409, 'email_taken', 'This address already has an account in this team. Sign in instead.')
@@ -280,7 +283,7 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
 
   if (action === 'invite-create') {
     const name = text(b.name, 24), email = emailOf(b.email), role = b.role === 'admin' ? 'admin' : 'member'
-    if (!NAME.test(name)) throw new HttpError(400, 'bad_name', 'A name is 2 to 24 letters, numbers, - or _, with no spaces, starting with a letter.')
+    if (!NAME.test(name)) throw new HttpError(400, 'bad_name', NAME_HELP)
     if (!EMAIL.test(email)) throw new HttpError(400, 'bad_email', 'Enter a valid email address.')
     if (await store.member(me.projectId, name)) throw new HttpError(409, 'name_taken', 'That name is already used in this team.')
     if (await store.memberByEmail(me.projectId, email)) throw new HttpError(409, 'email_taken', 'That address already has an account in this team.')
@@ -293,7 +296,7 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     let emailed = false, failure: string | null = null
     if (!mailReady()) failure = 'Email is not switched on for this Aurora server yet.'
     else {
-      try { await sendMail({ to: email, subject: `${me.name} invited you to ${proj?.name ?? 'a team'} on Aurora`, text: `${me.name} invited you to join "${proj?.name}" on Aurora as ${role}.\n\nOpen this link to set your name and PIN (it works once, for this address only, for 7 days):\n${link}\n\nIf you did not expect this, ignore this email.` }); emailed = true }
+      try { await sendMail({ to: email, subject: `${me.name} invited you to ${proj?.name ?? 'a team'} on Aurora`, text: `${me.name} invited you to join "${proj?.name}" on Aurora as ${role}.\n\nOpen this link to set your name and password (it works once, for this address only, for 7 days):\n${link}\n\nIf you did not expect this, ignore this email.` }); emailed = true }
       catch (e) { failure = e instanceof MailFailure ? REASON_TEXT[e.reason] : 'the email could not be sent' }
     }
     inv.emailed = emailed

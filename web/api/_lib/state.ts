@@ -21,7 +21,7 @@ import { type AgentRow, type Card, type Run, type Task } from './types.js'
 export const LEDGER_SHOWN = 300
 /** Seen in the last two minutes = the helper is running (it asks for work every 20 seconds). */
 const AWAKE_MS = 2 * 60_000
-const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 export type JobState = 'draft' | 'queued' | 'working' | 'ready' | 'stuck' | 'approved' | 'declined'
 const agentState = (a: AgentRow, busy: Set<string>, now: number): 'working' | 'ready' | 'offline' | 'new' => (!a.last_seen_at || now - Date.parse(a.last_seen_at) > AWAKE_MS ? (busy.has(a.id) && a.last_seen_at && now - Date.parse(a.last_seen_at) < 20 * 60_000 ? 'working' : a.last_seen_at ? 'offline' : 'new') : busy.has(a.id) ? 'working' : 'ready')
 

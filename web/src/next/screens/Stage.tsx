@@ -23,7 +23,7 @@ export function Sketch({ parts }: { parts: Array<[string, number]> }) {
     const c = cv.current; if (!c) return; const chart = sketchOf(parts), w = new World(chart, [], new Array(chart.of.length).fill(0)), card = c.closest('.pm-card') ?? c; w.margin = 6; w.pad = 30; w.look = lookOf(); w.trays = chart.lands.map((_, i) => trayOf(i, true)); w.now.split = w.to.split = 0.34
     w.paint(i => ({ colour: landHue(chart.land[i]), strong: 1 }), () => true)
     let id = 0, on = false, t = performance.now(); const calm = still()
-    const step = (now: number) => { const dt = Math.min(0.05, (now - t) / 1000); t = now; w.w = c.clientWidth; w.h = c.clientHeight; if (on) w.to.yaw += dt * 0.5; const more = w.step(dt, calm), g = fit(c, w.w, w.h); if (g) w.draw(g); id = on || more ? requestAnimationFrame(step) : 0 }
+    const step = (now: number) => { const dt = Math.max(0, Math.min(0.05, (now - t) / 1000)); t = now; w.w = c.clientWidth; w.h = c.clientHeight; if (on) w.to.yaw += dt * 0.5; const more = w.step(dt, calm), g = fit(c, w.w, w.h); if (g) w.draw(g); id = on || more ? requestAnimationFrame(step) : 0 }
     const go = () => { if (!id) { t = performance.now(); id = requestAnimationFrame(step) } }, over = () => { if (!calm) { on = true; go() } }, out = () => { on = false }
     go(); card.addEventListener('pointerenter', over); card.addEventListener('pointerleave', out); card.addEventListener('focusin', over); card.addEventListener('focusout', out)
     const o = typeof ResizeObserver === 'function' ? new ResizeObserver(go) : null; o?.observe(c)
@@ -67,7 +67,7 @@ export function Stage({ chart, paths, heights, colour, lit, live, file, part, pi
   useEffect(() => {
     sides.current.clear(); let id = 0, t = performance.now(), idle = 0, seen = true; const calm = still()
     const step = (now: number) => {
-      id = 0; const c = cv.current; if (!c || !seen || !world.w || document.hidden) return; const dt = Math.min(0.05, (now - t) / 1000); t = now
+      id = 0; const c = cv.current; if (!c || !seen || !world.w || document.hidden) return; const dt = Math.max(0, Math.min(0.05, (now - t) / 1000)); t = now
       if (turn.current && !calm && !held.current && !inside.current) world.to.yaw += dt * 0.14
       world.calm = calm; const more = world.step(dt, calm), g = fit(c, world.w, world.h); if (!g) return; world.draw(g); idle = more || held.current ? 0 : idle + 1
       // A name stands next to its part, on the side where it covers the fewest other dots, and glides when that side changes.

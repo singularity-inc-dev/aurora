@@ -4,7 +4,8 @@ import { setSession, staying, useSession } from '../auth'
 import { useGithubReturn } from '../githubReturn'
 import { STORAGE_MESSAGE, setStorageDown, useStorageDown } from '../storage'
 import { StoreProvider, go, usePage, type Actions } from './store'
-import { DotMatrix } from './motion'
+import { WorkDots } from './motion'
+import { notice, turned, wantsNotice } from './notice'
 import { Toast, type Say } from './ui'
 import type { Branches, Changes, CodeMap, Data, EveryProject, Here, Line, Live, MapEvent } from './types'
 
@@ -29,7 +30,9 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
   useEffect(() => { let id = 'first'; try { id = localStorage.getItem(PICKED + s?.projectId) ?? 'first' } catch { /* private window */ } at.current = id; setPicked(id) }, [s?.projectId])
   // A link to a job opens the project that job is in. A project that was removed falls back to the first one.
   useEffect(() => { if (!data) return; const own = /^map-(.+)$/.exec(page)?.[1]; if (own && data.projects.some(p => p.id === own)) { if (own !== at.current) setProject(own); return } const m = /^(?:job|result|review|handover|flow)[-/](.+)$/.exec(page), j = m ? data.jobs.find(x => x.id === m[1]) : data.talks.find(t => 'chat-' + t.id === page); if (j && j.project !== at.current) setProject(j.project); else if (!data.projects.some(p => p.id === at.current)) setProject('first') }, [page, data, setProject])
-  const busy = useRef(false); busy.current = !data || data.jobs.some(j => j.state === 'working' || j.state === 'queued')
+  const busy = useRef(false); busy.current = !data || data.jobs.some(j => j.state === 'working' || j.state === 'queued') || data.agents.some(a => a.owner === data.me && !a.seenAt)
+  // Tells the person about their own finished or stuck job when they look at another tab.
+  const states = useRef(new Map<string, string>()); useEffect(() => { if (!data) return; if (document.hidden && wantsNotice()) turned(states.current, data.jobs, data.me).forEach(notice); states.current = new Map(data.jobs.map(j => [j.id, j.state])) }, [data])
   const looked = useRef(0), known = useRef(new Set<string>()); known.current = new Set(data?.jobs.map(j => j.id))
   const load = useCallback(async () => {
     looked.current = Date.now(); const mine = ++turn.current, r = await api<{ state: Data }>('/handover?action=state', undefined, 25_000)
@@ -38,7 +41,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
   }, [])
   useEffect(() => {
     if (!s) { setData(null); return }
-    load(); let id: ReturnType<typeof setTimeout>; const again = () => { id = setTimeout(() => { if (!document.hidden) load(); again() }, busy.current ? LOOK_AGAIN_MS : QUIET_MS) }, back = () => { if (!document.hidden) load() }
+    load(); let id: ReturnType<typeof setTimeout>; const again = () => { id = setTimeout(() => { if (!document.hidden || (busy.current && wantsNotice())) load(); again() }, busy.current ? LOOK_AGAIN_MS : QUIET_MS) }, back = () => { if (!document.hidden) load() }
     again(); document.addEventListener('visibilitychange', back)
     return () => { clearTimeout(id); document.removeEventListener('visibilitychange', back) }
   }, [s?.token, load]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,7 +64,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
     return {
       read: async b => { const r = await job('read', { project: at.current, ...b }); return r?.id ? { id: r.id, talk: r.talk ?? null, line: r.line } : null }, edit: (id, patch) => yes(job('edit', { id, ...patch })), go: ids => yes(job('go', { ids })),
       stop: id => yes(job('stop', { id })), limits: (id, b) => yes(job('limits', { id, ...b }, 'New limits are saved.')), retry: id => yes(job('retry', { id })), drop: id => yes(job('drop', { id }, 'Deleted.')), say: (id, text) => yes(job('say', { id, text })),
-      approve: async j => { const r = await api<{ message: string }>('/approve', { method: 'POST', body: { taskId: j.id, headSha: j.headSha } }, 45_000); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: r.data.message }); await load(); return r.ok },
+      approve: async j => { const r = await api<{ message: string; ledgerOnly?: boolean }>('/approve', { method: 'POST', body: { taskId: j.id, headSha: j.headSha } }, 45_000); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: r.data.ledgerOnly ? `Approved. Nothing is merged yet: the finished work is on the branch ${j.branch}.` : r.data.message }); await load(); return r.ok },
       decline: async (id, reason) => { const r = await api('/reject', { method: 'POST', body: { taskId: id, reason } }); if (!r.ok) bad(r); else setSay({ kind: 'ok', text: 'Declined. Nothing was merged, and your reason is now a rule.' }); await load(); return r.ok },
       swap: async (id, first) => { const r = await job('swap', { id, first }); if (r) setSay({ kind: 'ok', text: r.asked ? 'Asked. The order stays until they say yes.' : 'Done. The order has changed.' }); return !!r },
       answerSwap: (id, y) => yes(job('swap-answer', { id, yes: y })), settings: (patch, done) => yes(job('settings', { project: at.current, ...patch }, done)), testPlace: id => yes(job('test-place', { id }, 'Test sent. Check that it arrived.')),
@@ -98,7 +101,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
 
   const mine = useMemo(() => (data ? inProject(data, picked) : null), [data, picked])
   if (storageDown && !data) return <Wait title="Aurora's storage is not connected" text={STORAGE_MESSAGE} again={load} />
-  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span style={{ textAlign: 'center' }}><DotMatrix glyph="glass" size={64} turn /><br /><span className="cap">Opening your space</span></span></div>
+  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span style={{ textAlign: 'center' }}><WorkDots state="in" size={64} label="Opening your space" /><br /><span className="cap">Opening your space</span></span></div>
   return <StoreProvider value={{ data: mine!, all: data, project: data.projects.find(p => p.id === picked) ?? data.projects[0], setProject, act, note }}>{children}{down && <div className="n-toast bad" role="status">{down} What you see may be out of date.</div>}<Toast say={say} close={() => setSay(null)} /></StoreProvider>
 }
 const Wait = ({ title, text, again }: { title: string; text: string; again: () => void }) => <div className="n-wait"><div className="n-panel n-empty" style={{ maxWidth: 460 }}><b>{title}</b>{text}<br /><button className="n-btn" onClick={again}>Try again</button></div></div>

@@ -62,7 +62,7 @@ export function checkClaims(selected: TaskLike[], all: TaskLike[], owner: string
   const why = c.reason === 'area_owner' ? `${cap(c.keeperOwner)} owns that area` : `${cap(c.keeperOwner)} claimed it first`
   return { code: 'claims_overlap', message: `"${c.task}" overlaps ${cap(c.owner)}'s open work on ${c.with}. ${cap(c.keeperOwner)} keeps it (${why}), so "${c.keeper}" goes first and yours waits.`, conflicts }
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 
 /** Rule: only allowed branches may be handed over. "feat/*" style. */
 export function checkBranches(selected: TaskLike[], pattern: string): Refusal | null {

@@ -4,7 +4,7 @@ import type { Store } from './store.js'
 import { projectOf, type Run } from './types.js'
 import { adapterFor, workStep, workerStepCents } from './worker.js'
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 export interface TickReport { checked: number; actions: Array<{ task: string; project: string; action: string; rule: number }>; workerCalls: number }
 
 /**

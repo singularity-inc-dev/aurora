@@ -27,7 +27,3 @@ export default function Hardy({ mood = 'idle', size: px = 72, label, fill, hands
       <path className="hy-yes" d="M38.5 6.500l2.6 2.6 4.8-5.4" /><g className="hy-z"><circle cx="38.5" cy="9" r="1" /><circle cx="41.5" cy="5.7" r="1.4" /><circle cx="45" cy="2" r="1.7" /></g><g className="hy-ask"><rect x="41.2" y="1.5" width="2.6" height="7.5" rx="1.3" /><circle cx="42.5" cy="11.6" r="1.5" /></g>
     </svg>)
 }
-/** The same figure, still and without hands, for the small round face next to a message. */
-export const HardyHead = ({ size: px }: { size: number }) => <svg className="hy hy-still" width={px} height={px} viewBox="7 7 34 36" aria-hidden="true"><Body hands={false} /></svg>
-/** Two small hands on the top edge of a card, while Hardy looks over it. */
-export const Holding = () => <span className="hold" aria-hidden="true">{[0, 1].map(i => <svg key={i} width="17" height="21" viewBox="0 0 17 21"><rect x="1" y="1" width="15" height="19" rx="7.5" /><path d="M6 13v4M11 13v4" /></svg>)}</span>

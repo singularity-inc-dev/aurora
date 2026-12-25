@@ -7,7 +7,7 @@ import { startReady } from './_lib/jobs.js'
 import { addRule, saveSettings } from './_lib/settings.js'
 import { taskView } from './_lib/view.js'
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 
 export default route(['POST'], async req => {
   const b = bodyOf(req)

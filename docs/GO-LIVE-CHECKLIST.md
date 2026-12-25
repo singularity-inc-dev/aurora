@@ -17,7 +17,7 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | `APP_URL` | Links, GitHub return | The public address of the site. |
 | `ALLOWED_ORIGIN` | optional | Only if the site is served from a second address. |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` | Real merges | See `docs/GITHUB-APP.md`. Leave all three unset and approvals are recorded in the ledger only. |
-| `RESEND_API_KEY` + `EMAIL_FROM` **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` + `EMAIL_FROM` | Email: verification codes, invites, forgotten PIN, admin changes | Pick one provider. Without it the app still works: no verify banner is shown, role changes and the admin hand-over are off, and an invite gives the admin a link to copy and send by hand. `EMAIL_FROM` must be an address your provider lets you send from. Port 465 uses TLS from the start; other ports (587) upgrade with STARTTLS. |
+| `RESEND_API_KEY` + `EMAIL_FROM` **or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` + `EMAIL_FROM` | Email: verification codes, invites, forgotten password, admin changes | Pick one provider. Without it the app still works: no verify banner is shown, role changes and the admin hand-over are off, and an invite gives the admin a link to copy and send by hand. `EMAIL_FROM` must be an address your provider lets you send from. Port 465 uses TLS from the start; other ports (587) upgrade with STARTTLS. |
 
 Paste values only into Vercel. Never into chat, files or commits.
 

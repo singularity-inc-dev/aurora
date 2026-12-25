@@ -71,6 +71,41 @@ export function DotMatrix({ glyph, size = 120, turn, label }: { glyph: Glyph; si
   return <canvas ref={box} className="mo-dots" style={{ width: size, height: size }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }
 
+// ---- work sign: one small field of dots that shows where a piece of work stands. The dots flow in while it is read, climb like Aurora's own mark
+// while it is done, and settle into a check. The same dots change from one picture into the next. ----
+export type Work = 'in' | 'work' | 'done' | 'stuck' | 'rest'
+const M = 13, HALF = 6, WORDS: Record<Work, string> = { in: 'Taking it in', work: 'Working', done: 'Done', stuck: 'Needs you', rest: 'Waiting' }
+/** How bright a dot is, from 0 to 1, after `t` seconds. */
+export function brightness(state: Work, x: number, y: number, t: number, fill = 0): number {
+  const u = x - HALF, v = y - HALF, r = Math.hypot(u, v), roof = v - Math.abs(u) * 0.85
+  if (state === 'in') { const p = (r + t * 5.2) % 4.4; return Math.max(p < 1.3 ? 1 - p * 0.35 : 0, r < 1.5 ? 0.9 : 0) }
+  if (state === 'work') { const p = (((roof + t * 4.6) % 5) + 5) % 5, tail = p < 1.2 ? 1 : p < 2.6 ? 0.42 : 0.08; return Math.max(tail, fill > 0 && (HALF - v) / (M - 1) < fill ? 0.5 : 0) }
+  if (state === 'done') return bar(u, v, -3.6, 0.5, -1.1, 3, 0.85) || bar(u, v, -1.1, 3, 3.8, -2.6, 0.85) ? 1 : 0.05
+  if (state === 'stuck') return (inBox(u, v, -0.6, -4, 0.6, 1.2) || Math.hypot(u, v - 3.6) <= 0.9) ? 0.72 + 0.28 * Math.sin(t * 3) : 0.05
+  return ((roof % 5) + 5) % 5 < 1.2 ? 0.34 : 0.05
+}
+export function WorkDots({ state, fill = 0, size = 44, label }: { state: Work; /** how much is finished, 0 to 1 */ fill?: number; size?: number; label?: string }) {
+  const box = useRef<HTMLCanvasElement>(null), now = useRef({ state, fill }), wake = useRef(() => {}); now.current = { state, fill }
+  useEffect(() => {
+    const c = box.current, g = c?.getContext('2d'); if (!c || !g) return
+    const k = Math.min(3, devicePixelRatio || 1), px = size * k, pitch = px / M, lit = new Float32Array(M * M), calm = still(); c.width = c.height = px
+    let id = 0, last = performance.now(), from = last
+    const paint = (t: number, dt: number): boolean => {
+      const { state: s, fill: f } = now.current, light = document.documentElement.dataset.theme === 'light', col = s === 'stuck' ? (light ? ['#B25E00', '#B25E00', '#B25E00'] : ['#FFB13D', '#FFB13D', '#FFB13D']) : light ? ['#0B7A36', '#1F8A78', '#3D74B8'] : ['#2BE05E', '#27C9B0', '#5B96F0']; let move = false; g.clearRect(0, 0, px, px)
+      for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+        if (Math.hypot(x - HALF, y - HALF) > 6.5) continue; const i = y * M + x, to = brightness(s, x, y, t, f), d = to - lit[i]; lit[i] = calm ? to : lit[i] + d * (1 - Math.exp(-dt * 13)); if (Math.abs(d) > 0.01) move = true
+        const a = lit[i]; g.globalAlpha = 0.13 + 0.87 * a; g.fillStyle = a < 0.1 ? (light ? '#6E746F' : '#8C9490') : col[y > 7 ? 0 : y > 4 ? 1 : 2]; g.beginPath(); g.arc((x + 0.5) * pitch, (y + 0.5) * pitch, pitch * (0.2 + 0.2 * a), 0, 7); g.fill()
+      }
+      g.globalAlpha = 1; return move || s === 'in' || s === 'work' || s === 'stuck'
+    }
+    const step = (t: number) => { id = 0; const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t; if (paint(Math.max(0, t - from) / 1000, dt) && !calm) id = requestAnimationFrame(step) }
+    wake.current = () => { if (calm) paint(0.3, 1); else if (!id) { last = performance.now(); id = requestAnimationFrame(step) } }; wake.current()
+    const theme = () => wake.current(); addEventListener('aurora:theme', theme); return () => { cancelAnimationFrame(id); id = -1; removeEventListener('aurora:theme', theme); wake.current = () => {} }
+  }, [size])
+  useEffect(() => { wake.current() }, [state, fill])
+  return <canvas ref={box} className={'wd ' + state} style={{ width: size, height: size }} role="img" aria-label={label ?? WORDS[state]} />
+}
+
 // ---- focus hop: one frame that jumps to whatever is pointed at or reached with the keyboard, in that thing's own colour ----
 /** Children marked with data-hop="a colour" are the stops. The jump is hard on purpose; a press squeezes the frame. */
 export function Hop({ children, className = '', at, ...rest }: { children: ReactNode; className?: string; /** the marked child to stand on when nothing is pointed at */ at?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>) {

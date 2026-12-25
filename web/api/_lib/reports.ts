@@ -4,7 +4,7 @@ import { settingsOf, unseal } from './settings.js'
 import type { Store } from './store.js'
 import type { Project, ReportRow, Task } from './types.js'
 
-const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 export const pdfName = (t: Pick<Task, 'title'>, r: Pick<ReportRow, 'step'>) => `${`${t.title} ${r.step}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'report'}.pdf`
 /** The built-in PDF letters cover Western text only; anything else becomes a question mark instead of an error. */
 const plain = (s: string) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[^\x20-\x7e\xa0-\xff]/g, '?')
@@ -64,6 +64,12 @@ export async function agentNames(store: Store, project: string) {
   return (id: string | null) => { const a = agents.find(x => x.id === id), m = a && members.find(x => x.id === a.member_id); return a ? `${m?.name ?? 'Someone'}'s ${a.tool === 'claude' ? 'Claude Code' : 'Codex'}` : 'An agent' }
 }
 
+/** The address of this Aurora, for links in messages: APP_URL, else what Vercel says. Nothing when neither is known. */
+export function siteUrl(env: Record<string, string | undefined> = process.env): string | null {
+  const own = env.APP_URL?.trim().replace(/\/+$/, ''); if (own && /^https?:\/\//.test(own)) return own
+  const host = env.VERCEL_ENV === 'production' ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_BRANCH_URL || env.VERCEL_URL
+  return host && /^[a-z0-9.-]+$/i.test(host) ? 'https://' + host : null
+}
 const post = (url: string, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(8000) })
 async function toDiscord(link: string, text: string, pdf: { name: string; data: string } | null) {
   const f = new FormData()
@@ -92,10 +98,11 @@ export async function deliver(store: Store, project: Project, t: Task, r: Report
   const jobs: Array<[string, () => Promise<void>]> = []
   let pdfData: string | null = null
   const pdf = async (want: boolean) => { if (!want) return null; pdfData ??= await reportPdf(project, t, r, names); return { name: pdfName(t, r), data: pdfData } }
-  const body = `${r.title}\n\n${r.lines.join('\n')}\n\n${r.step} of "${t.title}".`
+  const site = siteUrl(), open = site ? `Open it in Aurora: ${site}/#${t.status === 'handed_back' ? 'result' : 'job'}-${t.task_id}\n\n` : ''
+  const body = `${r.title}\n\n${open}${r.lines.join('\n')}\n\n${r.step} of "${t.title}".`
   if (s.gmail.on || only === 'gmail') {
     const to = (await store.members(project.id)).filter(m => (m.name.toLowerCase() === t.owner || m.role === 'admin') && m.email && m.email_verified_at)
-    if (!mailReady()) sent.gmail = 'email is not switched on for this server'
+    if (!mailReady()) sent.gmail = 'email is not available yet'
     else if (!to.length) sent.gmail = 'nobody has a checked email address yet'
     else jobs.push(['gmail', async () => { const p = await pdf(s.gmail.pdf); for (const m of to) await sendMail({ to: m.email!, subject: `${r.title} (Aurora)`, text: body, ...(p ? { attachments: [{ filename: p.name, content: p.data }] } : {}) }) }])
   }

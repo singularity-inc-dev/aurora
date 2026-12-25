@@ -14,7 +14,7 @@ import { settingsOf } from './settings.js'
 import { ConflictError, type Store } from './store.js'
 import type { AgentRow, Card, CardCheck, CardStep, Run, Task } from './types.js'
 
-const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 const now = () => new Date().toISOString()
 const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 8)
 export const TOOL_NAME = { claude: 'Claude Code', codex: 'Codex' } as const

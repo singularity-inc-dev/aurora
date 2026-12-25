@@ -5,7 +5,8 @@ import { Do, Donut, Face, Form, Head, I, JOB_WORD, Mark, Meter, Panel, Tabs, Tag
 import { Limits } from './Limits'
 import { Dropdown } from '../../components/Dropdown'
 import { modelName } from '../flow'
-import { MiniFlow } from './Flow'
+import { WorkDots } from '../motion'
+import { MiniFlow, doneOf, workOf } from './Flow'
 import type { Changes as Ch, Job, Step } from '../types'
 
 type T = 'chat' | 'steps' | 'changes' | 'checks'
@@ -71,7 +72,7 @@ export default function JobPage({ id }: { id: string }) {
   return (<>
     <Head title={job.title} sub={job.outcome}>{mine && job.state === 'ready' && <button className="n-btn go" onClick={() => go('result-' + job.id)}>Decide</button>}{mine && job.state === 'draft' && <button className="n-btn go" onClick={() => go('review-' + job.id)}>Review</button>}{mine && ['working', 'queued'].includes(job.state) && <Do ask="Press again to stop" run={() => act.stop(job.id)}>{job.state === 'queued' ? 'Take out of the queue' : 'Stop this job'}</Do>}</Head>
     {job.state === 'stuck' && <Stuck job={job} />}
-    <a className="jp-flow" href={'#flow-' + job.id} title="Open the whole workflow"><MiniFlow job={job} /><span className="cap">{I.branch}<code>{job.branch}</code> from <code>{job.base ?? project.main ?? 'main branch'}</code></span><span className="fb-open">{I.grow}<span>Expand</span></span></a>
+    <a className="jp-flow" href={'#flow-' + job.id} title="Open the whole workflow"><WorkDots state={workOf(job)} fill={doneOf(job)} size={40} /><MiniFlow job={job} /><span className="cap">{I.branch}<code>{job.branch}</code> from <code>{job.base ?? project.main ?? 'main branch'}</code></span><span className="fb-open">{I.grow}<span>Expand</span></span></a>
     <dl className="n-stats"><div><dt>Now</dt><dd style={{ fontSize: 15, lineHeight: '29px' }}><Tag s={job.state}>{JOB_WORD[job.state]}</Tag></dd></div><div><dt>Steps</dt><dd>{done}<small>of {job.steps.length} done</small></dd></div><div><dt>Checks</dt><dd>{pass}<small>of {job.checks.length} passed</small></dd></div><div><dt>Hardy's credits</dt><dd>{job.state === 'draft' ? 0 : hardy}<small>{creditsOf(job)} expected in all</small></dd></div></dl>
     <Tabs<T> label="Job" value={tab} onPick={setTab} items={[{ id: 'chat', label: 'Chat' }, { id: 'steps', label: 'Steps', count: job.steps.length }, { id: 'changes', label: 'Changes' }, { id: 'checks', label: 'Checks', count: job.checks.length }]} />
     {tab === 'changes' ? <Changes job={job} /> : <div className="n-grid g-32">

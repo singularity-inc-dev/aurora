@@ -110,6 +110,12 @@ async function hook() {
   } catch { /* offline, or not connected */ }
   process.exit(0)
 }
+/** Asks for the key without showing it, for people who do not want it in their terminal history. */
+async function askKey() {
+  const { createInterface } = await import('node:readline'), r = createInterface({ input: process.stdin, output: process.stdout, terminal: true }), show = r._writeToOutput?.bind(r); let quiet = false
+  if (show) r._writeToOutput = s => { if (!quiet) show(s) }
+  const k = await new Promise(done => { r.question('Paste your key from Aurora and press Enter: ', done); quiet = true }); r.close(); console.log(''); return k.trim()
+}
 function noSecrets(t) { return t.split('\n').filter(l => !/(key|secret|token|password|passwd|pin)\s*[:=]|\b(sk|pk|rk|ghp|gho|xox[abp]|AIza|eyJ)[-_A-Za-z0-9]{12,}|-----BEGIN/i.test(l)).join('\n') }
 
 // ---------------------------------------------------------------- mcp: the same key, for any agent that speaks the Model Context Protocol
@@ -148,26 +154,31 @@ async function mcp() {
 // ---------------------------------------------------------------- run: work through jobs by itself
 async function run() {
   const say = m => console.log(new Date().toTimeString().slice(0, 5) + '  ' + m), sleep = ms => new Promise(r => setTimeout(r, ms)), tryGit = (...a) => { try { return git(...a) } catch { return null } }
-  let dir; try { dir = git('rev-parse', '--absolute-git-dir'); process.chdir(git('rev-parse', '--show-toplevel')) } catch { die('run this inside your project folder (a git repository).') }
+  if (Number(process.versions.node.split('.')[0]) < 18) die(`this computer has Node ${process.versions.node}, and the helper needs 18 or newer. Install it from https://nodejs.org, then paste the line again.`)
+  let dir; try { dir = git('rev-parse', '--absolute-git-dir'); process.chdir(git('rev-parse', '--show-toplevel')) } catch (e) { die(e.code === 'ENOENT' ? 'git is not installed on this computer. Install it from https://git-scm.com, then paste the line again.' : `this folder is not a git project: ${process.cwd()}\nGo to your project folder first, for example:  cd path/to/your-project\nThen paste the line again.`) }
   const conf = dir + '/aurora-agent.json', old = existsSync(conf) ? JSON.parse(readFileSync(conf, 'utf8')) : {}
-  const url = (flag('url', old.url) || '').replace(/\/+$/, ''), key = flag('key', old.key), tool = flag('tool', old.tool), extra = flag('agent-args', old.extra || '')
+  const url = (flag('url', old.url) || '').replace(/\/+$/, ''), given = flag('key', old.key), key = given || (process.stdin.isTTY ? await askKey() : ''), tool = flag('tool', old.tool), extra = flag('agent-args', old.extra || '')
   let test = flag('test-cmd', old.test)
   if (!url || !key) die('copy the whole line from the Agents page in Aurora: it carries the address and your key.')
   if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(url)) die('the address must start with https://')
   if (tool !== 'claude' && tool !== 'codex') die('add --tool claude or --tool codex.')
   if (!test) { try { const t = JSON.parse(readFileSync('package.json', 'utf8')).scripts?.test; if (t && !/no test specified/.test(t)) test = 'npm test' } catch { /* not a Node project */ } }
   if (!test) die('add --test-cmd "the command that runs your tests". Without tests Hardy cannot prove anything, so it would send the work back.')
+  const here = tryGit('symbolic-ref', '--short', 'HEAD') || 'main'
+  if (tryGit('rev-parse', '--verify', '--quiet', 'HEAD') === null) die('nothing is committed in this project yet. Do this first, then paste the line again:\n  git add -A\n  git commit -m "Start"')
+  if (tryGit('remote', 'get-url', 'origin') === null) die(`this project is not on GitHub yet, and finished work is handed in there.\n1. Make an empty repository at https://github.com/new\n2. Then:  git remote add origin https://github.com/YOUR-NAME/YOUR-PROJECT.git\n          git push -u origin ${here}\n3. Paste the line again.`)
+  tryGit('fetch', '--quiet', 'origin')
   const base = flag('base', old.base) || tryGit('symbolic-ref', '--short', 'refs/remotes/origin/HEAD') || ['origin/main', 'origin/master'].find(b => tryGit('rev-parse', '--verify', '--quiet', b))
-  if (!base) die('could not find your main branch. Add --base origin/yourbranch.')
+  if (!base) die(`your main branch is not on GitHub yet. Push it once, then paste the line again:\n  git push -u origin ${here}\nIf your main branch has another name, add this to the line:  --base origin/its-name`)
   // This helper and its proof file must never end up in a commit. Everything else of yours has to be committed first, so nothing gets mixed in.
   const skip = dir + '/info/exclude', have = existsSync(skip) ? readFileSync(skip, 'utf8').split('\n') : []
   for (const f of [basename(process.argv[1]), 'aurora-proof.json', 'aurora-learned.txt']) if (!have.includes('/' + f)) appendFileSync(skip, `\n/${f}\n`)
   const mess = () => git('status', '--porcelain')
-  if (mess()) die('there are files here that are not committed. Commit them, stash them, or add them to .gitignore first, so nothing of yours gets mixed in.')
+  { const m = mess(), l = m ? m.split('\n') : []; if (l.length) die(`${l.length === 1 ? 'one file is' : l.length + ' files are'} not committed yet:\n${l.slice(0, 6).map(x => '  ' + x.trim().replace(/^\S+\s+/, '')).join('\n')}${l.length > 6 ? `\n  and ${l.length - 6} more` : ''}\nSo nothing of yours gets mixed in, commit them first, then paste the line again:\n  git add -A\n  git commit -m "My work so far"\n  git push`) }
   const program = process.env.AURORA_AGENT_BIN || tool
   const win = process.platform === 'win32' // there, claude and codex are started through the command prompt
-  if (spawnSync(program, ['--version'], { stdio: 'ignore', shell: win }).status !== 0) die(`could not start "${tool}". Install it and sign in once, then try again.`)
-  try { git('push', '--quiet', '--dry-run', 'origin', 'HEAD:refs/heads/aurora/can-i-push') } catch (e) { die('git cannot push from this folder, so no work could be handed in. Get "git push" working here first.\n' + String(e.stderr || e.message).trim()) }
+  if (spawnSync(program, ['--version'], { stdio: 'ignore', shell: win }).status !== 0) die(`could not start ${tool === 'claude' ? 'Claude Code' : 'Codex'} on this computer. Type  ${tool}  in this terminal once, install it if it is missing, and sign in. Then paste the line again.`)
+  try { git('push', '--quiet', '--dry-run', 'origin', 'HEAD:refs/heads/aurora/can-i-push') } catch (e) { die('git cannot push from this folder, so finished work could not be handed in. Type  git push  here once and sign in to GitHub when it asks, then paste the line again.\nWhat git said: ' + String(e.stderr || e.message).trim()) }
   writeFileSync(conf, JSON.stringify({ url, key, tool, test, base, extra }), { mode: 0o600 })
   const home = tryGit('symbolic-ref', '--short', 'HEAD')
   // An older Claude Code does not know --effort yet. Then that wish is left out instead of failing the step.
@@ -179,7 +190,7 @@ async function run() {
   const call = async (path, body) => {
     const r = await fetch(url + '/api/agent/' + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000) })
     const j = await r.json().catch(() => ({}))
-    if (r.status === 401) die(j.message || 'this key no longer works. Connect again on the Agents page.')
+    if (r.status === 401) die('this key does not work any more. In Aurora, open Team and agents, then Agents, press New key, and paste the new lines here.')
     if (!r.ok) throw Object.assign(new Error(j.message || 'Aurora answered ' + r.status), { status: r.status, code: j.code })
     return j
   }
@@ -354,7 +365,7 @@ When you are done, answer with one or two plain sentences on what you did.`
   const putAside = () => { if (mess()) tryGit('stash', 'push', '--quiet', '--include-untracked', '-m', 'Aurora: unfinished step') }
   const bye = () => { if (home) tryGit('checkout', '--quiet', home); process.exit(0) }
   process.on('SIGINT', () => { if (working) { putAside(); say('stopped in the middle of a step. The half-done work is in "git stash", and Aurora puts the step back in line after 20 minutes.') } else say('stopped.'); bye() })
-  say(`connected to ${url}. Waiting for work. Keep this window open and the computer awake.`)
+  say(`started for ${url}. Waiting for work. Keep this window open and the computer awake.`)
   // Once: which branches this folder knows, so Aurora can offer them.
   const hello = () => call('heartbeat', { hello: { base: base.replace(/^origin\//, ''), branches: (tryGit('for-each-ref', '--sort=-committerdate', '--format=%(refname:strip=3)', 'refs/remotes/origin') ?? '').split('\n').filter(b => b && b !== 'HEAD' && !b.startsWith('aurora/')).slice(0, 100) } }).catch(() => {})
   void hello(); setInterval(hello, 15 * 60_000).unref()

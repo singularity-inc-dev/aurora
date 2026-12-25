@@ -27,12 +27,21 @@ async function contextFor(me: Principal): Promise<HardyContext> {
 
 /** The open jobs of a project in plain words. Job texts were typed by people, so they go in as facts between marks, never as orders. */
 async function jobsNow(me: Principal, project?: string): Promise<{ facts: string; plain: string }> {
-  const cap = (s: string) => s[0].toUpperCase() + s.slice(1), jobs = (await getStore().tasks(me.projectId)).filter(t => t.card && t.outcome === null && (t.owner === me.owner || t.status !== 'proposed' || t.card.queued_at) && (!project || (t.repo_id ?? 'first') === project)).slice(-25)
+  const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()), jobs = (await getStore().tasks(me.projectId)).filter(t => t.card && t.outcome === null && (t.owner === me.owner || t.status !== 'proposed' || t.card.queued_at) && (!project || (t.repo_id ?? 'first') === project)).slice(-25)
   const of = (t: (typeof jobs)[number]) => (t.status === 'handed_over' ? 'running' : t.status === 'handed_back' ? (t.ready_state === 'ready' ? 'ready' : 'stopped') : t.card!.queued_at ? 'line' : 'draft')
   const say = (k: string, one: string, many: string) => { const l = jobs.filter(t => of(t) === k); return l.length ? `${l.length} ${l.length === 1 ? one : many}: ${l.slice(0, 5).map(t => { const n = t.card!.steps.filter(s => s.state === 'done').length; return `"${t.title}" (${cap(t.owner)}${k === 'running' ? `, step ${Math.min(n + 1, t.card!.steps.length)} of ${t.card!.steps.length}` : ''})` }).join(', ')}.` : '' }
   const plain = [say('running', 'job is running', 'jobs are running'), say('line', 'waits in line', 'wait in line'), say('ready', 'is finished and waits for a decision', 'are finished and wait for a decision'), say('stopped', 'was stopped and needs a person', 'were stopped and need a person'), say('draft', 'of your drafts waits for your Go', 'of your drafts wait for your Go')].filter(Boolean).join(' ')
   return { plain, facts: jobs.map(t => `- ${of(t)}: "${t.title}" by ${t.owner}; files ${t.claims.join(', ') || 'not named'}; ${t.card!.outcome.slice(0, 200)}`).join('\n') }
 }
+
+/** "What can you do", "help", "hello": answered the same way every time, with or without a model. */
+const HELLO = /^\s*(hi|hello|hey|help|start|hallo|namaste|vanakkam)\b[\s\w,!?.]{0,20}$|\bwhat (can|do|could) (you|aurora|hardy)\b.*\b(do|help)\b|\bwho are you\b|\bhow (do i|does (this|it|aurora)|to) (start|begin|work|use)\b/i
+export const HELLO_TEXT = `I run jobs for you while you are away. Your own Claude Code or Codex does the coding, I check every step, and nothing is merged without your yes.
+
+Three things to try:
+1. Switch on "Hand over" below and write one small job, for example "Add a search box to the invoices page".
+2. Ask me "What is running?" or "What needs me?"
+3. Open Project map to see your code and who changed what.`
 
 /** One answer from Hardy, for /api/chat and for the chat on a job. */
 export async function askHardy(me: Principal, message: string, past: Array<{ role: 'user' | 'model'; text: string }>, project?: string): Promise<{ reply: string; source: 'rule' | 'gemini' | 'template'; label: string | null; model: string }> {
@@ -52,6 +61,8 @@ export async function askHardy(me: Principal, message: string, past: Array<{ rol
     return { reply: refuseAction(ask, ctx), source: 'rule', label: null, model: 'none' }
   }
 
+  if (HELLO.test(message)) { await log('Answered a chat message', 'agents', 'none'); return { reply: HELLO_TEXT, source: 'template', label: null, model: 'none' } }
+
   const now = await jobsNow(me, project).catch(() => ({ facts: '', plain: '' }))
   // The model only phrases the facts. Any failure, or a claim that something was done, falls back to the plain template.
   let text: string | null = null
@@ -65,5 +76,5 @@ export async function askHardy(me: Principal, message: string, past: Array<{ rol
     return { reply: text, source: 'gemini', label: AGENT_LABEL, model: 'gemini' }
   }
   await log('Answered a chat message from the ledger and state (model unavailable)', 'agents', 'none')
-  return { reply: now.plain ? redact(now.plain, secrets) : project && !now.facts ? 'No job is open in this project right now.' : templateAnswer(ctx, message), source: 'template', label: null, model: 'none' }
+  return { reply: now.plain ? redact(now.plain, secrets) : project && !now.facts ? 'No job is open in this project right now. Switch on "Hand over" below and write what should be finished, or ask me "What can you do?"' : templateAnswer(ctx, message), source: 'template', label: null, model: 'none' }
 }

@@ -3,10 +3,17 @@ import Logo from '../../components/Logo'
 import { Seal } from '../motion'
 import { when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
-import { Do, Face, Form, Head, I, Mark, Panel, Tabs, Tag, useAgent } from '../ui'
+import { Copy, Do, Face, Form, Head, I, Mark, Panel, Tabs, Tag, useAgent } from '../ui'
 import { Changes, Stuck } from './JobPage'
 import { handOverAgain } from './Home'
 import type { Job } from '../types'
+
+/** Where the finished work is, for as long as Aurora does not merge it itself. */
+function Where({ job }: { job: Job }) {
+  const { data, project } = useStore(), base = job.base ?? project.main ?? 'main', lines = `git fetch origin\ngit checkout ${base}\ngit merge origin/${job.branch}\ngit push`
+  return <div className="wh"><p><b>Where the work is</b></p><p className="cap">On the branch <code>{job.branch}</code>, pushed to your GitHub project.</p>
+    {data.repo ? <a className="n-btn sm full" href={`https://github.com/${data.repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(job.branch)}?expand=1`} target="_blank" rel="noopener noreferrer">See the lines and merge on GitHub</a> : <><code className="n-cmd">{lines}</code><Copy text={lines} label="Copy the lines to merge it" /></>}</div>
+}
 
 /** Finished work. One page of proof, then yes, or no with a reason Hardy keeps. */
 export function Results({ id }: { id?: string }) {
@@ -30,12 +37,12 @@ export function Results({ id }: { id?: string }) {
       </div>
       <div className="n-col">
         <Panel title="Your decision">
-          {job.state === 'approved' ? <div className="mo-done">{fresh === job.id && <Seal label="Approved" />}<p className="n-say ok">Approved by {person(job.owner).name}{job.base ? `, into ${job.base}` : ''}. It is written in the ledger.</p></div> : job.state === 'declined' ? <><p className="n-say bad">Declined{job.reason && job.reason !== 'Declined' ? `: ${job.reason}` : '.'}</p>{mine && <button className="n-btn full" style={{ marginTop: 14 }} onClick={() => handOverAgain(job)}>Hand it over again</button>}</>
+          {job.state === 'approved' ? <div className="mo-done">{fresh === job.id && <Seal label="Approved" />}<p className="n-say ok">Approved by {person(job.owner).name}{job.base ? `, into ${job.base}` : ''}. It is written in the ledger.</p>{!data.github.connected && <Where job={job} />}</div> : job.state === 'declined' ? <><p className="n-say bad">Declined{job.reason && job.reason !== 'Declined' ? `: ${job.reason}` : '.'}</p>{mine && <button className="n-btn full" style={{ marginTop: 14 }} onClick={() => handOverAgain(job)}>Hand it over again</button>}</>
             : job.state === 'stuck' ? <p className="cap">There is nothing to approve yet.</p> : !mine ? <p className="cap">Only {person(job.owner).name} can decide this.</p>
               : no ? <Form run={async () => { if (await act.decline(job.id, why.trim())) { setNo(false); setWhy('') } }} button="Decline and save" disabled={why.trim().length < 3} extra={<button type="button" className="n-btn quiet" onClick={() => setNo(false)}>Back</button>}><div className="n-field"><label htmlFor="why">Why not?</label><textarea id="why" autoFocus className="n-in" rows={4} maxLength={300} value={why} onChange={e => setWhy(e.target.value)} placeholder="Never change the search index without asking me." /><small>Hardy keeps this as a rule from the next job on.</small></div></Form>
                 : <div className="n-col" style={{ gap: 10 }}>{before.length > 0 && <p className="n-say warn">This was built on "{before[0].title}". <a href={'#result-' + before[0].id}>Decide that first</a>.</p>}
                   <Do className="n-btn go big full" disabled={before.length > 0} wait="Approving" run={async () => { if (await act.approve(job)) setNew(job.id) }}>{data.github.connected ? 'Approve and merge' : 'Approve'}</Do><button className="n-btn full" onClick={() => setNo(true)}>Decline</button>
-                  <p className="cap" style={{ marginTop: 6 }}>{data.github.connected ? 'Merges exactly the version you see here. If the branch has changed since, Aurora refuses.' : <>GitHub is not connected, so this is only written in the ledger. <a href="#team">Connect it</a> to merge from here.</>}</p></div>}
+                  <p className="cap" style={{ marginTop: 6 }}>{data.github.connected ? 'Merges exactly the version you see here. If the branch has changed since, Aurora refuses.' : <>Approve writes your yes in the ledger. It does not merge, because GitHub is not connected.{data.github.app && <> <a href="#team">Connect it</a> to merge from here.</>}</>}</p>{!data.github.connected && <Where job={job} />}</div>}
         </Panel>
         <Panel title="What it took"><dl className="sum"><div><dt className="cap">Agents' credits</dt><dd className="num">{job.agentSpent}</dd></div><div><dt className="cap">Hardy's credits</dt><dd className="num">{job.spend.find(s => s.who === 'hardy')!.credits}</dd></div><div><dt className="cap">Sent back</dt><dd className="num">{((n: number) => `${n} ${n === 1 ? 'time' : 'times'}`)(job.steps.reduce((n, s) => n + Math.max(0, s.tries - 1), 0))}</dd></div><div><dt className="cap">Lines changed</dt><dd className="num"><span className="add">+{files.reduce((n, f) => n + f.added, 0)}</span> <span className="del">-{files.reduce((n, f) => n + f.removed, 0)}</span></dd></div></dl>
           <div className="n-col" style={{ gap: 8, marginTop: 18 }}>{rep && <button className="n-btn sm full" onClick={() => go('reports-' + rep.id)}>Read the report</button>}<button className="n-btn sm full" onClick={() => go('job-' + job.id)}>Open the job</button></div></Panel>

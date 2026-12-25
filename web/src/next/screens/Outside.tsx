@@ -10,7 +10,7 @@ import { Connect, Github } from './Account'
 import { ReviewCard } from './Review'
 
 export const Lockup = ({ size = 26, to = '#' }: { size?: number; to?: string }) => <a className="n-brand" href={to} aria-label="Aurora"><Brand size={size} noPill home={x => x} /></a>
-const Frame = ({ children, wide }: { children: ReactNode; wide?: boolean }) => <><header className="o-top"><Lockup /><ThemeSwitch /></header><main className={'o-mid' + (wide ? ' wide' : '')}>{children}</main></>
+export const Frame = ({ children, wide }: { children: ReactNode; wide?: boolean }) => <><header className="o-top"><Lockup /><ThemeSwitch /></header><main className={'o-mid' + (wide ? ' wide' : '')}>{children}</main></>
 const Err = ({ children }: { children: ReactNode }) => (children ? <p className="n-say bad" role="alert">{children}</p> : null)
 type Signed = Parameters<typeof enter>[0]
 /** An invite that was opened before the person had an account. It is used once they are in. */
@@ -24,8 +24,8 @@ export function SignIn() {
   const [f, setF] = useState({ email: '', pin: '' }), [err, setErr] = useState(''), [stay, setStay] = useState(staying)
   const run = async () => { setErr(''); setStaying(stay); const r = await api<Signed>('/auth/signin', { method: 'POST', body: { ...f, stay } }); if (!r.ok) { setErr(explain(r)); return } enter(r.data); await inside('home') }
   return <Frame><div><h1>Welcome back</h1><p>Your finished work is waiting inside.</p></div>
-    <Form big button="Sign in" wait="Signing in" disabled={!f.email.includes('@') || !f.pin} run={run}><Field id="e" label="Email"><input id="e" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="p" label="PIN"><input id="p" className="n-in" type="password" autoComplete="current-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><label className="o-stay"><input type="checkbox" checked={stay} onChange={e => setStay(e.target.checked)} /><span>Stay signed in on this computer for 14 days</span></label><Err>{err}</Err></Form>
-    <p className="cap"><a href="#forgot">Forgot your PIN?</a></p><p className="cap">New to Aurora? <a href="#signup">Create your account</a></p></Frame>
+    <Form big button="Sign in" wait="Signing in" disabled={!f.email.includes('@') || !f.pin} run={run}><Field id="e" label="Email"><input id="e" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="p" label="Password"><input id="p" className="n-in" type="password" autoComplete="current-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><label className="o-stay"><input type="checkbox" checked={stay} onChange={e => setStay(e.target.checked)} /><span>Stay signed in on this computer for 14 days</span></label><Err>{err}</Err></Form>
+    <p className="cap"><a href="#forgot">Forgot your password?</a></p><p className="cap">New to Aurora? <a href="#signup">Create your account</a></p></Frame>
 }
 export function SignUp() {
   const [f, setF] = useState({ name: '', email: '', pin: '' }), [err, setErr] = useState(''), [code, setCode] = useState<{ id: string; signed: Signed; v: string } | null>(null)
@@ -38,7 +38,7 @@ export function SignUp() {
   const check = async () => { setErr(''); const r = await fetchAs(code!.signed.token, '/team?action=email-verify', { challengeId: code!.id, code: code!.v }); if (r) { setErr(r); return } enter(code!.signed); await inside('setup') }
   if (code) return <Frame><div><h1>Check your email</h1><p>We sent a 6-digit code to {f.email}.</p></div><Form big button="Continue" disabled={!/^\d{6}$/.test(code.v)} run={check}><Field id="code" label="Code" hint="It works for 10 minutes."><input id="code" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code.v} onChange={e => setCode({ ...code, v: e.target.value.replace(/\D/g, '') })} /></Field><Err>{err}</Err></Form><button className="n-btn quiet" onClick={() => { enter(code.signed); inside('setup') }}>Do this later</button></Frame>
   return <Frame><div><h1>Create your account</h1><p>Just you for now. You can make a team later, inside Aurora.</p></div>
-    <Form big button="Create account" wait="Creating" disabled={f.name.trim().length < 2 || !f.email.includes('@') || f.pin.length < 6} run={create}><Field id="un" label="Your name" hint="One word. It shows on your work."><input id="un" className="n-in" maxLength={24} autoComplete="given-name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="ue" label="Email"><input id="ue" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="up" label="PIN" hint="At least 6 characters."><input id="up" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
+    <Form big button="Create account" wait="Creating" disabled={f.name.trim().length < 2 || !f.email.includes('@') || f.pin.length < 6} run={create}><Field id="un" label="Your name" hint="It shows on your work."><input id="un" className="n-in" maxLength={24} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="ue" label="Email"><input id="ue" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="up" label="Password" hint="At least 6 characters."><input id="up" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
     <p className="cap">Already have an account? <a href="#signin">Sign in</a></p><p className="cap">By creating an account you agree to the <a href="#terms">terms</a> and to how we <a href="#privacy">store your data</a>.</p></Frame>
 }
 /** One call with a token that is not saved yet: the person is not signed in until the code is right. */
@@ -49,12 +49,12 @@ export function Forgot() {
   const [mail, setMail] = useState(''), [ch, setCh] = useState<string | null>(null), [code, setCode] = useState(''), [pin, setPin] = useState(''), [err, setErr] = useState(''), [done, setDone] = useState(false)
   const send = async () => { setErr(''); const r = await api<{ challengeId: string }>('/team?action=pin-forgot', { method: 'POST', body: { email: mail } }); if (!r.ok) setErr(explain(r)); else setCh(r.data.challengeId) }
   const save = async () => { setErr(''); const r = await api('/team?action=pin-reset', { method: 'POST', body: { challengeId: ch, code, pin } }); if (!r.ok) setErr(explain(r)); else setDone(true) }
-  return <Frame><div><h1>{done ? 'Your new PIN is saved' : 'Reset your PIN'}</h1><p>{done ? 'Sign in with it now.' : ch ? 'If that address has an account, a code is on its way. It works for 10 minutes.' : 'We email you a code. It works for 10 minutes.'}</p></div>
-    {done ? <a className="n-btn go big full" href="#signin">Sign in</a> : ch ? <Form big key="c" button="Save new PIN" disabled={!/^\d{6}$/.test(code) || pin.length < 6} run={save}><Field id="c" label="6-digit code"><input id="c" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Field id="np" label="New PIN" hint="At least 6 characters."><input id="np" className="n-in" type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></Field><Err>{err}</Err></Form>
+  return <Frame><div><h1>{done ? 'Your new password is saved' : 'Reset your password'}</h1><p>{done ? 'Sign in with it now.' : ch ? 'If that address has an account, a code is on its way. It works for 10 minutes.' : 'We email you a code. It works for 10 minutes.'}</p></div>
+    {done ? <a className="n-btn go big full" href="#signin">Sign in</a> : ch ? <Form big key="c" button="Save new password" disabled={!/^\d{6}$/.test(code) || pin.length < 6} run={save}><Field id="c" label="6-digit code"><input id="c" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Field id="np" label="New password" hint="At least 6 characters."><input id="np" className="n-in" type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></Field><Err>{err}</Err></Form>
       : <Form big key="m" button="Send code" wait="Sending" disabled={!mail.includes('@')} run={send}><Field id="fe" label="Email"><input id="fe" className="n-in" type="email" autoComplete="email" value={mail} onChange={e => setMail(e.target.value)} /></Field><Err>{err}</Err></Form>}
     {!done && <a className="cap" href="#signin">Back to sign in</a>}</Frame>
 }
-/** Where an invite link lands. New people pick a name and PIN here; people with an account join with one press. */
+/** Where an invite link lands. New people pick a name and password here; people with an account join with one press. */
 export function Join({ token }: { token: string }) {
   const s = useSession(), [info, setInfo] = useState<{ team: string; name: string; email: string; people: number } | null>(null), [err, setErr] = useState(''), [f, setF] = useState({ name: '', pin: '' })
   useEffect(() => { if (s) hold(null) }, [s]) // opened once while signed in: it must not come back after every sign-in
@@ -64,19 +64,19 @@ export function Join({ token }: { token: string }) {
   if (!info) return <Frame>{err ? <><h1>This invite does not work</h1><Err>{err}</Err><a className="n-btn" href="#">Go to Aurora</a></> : <p role="status">Opening your invite</p>}</Frame>
   return <Frame><div><h1>Join {info.team}</h1><p>{info.people} {info.people === 1 ? 'person is' : 'people are'} already in. You bring your own agent and hand over your own work.</p></div>
     {s ? <><Err>{err}</Err><Do className="n-btn go big full" run={more}>Join as {s.name}</Do><p className="cap">This invite is for {info.email}.</p></>
-      : <><Form big button="Join the team" disabled={f.name.trim().length < 2 || f.pin.length < 6} run={join}><Field id="jn" label="Your name" hint="One word."><input id="jn" className="n-in" maxLength={24} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="jp" label="Choose a PIN" hint={`At least 6 characters. You sign in with ${info.email} and this PIN.`}><input id="jp" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form><button className="n-btn full" onClick={() => { hold(token); go('signin') }}>I already have an account</button></>}</Frame>
+      : <><Form big button="Join the team" disabled={f.name.trim().length < 2 || f.pin.length < 6} run={join}><Field id="jn" label="Your name"><input id="jn" className="n-in" maxLength={24} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="jp" label="Choose a password" hint={`At least 6 characters. You sign in with ${info.email} and this password.`}><input id="jp" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form><button className="n-btn full" onClick={() => { hold(token); go('signin') }}>I already have an account</button></>}</Frame>
 }
 
 const STEPS = ['Link your code', 'Connect your agent', 'Choose where reports go'] as const
 export function Setup() {
-  const { data, act } = useStore(), [at, setAt] = useState(0), done = [!!data.repo, data.agents.some(a => a.owner === data.me), false], last = at === STEPS.length - 1
+  const { data, act } = useStore(), [at, setAt] = useState(0), own = data.agents.filter(a => a.owner === data.me), done = [!!data.repo, own.some(a => a.seenAt), data.channels.some(c => c.on && c.connected)], last = at === STEPS.length - 1
   const body = [
     <><p>Aurora works on its own branches in your GitHub project. It never writes to main without your approval.</p><Github /></>,
-    done[1] ? <><p className="n-say ok">Your agent is connected. {data.agents.find(a => a.owner === data.me)?.seenAt ? 'The helper has called in.' : 'Start the helper with the line you copied, and it shows up as ready.'}</p><a href="#agents">Open the Agents page</a></> : <Connect />,
-    <><p>You get a short message and a PDF after each step.</p><ul className="n-col" style={{ gap: 14 }}>{data.channels.map(c => <li key={c.id} style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Switch on={c.on && c.connected} label={c.name} set={v => (c.connected ? act.settings({ channel: { id: c.id, on: v } }) : go('preferences'))} /><span><b style={{ fontWeight: 600 }}>{c.name}</b><br /><span className="cap">{c.connected ? c.to : c.id === 'gmail' ? 'Email is not switched on for this server yet' : 'Connect it in Preferences'}</span></span></li>)}</ul></>,
+    <Connect key="c" again={own.find(a => !a.seenAt)} />,
+    <><p>You get a short message and a PDF after each step.</p><ul className="n-col" style={{ gap: 14 }}>{data.channels.map(c => <li key={c.id} style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Switch on={c.on && c.connected} label={c.name} set={v => (c.connected ? act.settings({ channel: { id: c.id, on: v } }) : go('preferences'))} /><span><b style={{ fontWeight: 600 }}>{c.name}</b><br /><span className="cap">{c.connected ? c.to : c.id === 'gmail' ? 'Not available yet' : 'Connect it in Preferences'}</span></span></li>)}</ul></>,
   ][at]
   return <Frame wide><div className="st"><div><h1 style={{ marginBottom: 24 }}>Set up Aurora</h1><ol>{STEPS.map((s, i) => <li key={s}><button className={i === at ? 'on' : ''} aria-current={i === at ? 'step' : undefined} onClick={() => setAt(i)}><span className={'j-n' + (done[i] ? ' done' : i === at ? ' working' : '')}>{done[i] ? I.check : i + 1}</span>{s}</button></li>)}</ol></div>
-    <section style={{ minWidth: 0 }}><h2 style={{ fontSize: 20, marginBottom: 16 }}>{STEPS[at]}</h2><div className="n-col" style={{ gap: 20 }}>{body}</div><div style={{ display: 'flex', gap: 10, marginTop: 30 }}><button className="n-btn go" onClick={() => (last ? go('home') : setAt(at + 1))}>{last ? 'Finish' : done[at] ? 'Continue' : 'Skip for now'}</button><button className="n-btn quiet" onClick={() => go('home')}>Go to Home</button></div></section></div></Frame>
+    <section style={{ minWidth: 0 }}><h2 style={{ fontSize: 20, marginBottom: 16 }}>{STEPS[at]}</h2><div className="n-col" style={{ gap: 20 }}>{body}</div><div style={{ display: 'flex', gap: 10, marginTop: 30 }}><button className={'n-btn' + (last || done[at] ? ' go' : '')} onClick={() => (last ? go('home') : setAt(at + 1))}>{last ? 'Finish' : done[at] ? 'Continue' : 'Skip for now'}</button><button className="n-btn quiet" onClick={() => go('home')}>Go to Home</button></div></section></div></Frame>
 }
 
 /** The aurora from the live home page, drawn flat: dots on slow waves, no glow. Still when the person asks for less motion. */
@@ -121,7 +121,7 @@ const CARD: Parameters<typeof ReviewCard>[0]['job'] = {
 }
 export function Landing() {
   const s = useSession(), to = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
-  const start = s ? { href: '#home', t: 'Open Aurora' } : { href: '#signup', t: 'Join a pilot' }
+  const start = s ? { href: '#home', t: 'Open Aurora' } : { href: '#signup', t: 'Create account' }
   return (<>
     <header className="h-nav"><div><Lockup /><nav aria-label="Page"><a href="#" onClick={to('how')}>How it works</a><a href="#" onClick={to('who')}>Alone or as a team</a><a href="#" onClick={to('cost')}>Price</a><a href="#" onClick={to('faq')}>Questions</a></nav><ThemeSwitch />{!s && <a className="n-btn quiet" href="#signin">Sign in</a>}<a className="n-btn go" href={start.href}>{start.t}</a></div></header>
     <main>
@@ -133,6 +133,6 @@ export function Landing() {
       <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $25 a person each month. Your agents keep using the plan you already have.</p></div></section>
       <section className="h-sec" id="faq"><div className="h-w h-faq"><h2>Questions</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
     </main>
-    <footer className="h-foot"><div className="h-w"><span>Aurora, by Singularity. In beta.</span><a href="#terms">Terms</a><a href="#privacy">Privacy</a></div></footer>
+    <footer className="h-foot"><div className="h-w"><span>Aurora, by Singularity. In beta.</span><a href="#help">Help</a><a href="#terms">Terms</a><a href="#privacy">Privacy</a></div></footer>
   </>)
 }

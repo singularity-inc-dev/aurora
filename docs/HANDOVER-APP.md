@@ -112,3 +112,14 @@ Not tested: a signed-in Claude Code or Codex, the live Supabase project, Gemini,
 - **In 3D, without a 3D library**: `src/next/world.ts` does the maths and draws on a flat canvas; `src/next/screens/Stage.tsx` is the screen around it. Every file is a single dot on one low level; one that changed often floats a little higher. There are no lines from the dots to the names: a name stands on the side of its part where it covers the fewest other dots. Drag to turn, scroll or pinch to come closer. Switches: 3D or Top, Apart, Names, Turn. History plays the last 160 known changes, oldest first. It stands still by default, and for people who asked for less motion nothing moves by itself. The first version, with columns and callouts, is kept on the branch `claude/map-3d-saved`.
 - **Motion**: it turns slowly by itself until Stop turning. For people whose computer asks for less motion it stands still.
 - **Dot lettering** (`src/next/dotfont.tsx`): only for short names. Sentences stay in normal type, and screen readers get normal text.
+
+## The first hour of a new customer (25 December)
+
+- **Connecting** (`Connect` in `screens/Account.tsx`): the two lines to paste stay on screen until the helper has called in, and a sign next to them changes from waiting to connected by itself. "Connected" is only said when that happened.
+- **The helper** names what is missing and the exact command that fixes it: no git project, nothing committed, not on GitHub, never pushed, uncommitted files, Node too old, a dead key. Leave out `--key` and it asks for the key without showing it.
+- **The card**: what is missing stands right above Go, and "You pay Aurora" is separate from the agents' own plan.
+- **Without GitHub**: Results shows the branch and how to merge it, and the ledger says "Approved, not merged on GitHub".
+- **Messages** carry a link to the result: `APP_URL`, else the address Vercel gives.
+- **Names** may have several words in any alphabet. The one-word rule is gone.
+- **Work sign** (`WorkDots` in `motion.tsx`): dots flow in while a job is read, climb like the logo while it is done, and settle into a check. The mascot is only on the front page; everywhere else Hardy wears the logo.
+- **Help** is at `#help`, also when signed out. **Browser messages** for a finished or stuck job are switched on in Preferences.

@@ -72,7 +72,7 @@ export async function requireMember(req: Req, allowAgent = false): Promise<Princ
   if (!p) throw new HttpError(401, 'sign_in', allowAgent ? 'Send a valid agent token or session in the Authorization header.' : 'Sign in first.')
   const m = await getStore().memberById(p.memberId)
   if (!m || m.project_id !== p.projectId) throw new HttpError(401, 'sign_in', 'Sign in first.')
-  if (p.stamp && p.stamp !== stampOf(m)) throw new HttpError(401, 'sign_in', 'Your PIN was changed. Sign in again.')
+  if (p.stamp && p.stamp !== stampOf(m)) throw new HttpError(401, 'sign_in', 'Your password was changed. Sign in again.')
   if (p.agentId) { const a = await getStore().agent(p.agentId); if (!a || a.member_id !== m.id) throw new HttpError(401, 'sign_in', 'This agent was disconnected in Aurora. Connect it again on the Agents page.') }
   return { ...principalOf(m), agent: p.agent, ...(p.agentId ? { agentId: p.agentId } : {}) }
 }

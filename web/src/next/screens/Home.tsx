@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { Dropdown } from '../../components/Dropdown'
-import Hardy from '../Hardy'
 import { creditsOf, hm, minutesOf, planOf, until } from '../plan'
 import { modelName } from '../flow'
-import { DotMatrix, Stream, still } from '../motion'
+import { Stream, WorkDots, still } from '../motion'
 import { useBranches } from './Projects'
 import { go, usePerson, useStore } from '../store'
 import { Do, Face, I, useAgent } from '../ui'
 import { HandCard } from './Review'
+import { workOf } from './Flow'
 import { Stuck } from './JobPage'
 import { Limits } from './Limits'
 import Chats, { useChatPanel } from './Chats'
@@ -32,19 +32,19 @@ function Mine({ text, fresh }: { text: string; fresh?: boolean }) {
 function Readout({ job, done }: { job: Job; done: () => void }) {
   const { data, all, project } = useStore(), agent = useAgent(), box = useRef<HTMLOListElement>(null), end = useRef(done); end.current = done
   const clash = useMemo(() => { const p = planOf(data.jobs, data.areas); return p.clashes.filter(c => c.second === job.id || c.first === job.id).length }, []), s = job.steps[0], a = s && agent(s.agent) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows: Array<[ReactNode, string, string]> = [
+  const [read, setRead] = useState(false), rows: Array<[ReactNode, string, string]> = [
     [I.note, 'Read your words', `${job.asked.length} ${job.asked.length === 1 ? 'thing' : 'things'} asked, ${job.guesses.length} filled in`],
     [I.folder, `Looked at ${project.name}`, job.seen ? `${job.seen} file names, from ${job.base ?? project.main ?? 'the main branch'}` : project.connected ? 'No file names came back' : 'File names are hidden until GitHub is connected'],
     [I.queue, 'Compared it with the open jobs', clash ? `${clash} share files, so I sorted the order` : 'No clash'],
     [I.check, 'Wrote the plan and the proof', `${job.steps.length} ${job.steps.length === 1 ? 'step' : 'steps'}, ${job.checks.length} checks${a ? `, ${a.name}, ${modelName(all, s.model, a.tool)}` : ''}`]]
   useLayoutEffect(() => {
     const el = box.current; if (!el) return
-    if (still()) { const t = setTimeout(() => end.current(), 500); return () => clearTimeout(t) }
+    if (still()) { setRead(true); const t = setTimeout(() => end.current(), 500); return () => clearTimeout(t) }
     const t = gsap.timeline({ onComplete: () => end.current() })
     ;[...el.children].forEach((li, i) => { const at = i * 0.36; t.fromTo(li, { y: 20, scale: 0.97, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.5, ease: 'expo.out' }, at).to(li.querySelector('.sp'), { rotation: 360, duration: 0.3, ease: 'none' }, at).set(li.querySelector('.sp'), { opacity: 0 }, at + 0.3).fromTo(li.querySelector('.ok'), { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(2.6)' }, at + 0.3) })
-    t.to({}, { duration: 0.35 }); return () => { t.kill() }
+    t.call(() => setRead(true)).to({}, { duration: 0.75 }); return () => { t.kill() }
   }, [])
-  return <div className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b"><ol className="tk-tools" ref={box}>{rows.map(([icon, t, d]) => <li key={t}><span className="ic">{icon}</span><span className="grow"><b>{t}</b><span className="cap">{d}</span></span><span className="tk-mark"><i className="sp" /><span className="ok">{I.check}</span></span></li>)}</ol></div></div>
+  return <div className="tk-hardy"><WorkDots state={read ? 'done' : 'in'} size={44} label={read ? 'Read' : 'Reading your job'} /><div className="tk-b"><ol className="tk-tools" ref={box}>{rows.map(([icon, t, d]) => <li key={t}><span className="ic">{icon}</span><span className="grow"><b>{t}</b><span className="cap">{d}</span></span><span className="tk-mark"><i className="sp" /><span className="ok">{I.check}</span></span></li>)}</ol></div></div>
 }
 
 /** One job in the conversation: what the person said, then where it stands, then what Hardy and the agents said last. */
@@ -55,8 +55,8 @@ function Talk({ job, message }: { job: Job; message: () => void }) {
   const dots = <span className="tk-dots" role="img" aria-label={`${done} of ${job.steps.length} steps done`}>{job.steps.map(s => <i key={s.id} className={s.state} />)}</span>
   return (<>
     <div className="tk-me"><p>{job.ask}</p></div>
-    <div className="tk-hardy">{job.state === 'working' ? <Hardy mood={off ? 'sleep' : 'work'} fill={done / job.steps.length} size={46} label={`${done} of ${job.steps.length} steps done`} /> : <Face who="hardy" size={34} />}<div className="tk-b">
-      {job.state === 'draft' && <><p>I have read it. About {hm(minutesOf(job))} of work and {creditsOf(job)} credits. Nothing has started.</p><div className="tk-act"><button className="n-btn go sm" onClick={() => go('review-' + job.id)}>Open the card</button></div></>}
+    <div className="tk-hardy">{['queued', 'working', 'ready', 'stuck'].includes(job.state) ? <WorkDots state={off && job.state === 'working' ? 'rest' : workOf(job)} fill={done / job.steps.length} size={44} label={job.state === 'working' ? `${done} of ${job.steps.length} steps done` : undefined} /> : <Face who="hardy" size={34} />}<div className="tk-b">
+      {job.state === 'draft' && <><p>I have read it. About {hm(minutesOf(job))} of work. You pay Aurora {job.spend.find(s => s.who === 'hardy')!.credits} credits. Nothing has started.</p><div className="tk-act"><button className="n-btn go sm" onClick={() => go('review-' + job.id)}>Open the card</button></div></>}
       {job.state === 'queued' && <><p><b>{job.title}</b> is in line{first ? ` behind "${first.title}"` : ''}. It starts by itself.</p><div className="tk-act"><Do className="n-btn sm" run={() => act.stop(job.id)}>Take it out</Do><button className="n-btn sm quiet" onClick={() => go('queue')}>See the queue</button></div></>}
       {job.state === 'working' && <section className="tk-run" aria-label={`${job.title}, running`}><header><b>{job.title}</b>{dots}</header>
         <p>Step {at + 1} of {job.steps.length}: {step?.title}{a && <span className="cap"> with {a.name.replace(/^Your/, 'your')}</span>}</p>
@@ -119,12 +119,12 @@ export default function Home({ card, words, chat, hand: start0 }: { card?: strin
     setReading(r.id); if (r.talk && r.talk !== from) go('chat-' + r.talk)
   }
   const enter = () => (mode === 'ask' ? ask() : send()), said = lines[lines.length - 1]?.who === 'hardy' ? lines[lines.length - 2] : undefined
-  const start = useMemo(() => [{ done: data.agents.some(a => a.owner === data.me), to: 'agents', b: 'Connect your Claude Code or Codex' }, { done: !!data.repo, to: 'team', b: 'Link your GitHub project' }, { done: data.email.checked || !data.on.mail, to: 'preferences-account', b: 'Check your email address' }], [data]), left = start.filter(s => !s.done)
+  const start = useMemo(() => [{ done: data.agents.some(a => a.owner === data.me && a.seenAt), to: 'agents', b: data.agents.some(a => a.owner === data.me) ? 'Start the helper on your computer' : 'Connect your Claude Code or Codex' }, { done: !!data.repo, to: 'team', b: 'Link your GitHub project' }, { done: data.email.checked || !data.on.mail, to: 'preferences-account', b: 'Check your email address' }], [data]), left = start.filter(s => !s.done)
   return (
     <div className={'hm-wrap' + (panel.open ? ' open' : '')}>{panel.open && <Chats at={at} close={() => panel.set(false)} small={panel.small} />}{!panel.open && <button type="button" className="n-btn sm hm-chats" aria-label="Open your chats" onClick={() => panel.set(true)}>{I.past} Chats{all.talks.length > 0 && <i>{all.talks.length}</i>}</button>}<div className="hm">
       <div className="hm-top"><span className="hm-name">{tk?.title}</span>{any && !panel.open && <button type="button" className="n-btn sm quiet" onClick={() => { seen.delete(''); again(n => n + 1); go('home') }}>{I.plus} New chat</button>}</div>
       {lost ? <div className="hm-empty"><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
-        : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><DotMatrix glyph="glass" size={64} turn /><p>Opening the chat</p></div>
+        : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><WorkDots state="in" size={64} label="Opening the chat" /><p>Opening the chat</p></div>
         : !any ? <div className="hm-empty"><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
         {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</div>
         : <div className="hm-talk" aria-live="polite">
@@ -133,7 +133,7 @@ export default function Home({ card, words, chat, hand: start0 }: { card?: strin
               : reading === x.id ? <div key={l.id} className="tk-pair"><Mine text={l.text} /><Readout job={x} done={() => { setReading(null); go('review-' + x.id) }} /></div> : <Talk key={l.id} job={x} message={() => { setTo(x.id); box.current?.focus() }} /> })}
           {said && !busyHere && mode !== 'hand' && !said.job && <button type="button" className="n-btn sm quiet hm-turn" onClick={() => { setText(said.text); setTo(''); setHand(true); box.current?.focus() }}>{I.hand} Make this a handover</button>}
           {draft && !jobs.includes(draft) && <Talk job={draft} message={() => { setTo(draft.id); box.current?.focus() }} />}
-          {busyHere && <div className="tk-pair"><Mine text={busyHere.text} fresh /><div className="tk-hardy think"><DotMatrix glyph={busyHere.kind === 'job' ? 'glass' : 'arrow'} size={46} turn /><div className="tk-b"><p className="tk-think">{busyHere.kind === 'say' ? 'Passing it on' : busyHere.kind === 'ask' ? 'Thinking' : 'Reading your job and working out exactly what you mean'}</p>{busyHere.kind === 'job' && <div className="tk-act"><button className="n-btn sm quiet" onClick={() => { gone.current = true; setText(busyHere.text); setBusy(null) }}>Cancel</button></div>}</div></div></div>}
+          {busyHere && <div className="tk-pair"><Mine text={busyHere.text} fresh /><div className="tk-hardy think"><WorkDots state={busyHere.kind === 'job' ? 'in' : 'work'} size={44} label={busyHere.kind === 'job' ? 'Taking it in' : 'Thinking'} /><div className="tk-b"><p className="tk-think">{busyHere.kind === 'say' ? 'Passing it on' : busyHere.kind === 'ask' ? 'Thinking' : 'Reading your job and working out exactly what you mean'}</p>{busyHere.kind === 'job' && <div className="tk-act"><button className="n-btn sm quiet" onClick={() => { gone.current = true; setText(busyHere.text); setBusy(null) }}>Cancel</button></div>}</div></div></div>}
           <div ref={end} className="hm-end" /></div>}
       <div className="hm-dock"><form className={`hm-box${nudge ? ' nudge' : ''}${mode === 'hand' ? ' hand' : ''}`} onSubmit={e => { e.preventDefault(); void enter() }}>
         {change && <p className="hm-note cap">Changing the words of "{change.title}". <button type="button" className="n-a" onClick={() => { setText(''); back() }}>Cancel</button></p>}

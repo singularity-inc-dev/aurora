@@ -10,7 +10,7 @@ import { getStore } from './_lib/store.js'
 import { builtOnRefusal, startReady } from './_lib/jobs.js'
 import { taskView } from './_lib/view.js'
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+const cap = (s: string) => s.replace(/(^|[ '’.])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 
 /** The only code in the app that merges. Once, by the owner, for the exact commit handed back. */
 export default route(['POST'], async req => {
@@ -58,7 +58,7 @@ export default route(['POST'], async req => {
       throw e
     }
   }
-  await appendLedger(store, { who: cap(approver), what: `Approved and merged "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval', project_id: me.projectId })
+  await appendLedger(store, { who: cap(approver), what: `${real ? 'Approved and merged' : 'Approved, not merged on GitHub:'} "${t.title}"${real} (${t.pr_ref ?? t.branch})`, allowed_by: cap(approver), model: 'none', kind: 'approval', project_id: me.projectId })
   if (t.card) await startReady(store, me.projectId)
   const why = !linked ? 'GitHub not linked' : !appConfigured() ? 'real merges are not switched on for this Aurora server yet' : !installation ? 'GitHub not connected' : 'this task has no branch on GitHub'
   return { body: { task: taskView(done), ledgerOnly: !real, message: real ? `Merged${real}. ${t.title} is in ${into ?? 'the default branch'}.` : `Recorded in ledger only, ${why}. Nothing was merged on GitHub.` } }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { Dropdown } from '../../components/Dropdown'
-import { HardyHead } from '../Hardy'
+import Logo from '../../components/Logo'
+import { WorkDots, type Work } from '../motion'
 import { creditsOf, hm, minutesOf, until, when } from '../plan'
 import { allGraph, extent, jobGraph, wire, type Fact, type GNode, type Graph, type Icon } from '../graph'
 import { ringOf, stagesOf, watched } from '../flow'
@@ -17,6 +18,9 @@ export function MiniFlow({ job }: { job: Job }) {
   const s = stagesOf(job)
   return <ol className="fb-line" aria-label={s.map(x => `${x.label}: ${STATE[x.state]}`).join(', ')}>{s.map((x, i) => <li key={x.id} className={x.state + (x.state === 'now' && job.state !== 'working' ? ' rest' : '')} title={x.label}>{i > 0 && <i className="ln" />}<b /></li>)}</ol>
 }
+/** What the work sign shows for a job. */
+export const workOf = (j: Job): Work => ({ draft: 'rest', queued: 'rest', working: 'work', ready: 'done', stuck: 'stuck', approved: 'done', declined: 'rest' } as const)[j.state]
+export const doneOf = (j: Job) => j.steps.filter(s => s.state === 'done').length / Math.max(1, j.steps.length)
 const saying = (j: Job) => { const s = stagesOf(j).find(x => x.state === 'now' || x.state === 'bad'); return j.state === 'working' ? `Step ${j.steps.indexOf(s?.step ?? j.steps[0]) + 1} of ${j.steps.length}: ${s?.label ?? ''}` : JOB_WORD[j.state] }
 
 /** Under the top line of every page while something is on its way. One press opens the whole picture. */
@@ -26,7 +30,7 @@ export function FlowBar() {
   const turn = (d: number) => setAt(list[(i + d + list.length) % list.length].id)
   return (
     <section className={'fb ' + j.state} aria-label="Where your handovers are">
-      <a className="fb-in" href={'#flow-' + j.id} aria-label={`${j.title}. ${saying(j)}. Open the whole workflow`}><span className="fb-txt"><b>{j.title}</b><span key={saying(j)}>{saying(j)}</span></span><MiniFlow job={j} />{j.state === 'working' && <span className="fb-left num">{hm(minutesOf(j))} left</span>}</a>
+      <a className="fb-in" href={'#flow-' + j.id} aria-label={`${j.title}. ${saying(j)}. Open the whole workflow`}><WorkDots state={workOf(j)} fill={doneOf(j)} size={30} /><span className="fb-txt"><b>{j.title}</b><span key={saying(j)}>{saying(j)}</span></span><MiniFlow job={j} />{j.state === 'working' && <span className="fb-left num">{hm(minutesOf(j))} left</span>}</a>
       {list.length > 1 && <span className="fb-more num"><button type="button" aria-label="The one before" onClick={() => turn(-1)}>{I.left}</button>{i + 1}/{list.length}<button type="button" aria-label="The next one" onClick={() => turn(1)}>{I.right}</button></span>}
       <a className="fb-open" href={'#flow-' + j.id} title="Open the whole workflow">{I.grow}<span>Expand</span></a>
     </section>)
@@ -38,7 +42,7 @@ const WORD = { done: 'done', now: 'working now', rest: 'waits for a person', wai
 
 /** One box on the canvas. The words stand under it, as the line runs through the middle of the box. */
 function Box({ n, i, on, pick }: { n: GNode; i: number; on: boolean; pick: () => void }) {
-  const inside = n.icon === 'hardy' ? <HardyHead size={38} /> : n.shape === 'wide' || (n.shape === 'dot' && n.who) ? <Face who={n.who ?? 'someone'} size={n.shape === 'dot' ? 30 : 34} /> : PIC[n.icon as Exclude<Icon, 'hardy'>]
+  const inside = n.icon === 'hardy' ? <Logo size={28} /> : n.shape === 'wide' || (n.shape === 'dot' && n.who) ? <Face who={n.who ?? 'someone'} size={n.shape === 'dot' ? 30 : 34} /> : PIC[n.icon as Exclude<Icon, 'hardy'>]
   return (
     <button type="button" className={`wf-n ${n.shape} ${n.state}${on ? ' on' : ''}`} data-node={n.id} aria-pressed={on} aria-label={`${n.label}. ${n.sub ?? ''}. ${WORD[n.state]}`} onClick={pick} style={{ left: n.x, top: n.y, width: n.w, height: n.h, '--i': i } as CSSProperties}>
       <span className="wf-ic">{inside}{n.state === 'now' && n.shape !== 'dot' && <i className="wf-spin" />}</span>
@@ -119,7 +123,7 @@ export default function Flow({ id }: { id?: string }) {
       <header className="wf-head"><h1>Workflow</h1><span className="n-dd"><label className="vh" htmlFor="wf-w">Which handover</label><Dropdown id="wf-w" label="Which handover" value={key} onChange={v => go('flow-' + v)} options={[{ value: 'all', label: `Everything in ${project.name}`, hint: `${every.length}` }, ...every.map(j => ({ value: j.id, label: j.title, hint: JOB_WORD[j.state] }))]} /></span>{job && <Tag s={job.state}>{JOB_WORD[job.state]}</Tag>}
         <span className="grow" />{job && <button type="button" className="n-btn quiet" aria-pressed={sum && !n} onClick={() => { setOn(null); setSum(!(sum && !n)) }}>Summary</button>}{job && <button type="button" className="n-btn" aria-pressed={play > 0} onClick={() => { setOn(null); setPlay(p => (p > 0 ? 0 : p + 1)) }}>{play > 0 ? <>{I.stop} End replay</> : <>{I.play} Replay</>}</button>}{job ? <button type="button" className="n-btn wf-every" onClick={() => go('flow-all')}>{I.space} Everything</button> : null}{job && <button className="n-btn" onClick={() => go('job-' + job.id)}>Open the job</button>}{job && mine && job.state === 'working' && <Do className="n-btn stop" wait="Stopping" run={() => act.stop(job.id)}>{I.stop} Stop</Do>}</header>
       <div className={'wf-body' + (n || (job && sum) ? '' : ' one')}><Canvas g={g} id={key} on={on} pick={setOn} replay={play} stopReplay={() => setPlay(0)} />
-        {n ? <aside className="wf-side" aria-label={n.label} key={n.id}><header><span className={'wf-ic ' + n.state}>{n.icon === 'hardy' ? <HardyHead size={24} /> : PIC[n.icon as Exclude<Icon, 'hardy'>]}</span><div className="grow"><h2>{n.label}</h2><span className="cap">{WORD[n.state]}{n.at ? `, ${when(n.at)}` : ''}</span></div><button type="button" className="rv-x" aria-label="Close" onClick={() => setOn(null)}>{I.x}</button></header>
+        {n ? <aside className="wf-side" aria-label={n.label} key={n.id}><header><span className={'wf-ic ' + n.state}>{n.icon === 'hardy' ? <Logo size={17} /> : PIC[n.icon as Exclude<Icon, 'hardy'>]}</span><div className="grow"><h2>{n.label}</h2><span className="cap">{WORD[n.state]}{n.at ? `, ${when(n.at)}` : ''}</span></div><button type="button" className="rv-x" aria-label="Close" onClick={() => setOn(null)}>{I.x}</button></header>
           <div className="wf-facts"><Facts title="What went in" list={n.inn} />{n.did && <section><h3>What happens here</h3><p>{n.did}</p></section>}<Facts title="What came out" list={n.out} /></div>
           <footer>{other && <><button className="n-btn go sm" onClick={() => go('flow-' + other.id)}>Look inside</button><button className="n-btn sm" onClick={() => go((other.state === 'draft' && other.owner === data.me ? 'review-' : other.state === 'ready' && other.owner === data.me ? 'result-' : 'job-') + other.id)}>{other.state === 'draft' && other.owner === data.me ? 'Open the card' : other.state === 'ready' && other.owner === data.me ? 'See the proof' : 'Open the job'}</button></>}
             {job && mine && n.id === 'go' && job.state === 'draft' && <button className="n-btn go sm" onClick={() => go('review-' + job.id)}>Open the card</button>}{job && ['proof', 'you'].includes(n.id) && ['ready', 'approved', 'declined'].includes(job.state) && <button className={'n-btn sm' + (job.state === 'ready' && mine ? ' go' : '')} onClick={() => go('result-' + job.id)}>See the proof</button>}
