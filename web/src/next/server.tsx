@@ -94,7 +94,12 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
         const r = await api<Record<string, any>>(`/team?action=${action}`, { method: 'POST', body: action === 'repo' || action === 'github-connect' ? { project: at.current, ...body } : { stay: staying(), ...body } }, 30_000); if (!r.ok) return bad(r)
         if (r.data.token && r.data.me) enter(r.data as unknown as Signed); if (done) setSay({ kind: 'ok', text: done }); await load(); return r.data
       },
-      pay: async (kind, seats) => !!(await leave('/billing/checkout', kind === 'seats' ? { kind, seats } : { kind })), billing: async () => !!(await leave('/billing/portal', {})),
+      look: load,
+      pay: async (kind, seats) => {
+        const r = await api<{ url?: string; changed?: number }>('/billing/checkout', { method: 'POST', body: kind === 'seats' ? { kind, seats } : { kind } }, 30_000); if (!r.ok) { bad(r); return null }
+        if (r.data.url) { location.href = r.data.url; return 'gone' }
+        setSay({ kind: 'ok', text: `Changed to ${r.data.changed} seats. Stripe adjusts your next bill.` }); await load(); return 'changed'
+      }, billing: async () => !!(await leave('/billing/portal', {})),
       signOut: () => { setSession(null); go('signin') },
     }
   }, [load])

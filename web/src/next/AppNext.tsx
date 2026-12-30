@@ -8,7 +8,9 @@ import Top from './Top'
 import { usedPart } from './alert'
 import { Lane } from './light'
 import { Face, I, ThemeSwitch } from './ui'
-import { Agents, Credits, Paid, Pay, Plans, Preferences, TeamPage } from './screens/Account'
+import { Agents, Credits, Preferences, TeamPage } from './screens/Account'
+import { Billing, Cancelled, Paid, Pay, Plans } from './screens/Billing'
+import { Lost, Safe } from './screens/Lost'
 import { LedgerPage, Reports, Results } from './screens/Daily'
 import HomeScreen from './screens/Home'
 import JobPage from './screens/JobPage'
@@ -34,13 +36,13 @@ const SET = [['projects', 'Project map', I.map], ['team', 'Team and agents', I.t
 /** Pages that answer the same question share one place in the menu and one row of tabs. */
 const TABS: Record<string, ReadonlyArray<readonly [string, string, ReactNode]>> = {
   overview: [['overview', 'Now', I.pulse], ['insights', 'Insights', I.chart]], space: [['space', 'Board', I.space], ['live', 'Live code', I.live], ['queue', 'Queue', I.queue], ['flow', 'Workflow', I.flow]], results: [['results', 'Finished jobs', I.sun], ['reports', 'Reports', I.report], ['ledger', 'Ledger', I.ledger]],
-  projects: [['projects', 'Map', I.map], ['memory', 'Memory', I.note]], team: [['team', 'People', I.team], ['agents', 'Agents', I.agents]], credits: [['credits', 'Credits', I.credits], ['plans', 'Plans', I.report]],
+  projects: [['projects', 'Map', I.map], ['memory', 'Memory', I.note]], team: [['team', 'People', I.team], ['agents', 'Agents', I.agents]], credits: [['credits', 'Credits', I.credits], ['plans', 'Plans', I.report], ['billing', 'Billing', I.ledger]],
   connections: [['connections', 'Where reports go', I.link], ['rules', 'Rules', I.ledger], ['limits', 'Limits', I.gear], ['account', 'Account', I.team], ['health', 'Health', I.shield]] }
 const PAGES: Array<readonly [string, string, ReactNode]> = [...[...WORK, ...SET].filter(x => !['team', 'connections'].includes(x[0])), ['team', 'Team', I.team], ['connections', 'Where reports go', I.link], ...Object.values(TABS).flatMap(t => t.slice(1))]
-const UNDER: Record<string, string> = { insights: 'overview', map: 'projects', memory: 'projects', chat: 'home', review: 'home', handover: 'home', job: 'space', live: 'space', queue: 'space', flow: 'space', result: 'results', reports: 'results', ledger: 'results', agents: 'team', plans: 'credits', pay: 'credits', paid: 'credits', rules: 'connections', limits: 'connections', account: 'connections', health: 'connections' }
+const UNDER: Record<string, string> = { insights: 'overview', map: 'projects', memory: 'projects', chat: 'home', review: 'home', handover: 'home', job: 'space', live: 'space', queue: 'space', flow: 'space', result: 'results', reports: 'results', ledger: 'results', agents: 'team', plans: 'credits', pay: 'credits', paid: 'credits', cancelled: 'credits', billing: 'credits', rules: 'connections', limits: 'connections', account: 'connections', health: 'connections' }
 /** Addresses from older emails and bookmarks still open the right page. */
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }, PREFS = ['reports', 'rules', 'limits', 'account']
-const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your password', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', review: 'Review', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', chat: 'Chat', help: 'Help', ...Object.fromEntries(PAGES.map(x => [x[0], x[1]])) }
+const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your password', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', cancelled: 'Not paid', review: 'Review', handover: 'Hand over', map: 'Project map', chat: 'Chat', help: 'Help', ...Object.fromEntries(PAGES.map(x => [x[0], x[1]])) }
 
 const useCounts = (): Record<string, number> => { const { data } = useStore(); return { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, space: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
 const THIN = 'aurora-side-thin'
@@ -78,11 +80,11 @@ export function Inside({ name, arg }: { name: string; arg: string }) {
     case 'results': return <Results />; case 'result': return <Results id={arg} />; case 'reports': return <Reports id={arg} />; case 'ledger': return <LedgerPage />
     case 'space': return <Space />; case 'live': return <LivePage />; case 'flow': return <Flow id={arg} />; case 'projects': return <Projects />; case 'map': return <CodeMap key={arg} id={arg} />
     case 'agents': return <Agents />; case 'team': return <TeamPage />; case 'credits': return <Credits />; case 'plans': return <Plans />
-    case 'pay': return <Pay key={arg} what={arg === 'credits' ? 'credits' : 'seats'} />; case 'paid': return <Paid />; case 'help': return <Help />; case 'overview': return <Overview />; case 'insights': return <Insights />; case 'keys': return <Keys />; case 'health': return <Health />; case 'schedule': return <Schedule />; case 'memory': return <Memory />
-    case 'connections': case 'rules': case 'limits': case 'account': return <Preferences key={name} tab={name} />; default: return <HomeScreen />
+    case 'pay': return <Pay key={arg} what={arg === 'credits' ? 'credits' : 'seats'} />; case 'paid': return <Paid />; case 'cancelled': return <Cancelled />; case 'billing': return <Billing />; case 'help': return <Help />; case 'overview': return <Overview />; case 'insights': return <Insights />; case 'keys': return <Keys />; case 'health': return <Health />; case 'schedule': return <Schedule />; case 'memory': return <Memory />
+    case 'connections': case 'rules': case 'limits': case 'account': return <Preferences key={name} tab={name} />; case 'home': return <HomeScreen />; default: return <Lost />
   } }
   if (name === 'setup') return <Setup />
-  const at = UNDER[name] ?? (NAMES[name] ? name : 'home')
+  const at = UNDER[name] ?? (NAMES[name] ? name : 'none')
   return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={PAGES} /><FlowBar /><main className="n-main"><Sub at={at} name={name} /><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
 }
 export function where(page: string) {
@@ -93,9 +95,10 @@ export function where(page: string) {
 }
 
 /** The whole site. The address decides the page; a page that needs an account shows the sign-in first and then opens. */
-export default function AppNext({ note }: { note?: ReactNode }) {
+export default function AppNext({ note }: { note?: ReactNode }) { return <Safe><Site note={note} /></Safe> }
+function Site({ note }: { note?: ReactNode }) {
   const s = useSession(), { name, arg } = where(usePage())
-  useEffect(() => { document.title = name ? `${NAMES[name] ?? 'Home'} · Aurora` : 'Aurora. Hand over the job, come back to it done' }, [name])
+  useEffect(() => { document.title = name ? `${NAMES[name] ?? 'Not found'} · Aurora` : 'Aurora. Hand over the job, come back to it done' }, [name])
   useEffect(() => { if (s && (name === 'signin' || name === 'signup')) go('home') }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!name) return <Landing />
   if (name === 'privacy') return <Privacy />

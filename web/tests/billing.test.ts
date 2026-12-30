@@ -32,6 +32,7 @@ function mockStripe() {
     if (u.pathname === '/v1/prices' && method === 'GET') { const k = u.searchParams.get('lookup_keys[0]')!; return ok({ data: prices.has(k) ? [{ id: prices.get(k) }] : [] }) }
     if (u.pathname === '/v1/prices') { const k = new URLSearchParams(body).get('lookup_key')!; prices.set(k, 'price_' + k); return ok({ id: 'price_' + k }) }
     if (u.pathname === '/v1/checkout/sessions') return ok({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
+    if (u.pathname.startsWith('/v1/subscriptions/')) return ok({ items: { data: [{ id: 'si_1' }] } })
     if (u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/session/test_1' })
     return new Response('{}', { status: 404 })
   }))
@@ -60,6 +61,18 @@ describe('checkout', () => {
     expect(s.get('mode')).toBe('subscription'); expect(s.get('line_items[0][quantity]')).toBe('3'); expect(s.get('subscription_data[metadata][team_id]')).toBe(TEAM_ID)
     expect((await call('checkout', 'POST', { kind: 'seats', seats: 0 }, signedIn)).json.code).toBe('bad_seats')
     expect((await call('checkout', 'POST', { kind: 'seats', seats: 2.5 }, signedIn)).json.code).toBe('bad_seats')
+  })
+  it('a team that already pays changes its seats and never gets a second subscription', async () => {
+    const calls = mockStripe(), store = getStore()
+    await hook({ id: 'evt_s', type: 'checkout.session.completed', created: 1_800_000_000, data: { object: { mode: 'subscription', customer: 'cus_1', subscription: 'sub_1', client_reference_id: TEAM_ID, metadata: { team_id: TEAM_ID, kind: 'seats', seats: 3 } } } })
+    expect((await store.credits(TEAM_ID))!.seats).toBe(3)
+    const r = await call('checkout', 'POST', { kind: 'seats', seats: 5 }, signedIn); expect(r.status).toBe(200); expect(r.json.changed).toBe(5); expect(r.json.url).toBeUndefined()
+    expect(calls.some(c => c.url === '/v1/checkout/sessions')).toBe(false)
+    const s = new URLSearchParams(calls.find(c => c.method === 'POST' && c.url === '/v1/subscriptions/sub_1')!.body); expect(s.get('items[0][id]')).toBe('si_1'); expect(s.get('items[0][quantity]')).toBe('5')
+  })
+  it('a slow payment that works later adds the credits', async () => {
+    const before = await balance(), late = creditsEvent('evt_late', 'paid'); await hook(creditsEvent('evt_wait', 'unpaid')); expect(await balance()).toBe(before)
+    await hook({ ...late, type: 'checkout.session.async_payment_succeeded' }); expect(await balance()).toBe(before + 500)
   })
   it('refuses a live key and never echoes the key', async () => {
     process.env.STRIPE_SECRET_KEY = 'sk_live_SHOULD_NEVER_APPEAR'

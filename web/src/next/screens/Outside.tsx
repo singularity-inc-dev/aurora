@@ -10,9 +10,9 @@ import { Connect, Github } from './Account'
 import { ReviewCard } from './Review'
 
 export const Lockup = ({ size = 26, to = '#' }: { size?: number; to?: string }) => <a className="n-brand" href={to} aria-label="Aurora"><Brand size={size} noPill home={x => x} /></a>
-/** Outside the app. The narrow ones share the page with the aurora, coloured by its real heights. */
+/** Outside the app. The narrow ones share the page with the aurora. */
 export const Frame = ({ children, wide }: { children: ReactNode; wide?: boolean }) => wide ? <><header className="o-top"><Lockup /><ThemeSwitch /></header><main className="o-mid wide">{children}</main></>
-  : <div className="o-two"><div><header className="o-top"><Lockup /><ThemeSwitch /></header><main className="o-mid">{children}</main></div><aside aria-hidden="true"><Curtain low={0.9} /><ol>{[['Above 150 miles', 'Red'], ['Up to 150 miles', 'Green'], ['Above 60 miles', 'Violet'], ['Up to 60 miles', 'Blue']].map(([m, c]) => <li key={c} className={c.toLowerCase()}><span>{c}</span>{m}</li>)}</ol></aside></div>
+  : <div className="o-two"><div><header className="o-top"><Lockup /><ThemeSwitch /></header><main className="o-mid">{children}</main></div><aside aria-hidden="true"><Curtain low={0.9} /></aside></div>
 const Err = ({ children }: { children: ReactNode }) => (children ? <p className="n-say bad" role="alert">{children}</p> : null)
 type Signed = Parameters<typeof enter>[0]
 /** An invite that was opened before the person had an account. It is used once they are in. */
@@ -106,7 +106,7 @@ export function Landing() {
         <div className="h-shot"><ReviewCard job={CARD} /></div>
         <ol className="h-steps">{[['Hand over', 'Say what you want finished. Check what Hardy understood. Say yes and log off.'], ['Hardy runs the night', 'It splits the job, picks the agents, checks each step and sends back anything that fails.'], ['Decide once', 'One page of proof in the morning. Approve it, or say why not and Hardy remembers.']].map(([b, t], i) => <li key={b}><i>{i + 1}</i><b>{b}</b><span>{t}</span></li>)}</ol></div></section>
       <section className="h-sec" id="who"><div className="h-w"><h2>The same Aurora, alone or as a team.</h2><div className="h-two"><div><h3>On your own</h3><p>Get your Saturday back. Bring the plans you already pay for, line up several jobs, and let Hardy work out the order.</p></div><div><h3>With your team</h3><p>Everyone brings their own agent. When two jobs touch the same files, Hardy spots it before the work starts and decides which goes first.</p></div></div></div></section>
-      <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $25 a person each month. Your agents keep using the plan you already have.</p></div></section>
+      <section className="h-sec" id="cost"><div className="h-w"><h2>Free while we are in pilot.</h2><p className="lead">After that, the price we are testing is $19 a person each month. Your agents keep using the plan you already have.</p></div></section>
       <section className="h-sec" id="faq"><div className="h-w h-faq"><h2>Questions</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
     </main>
     <footer className="h-foot"><div className="h-w"><span>Aurora, by Singularity. In beta.</span><a href="#help">Help</a><a href="#terms">Terms</a><a href="#privacy">Privacy</a></div></footer>

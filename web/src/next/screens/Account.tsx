@@ -6,10 +6,8 @@ import { when } from '../plan'
 import { go, usePerson, useStore } from '../store'
 import { wantNotice, wantsNotice } from '../notice'
 import { Copy, Do, Donut, Face, Field, Form, Head, I, Panel, Pick, Switch, Tabs, Tag, ThemeSwitch } from '../ui'
-import { Seal, WorkDots } from '../motion'
+import { WorkDots } from '../motion'
 import type { Agent, Channel, Data } from '../types'
-
-const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
 
 /** The lines to paste in a terminal. The key is shown once, here, and never again, so they stay until the helper has called in. */
 export function Connect({ again: first, done }: { again?: Agent; done?: () => void }) {
@@ -108,43 +106,14 @@ export function TeamPage() {
 export function Credits() {
   const { data, act } = useStore(), c = data.credits, used = data.jobs.filter(j => j.startedAt), u = usedPart(c), [line, setLine] = useState(creditLine())
   return (<>
-    <Head title="Credits" sub="These pay for Hardy. Your agents use your own plan."><button className="n-btn" onClick={() => go('plans')}>See plans</button><button className="n-btn go" onClick={() => go('pay-credits')}>Buy credits</button></Head>
+    <Head title="Credits" sub="These pay for Hardy. Your agents use your own plan."><button className="n-btn go" onClick={() => go('pay-credits')}>Buy credits</button></Head>
     <div className="n-grid g-2">
       <Panel title="Hardy's credits" icon={I.credits} sub="Drag the marker to set when Aurora warns you"><Dial part={u.part} alert={line} setAlert={n => { setLine(n); setCreditLine(n) }} label={`${u.used} of ${u.all} credits used`}><b className="num">{c.left}</b><span className="cap">credits left</span></Dial><p className={'dial-say ' + (u.part * 100 >= line ? 'warn' : 'cap')}>{u.part * 100 >= line ? `You are past your line at ${line}%. ` : `Overview warns you at ${line}% used. `}Hardy refuses a job he cannot pay for, and never buys more by himself.</p></Panel>
       <Panel title="Used this month" icon={I.chart} sub="Hardy and the agents">{c.used.length ? <Donut rows={c.used} label="Used this month" /> : <p>Nothing yet. Your first job shows up here.</p>}<p className="cap" style={{ marginTop: 16 }}>Only Hardy's part comes from your credits. The agents' part is what they reported, so you can compare.</p></Panel>
     </div>
     {used.length > 0 && <Panel title="By job" icon={I.queue} sub="What each one used" flush><table className="n-table"><thead><tr><th>Job</th><th className="r">Hardy</th><th className="r">Agents, reported</th><th className="r">Agents' limit</th></tr></thead><tbody>{used.map(j => <tr key={j.id}><td><a href={'#job-' + j.id}>{j.title}</a></td><td className="r num">{j.spend.find(s => s.who === 'hardy')!.credits}</td><td className="r num">{j.agentSpent}</td><td className="r num">{j.cap}</td></tr>)}</tbody></table></Panel>}
-    <Panel title="Seats and receipts" icon={I.report} sub="Kept by Stripe"><div style={{ display: 'flex', alignItems: 'center', gap: 16 }}><span style={{ flex: 1 }}>{c.seats ? `${c.seats} ${c.seats === 1 ? 'seat' : 'seats'}, ${c.seatStatus ?? 'active'}.` : 'You are on the pilot. Everything is free until it ends.'}</span><Do run={() => act.billing()} disabled={!data.on.stripe}>Open Stripe</Do></div>{!data.on.stripe && <p className="cap" style={{ marginTop: 10 }}>You cannot pay yet. Everything is free during the pilot.</p>}</Panel>
   </>)
 }
-
-export function Plans() {
-  const { data } = useStore(), p = data.price, li = (t: string) => <li key={t}>{I.check}<span>{t}</span></li>, paid = data.credits.seats > 0
-  return (<>
-    <Head title="Plans" sub="Test prices. No real money moves while Aurora is in pilot." />
-    <div className="price">
-      <section className="n-panel"><h2>Pilot</h2><div className="amt">Free</div><ul>{['Every screen and every rule', 'Pilot credits for Hardy', 'Your own agents, your own plan'].map(li)}</ul><button className="n-btn" disabled>{paid ? 'You have moved on' : 'Your plan now'}</button></section>
-      <section className="n-panel pick"><h2>Aurora</h2><div className="amt num">{usd(p.seatCents)}<small>a person, each month</small></div><ul>{['As many handovers as you like', 'Claude Code and Codex', 'Checks, reports and the full ledger', 'Works for one person or a whole team'].map(li)}</ul><button className="n-btn go" onClick={() => go('pay-seats')}>{paid ? 'Change seats' : 'Choose Aurora'}</button></section>
-      <section className="n-panel"><h2>Credit pack</h2><div className="amt num">{usd(p.packCents)}<small>once</small></div><ul>{[`${p.packCredits} credits for Hardy`, 'Shared by the whole team', 'Set a limit for each job'].map(li)}</ul><button className="n-btn" onClick={() => go('pay-credits')}>Buy a pack</button></section>
-    </div></>)
-}
-
-/** The order, then Stripe's own page. Aurora never asks for a card number itself. */
-export function Pay({ what }: { what: 'seats' | 'credits' }) {
-  const { data, act } = useStore(), [n, setN] = useState(Math.max(1, data.credits.seats || data.people.length)), seats = what === 'seats', unit = seats ? data.price.seatCents : data.price.packCents, count = seats ? n : 1
-  return (<>
-    <Head title={seats ? 'Pay for Aurora' : 'Buy credits'} sub="Check the order. You pay on Stripe's page, so Aurora never sees your card." />
-    <div className="n-grid g-32">
-      <Panel title="Order"><div className="n-col" style={{ gap: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}><span style={{ flex: 1 }}><b style={{ fontWeight: 600 }}>{seats ? 'Aurora, monthly' : `Credit pack, ${data.price.packCredits} credits`}</b><br /><span className="cap">{usd(unit)} {seats ? 'a person, each month' : 'paid once'}</span></span>
-          {seats && <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><button className="n-icon" aria-label="One fewer" disabled={n <= 1} onClick={() => setN(n - 1)}>-</button><b className="num" style={{ width: 34, textAlign: 'center' }} aria-live="polite">{n}</b><button className="n-icon" aria-label="One more" disabled={n >= 50} onClick={() => setN(n + 1)}>+</button></span>}</div>
-        <p className="cap">{seats ? 'Cancel any time on Stripe. Your ledger and your code stay yours.' : 'Credits do not run out at the end of the month.'}</p></div></Panel>
-      <Panel title="Total"><div className="sum num"><div><span className="cap">{count} x {usd(unit)}</span><span>{usd(count * unit)}</span></div><div className="tot"><span>{seats ? 'Each month' : 'Today'}</span><span>{usd(count * unit)}</span></div></div>
-        <Do className="n-btn go big full" disabled={!data.on.stripe} wait="Opening Stripe" run={() => act.pay(what, n)}>Continue to Stripe</Do><p className="cap" style={{ marginTop: 12 }}>{data.on.stripe ? 'Test mode. Use a Stripe test card; no real money moves.' : 'You cannot pay yet. Everything is free during the pilot.'}</p></Panel>
-    </div></>)
-}
-export const Paid = () => { const { data } = useStore(); return (
-  <div className="n-panel" style={{ maxWidth: 560, margin: '6vh auto 0', padding: 36 }}><Seal size={76} label="Paid" /><h1 style={{ font: "700 25px/1.25 'Space Grotesk',Inter,sans-serif", margin: '20px 0 8px' }}>Payment complete</h1><p className="cap">Stripe tells Aurora within a minute. You have {data.credits.left} credits{data.credits.seats ? ` and ${data.credits.seats} seats` : ''} right now.</p><div style={{ display: 'flex', gap: 10, marginTop: 26 }}><button className="n-btn go" onClick={() => go('handover')}>Hand something over</button><button className="n-btn" onClick={() => go('credits')}>See credits</button></div></div>) }
 
 /** Take your data with you, or leave for good. */
 function Mine() {

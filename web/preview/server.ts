@@ -62,6 +62,16 @@ function jobs(action: string, b: any): object | null {
   if (action === 'repeat') { if (b.repeat) d.repeats = b.remove ? d.repeats.filter(r => r.id !== b.repeat) : d.repeats.map(r => (r.id === b.repeat ? { ...r, on: b.on } : r)); else { const j = job(b.id), id = 'r' + uid(); j.repeat = id; d.repeats = [...d.repeats, { id, project: j.project, owner: d.me, title: j.title, days: b.days, time: b.time, tz: b.tz, next: new Date(Date.now() + 8 * 36e5).toISOString(), on: true, last: null, skipped: null }] } return {} }
   return null
 }
+let buying: { kind: 'seats' | 'credits'; seats?: number } | null = null
+const bill = (what: string) => log('Stripe', what, 'billing')
+/** What the stand-in for Stripe's page answers. */
+export const wants = () => buying
+export function settle(how: 'paid' | 'left' | 'failed') {
+  const b = buying; buying = null
+  if (how === 'left') { location.hash = 'cancelled'; return }
+  if (how === 'failed') { d.credits.seats ||= 3; d.credits.seatStatus = 'past_due'; bill('Subscription updated: 3 seats, past_due'); location.hash = 'billing'; return }
+  location.hash = 'paid'; setTimeout(() => { if (b?.kind === 'seats') { d.credits.seats = b.seats ?? 1; d.credits.seatStatus = 'active'; bill(`Seats activated: ${b.seats}`) } else { d.credits.left += 500; bill('Credit pack paid: 500 credits added') } }, 2500)
+}
 function answer(path: string, b: any): object {
   const u = new URL(path, 'http://x'), action = u.searchParams.get('action') ?? '', p = u.pathname.replace(/^.*\/api/, '')
   if (p === '/auth/signin') { d = structuredClone(sample); return signed() }
@@ -82,7 +92,8 @@ function answer(path: string, b: any): object {
   if (p === '/approve') { const j = job(b.taskId); j.state = 'approved'; log(me().name, `Approved and merged "${j.title}"`, 'approval'); return { ok: true, message: 'Approved. In this preview nothing is really merged.' } }
   if (p === '/reject') { const j = job(b.taskId); j.state = 'declined'; j.reason = b.reason; if (b.reason !== 'Declined') d.rules.push({ id: uid(), text: b.reason, from: me().name, at: new Date().toISOString() }); log(me().name, `Declined "${j.title}": ${b.reason}`, 'approval'); return { ok: true } }
   if (p === '/agent/token') { if (!b.agentId) d.agents.push({ id: uid(), project: b.project ?? 'first', live: false, owner: d.me, tool: b.tool === 'codex' ? 'Codex' : 'Claude Code', state: 'new', shared: false, seenAt: null }); return { ok: true, token: 'preview-key-that-does-nothing' } }
-  if (p === '/billing/checkout') { if (b.kind === 'credits') d.credits.left += 500; else d.credits.seats = b.seats; setTimeout(() => { location.hash = 'paid' }, 0); return no('In the real app Stripe opens now. This preview skips to the page you come back to.') }
+  if (p === '/billing/checkout') { if (b.kind === 'seats' && d.credits.seats) { d.credits.seats = b.seats; bill(`Subscription updated: ${b.seats} seats, active`); return { ok: true, changed: b.seats } } buying = b; return { ok: true, url: '#stripe' } }
+  if (p === '/billing/portal') return { ok: true, url: '#stripe' }
   if (p === '/health') return { ok: true, storageOk: true, geminiKeys: 1, chain: { ok: true }, schema: { ok: true, missingMigrations: [] }, githubApp: { configured: true }, email: { configured: false } }
   if (p === '/ledger') return { ok: true, chain: { ok: true, brokenAt: null } }
   if (p === '/handover') {

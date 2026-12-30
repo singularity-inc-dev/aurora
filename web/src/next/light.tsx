@@ -5,14 +5,14 @@ import { still } from './motion'
  * Aurora's one pattern: a grid of small cells of light. A cell is brighter where there is more of something, so the pattern always carries a number.
  * In the dark theme a cell is an upright tick, in the light theme a square that grows. Drawn on one canvas, only while it is on screen.
  */
-export type Hue = 'l' | 'a' | 'r' | 'b' | 'v' | 'g' | 'p'
+export type Hue = 'l' | 'a' | 'r'
 export type Lit = number | readonly [level: number, hue: Hue]
 export interface Cell { u: number; v: number; c: number; r: number; cols: number; rows: number; t: number }
 export type Draw = (x: Cell) => Lit
 /** The same number for the same cell every time, from 0 to 1. */
 export const grain = (c: number, r: number) => { const x = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453; return x - Math.floor(x) }
 export const soft = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
-const HUES: Hue[] = ['l', 'a', 'r', 'b', 'v', 'g', 'p'], FRAME = 1000 / 24
+const HUES: Hue[] = ['l', 'a', 'r'], FRAME = 1000 / 24
 
 export function Light({ draw, h, label, move = true, className = '', children }: { draw: Draw; h?: number; /** said to people who cannot see it; without one it is decoration */ label?: string; move?: boolean; className?: string; children?: ReactNode }) {
   const box = useRef<HTMLCanvasElement>(null), fn = useRef(draw), again = useRef(() => {}); fn.current = draw
@@ -20,7 +20,7 @@ export function Light({ draw, h, label, move = true, className = '', children }:
   useEffect(() => {
     const el = box.current, g = el?.getContext('2d'); if (!el || !g) return
     let w = 0, hh = 0, cols = 0, rows = 0, px = 4, py = 7, tick = true, pal: Record<string, string[]> = {}, seen = false, id = 0, last = 0
-    const look = () => { const s = getComputedStyle(el); tick = s.getPropertyValue('--cell').trim() !== 'square'; px = tick ? 4 : 6; py = tick ? 7 : 6; pal = Object.fromEntries(HUES.map(k => [k, [1, 2, 3, 4].map(n => s.getPropertyValue(`--${k === 'p' ? 'k' : k}${n}`).trim())])) }
+    const look = () => { const s = getComputedStyle(el); tick = s.getPropertyValue('--cell').trim() !== 'square'; px = tick ? 4 : 6; py = tick ? 7 : 6; pal = Object.fromEntries(HUES.map(k => [k, [1, 2, 3, 4].map(n => s.getPropertyValue(`--${k}${n}`).trim())])) }
     const size = () => { const b = el.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); w = b.width; hh = b.height; el.width = Math.round(w * d); el.height = Math.round(hh * d); g.setTransform(d, 0, 0, d, 0, 0); cols = Math.floor(w / px); rows = Math.floor(hh / py) }
     const paint = (now: number) => {
       const t = now / 1000, lots = new Map<string, number[]>(), ox = (w - cols * px) / 2, oy = (hh - rows * py) / 2; g.clearRect(0, 0, w, hh)
@@ -75,13 +75,13 @@ export function Sources({ n, on, h = 150 }: { n: number[]; on: number | null; h?
   }} />
 }
 
-/** The aurora itself, with its colours at the heights they really have: blue lowest, then violet, green, and red on top. */
+/** The aurora itself, in Aurora's own teals: brightest along its lower edge, fading as it climbs. */
 export function Curtain({ h, className, low = 0.86 }: { h?: number; className?: string; low?: number }) {
   return <Light h={h} className={className} draw={({ u, v, c, r, t }) => {
     const s = t * 0.16, edge = low + 0.07 * Math.sin(u * 5.2 + s) + 0.035 * Math.sin(u * 12 - s * 1.7), tall = 0.66 + 0.16 * Math.sin(u * 3.1 - s * 0.8 + 1), lift = (edge - v) / tall
     if (lift < 0 || lift > 1) return 0
-    const mix = lift + (grain(c + 5, r) - 0.5) * 0.09, fold = 0.5 + 0.5 * Math.sin(u * 46 + 7 * Math.sin(u * 4 + s) + s * 2), ray = 0.3 + 0.7 * fold * (0.65 + 0.35 * grain(c, 3)), hue: Hue = mix < 0.11 ? 'b' : mix < 0.21 ? 'v' : mix < 0.64 ? 'g' : 'p'
-    return [Math.pow(1 - lift, 0.75) * ray * (0.72 + 0.4 * grain(c, r + Math.floor(t * 2))), hue]
+    const fold = 0.5 + 0.5 * Math.sin(u * 46 + 7 * Math.sin(u * 4 + s) + s * 2), ray = 0.28 + 0.72 * fold * (0.65 + 0.35 * grain(c, 3))
+    return Math.pow(1 - lift, 1.15) * ray * (0.75 + 0.4 * grain(c, r + Math.floor(t * 2)))
   }} />
 }
 

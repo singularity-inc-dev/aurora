@@ -25,6 +25,7 @@ export async function effectOf(store: Store, ev: Obj): Promise<StripeEffect | nu
   const o: Obj = ev?.data?.object ?? {}
   const base = { event_id: String(ev.id), type: String(ev.type), created: iso(ev.created), credits: 0, seats: null as number | null, seat_status: null as string | null }
   switch (ev.type) {
+    case 'checkout.session.async_payment_succeeded': // a slow way to pay that worked after all
     case 'checkout.session.completed': {
       const team = await teamOf(store, o)
       if (o.mode === 'payment' && o.metadata?.kind === 'credits') {

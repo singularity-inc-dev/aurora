@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { creditLine, usedPart } from '../alert'
 import { Funnel, Lane, Light, Towers, grain } from '../light'
 import { hm, minutesOf } from '../plan'
+import { unpaid } from './Billing'
 import { go, usePerson, useStore } from '../store'
 import { NeedsList, useNeeds } from '../Top'
 import { Do, Face, Head, I, Panel, Pick, useAgent } from '../ui'
@@ -10,11 +11,11 @@ import type { Data, Job } from '../types'
 /** What is wrong, in one line, as a band that is as full as the trouble is big. It opens to what can be done. */
 function Trouble() {
   const { all, act } = useStore(), agent = useAgent(), [open, setOpen] = useState(false), c = usedPart(all.credits), line = creditLine()
-  const stuck = all.jobs.filter(j => j.state === 'stuck' && j.owner === all.me), asleep = all.jobs.filter(j => j.state === 'working' && j.owner === all.me && ['offline', 'new'].includes(agent(j.steps.find(s => s.state !== 'done')?.agent ?? null)?.state ?? '')), low = c.part * 100 >= line
-  const n = stuck.length + asleep.length + (low ? 1 : 0); if (!n) return null
-  const say = stuck.length ? `${stuck.length === 1 ? `"${stuck[0].title}" stopped` : `${stuck.length} jobs stopped`} and ${stuck.length === 1 ? 'needs' : 'need'} you` : asleep.length ? `${asleep.length === 1 ? `"${asleep[0].title}" waits` : `${asleep.length} jobs wait`} for a computer that is asleep` : `Hardy has used ${Math.round(c.part * 100)}% of your credits`, size = Math.min(1, (stuck.length * 2 + asleep.length + (low ? 1 : 0)) / Math.max(4, all.jobs.filter(j => ['working', 'queued', 'stuck'].includes(j.state)).length * 2))
+  const stuck = all.jobs.filter(j => j.state === 'stuck' && j.owner === all.me), asleep = all.jobs.filter(j => j.state === 'working' && j.owner === all.me && ['offline', 'new'].includes(agent(j.steps.find(s => s.state !== 'done')?.agent ?? null)?.state ?? '')), low = c.part * 100 >= line, owes = unpaid(all.credits.seatStatus)
+  const n = stuck.length + asleep.length + (low ? 1 : 0) + (owes ? 1 : 0); if (!n) return null
+  const say = owes ? 'Your last payment did not go through' : stuck.length ? `${stuck.length === 1 ? `"${stuck[0].title}" stopped` : `${stuck.length} jobs stopped`} and ${stuck.length === 1 ? 'needs' : 'need'} you` : asleep.length ? `${asleep.length === 1 ? `"${asleep[0].title}" waits` : `${asleep.length} jobs wait`} for a computer that is asleep` : `Hardy has used ${Math.round(c.part * 100)}% of your credits`, size = Math.min(1, ((owes ? 4 : 0) + stuck.length * 2 + asleep.length + (low ? 1 : 0)) / Math.max(4, all.jobs.filter(j => ['working', 'queued', 'stuck'].includes(j.state)).length * 2))
   return <section className="tro" aria-label="What is wrong"><Light h={14} draw={({ u, c: x, r, t }) => (u < size ? [0.4 + 0.6 * grain(x - Math.floor(t * 6), r), 'a'] : 0.1)} /><div className="tro-in"><b>{say}</b><button type="button" className="n-btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'What can I do?'}</button></div>
-    {open && <ul>{stuck.map(j => <li key={j.id}><span className="grow"><b>{j.title}</b><span className="cap">{j.stopped ? 'You stopped it.' : j.why}</span></span><Do className="n-btn sm" run={() => act.retry(j.id)}>{j.stopped ? 'Continue' : 'Try again'}</Do><button className="n-btn sm quiet" onClick={() => go('job-' + j.id)}>Open</button></li>)}
+    {open && <ul>{owes && <li><span className="grow"><b>Payment</b><span className="cap">Change your card and Stripe tries again.</span></span><button className="n-btn sm" onClick={() => go('billing')}>Open Billing</button></li>}{stuck.map(j => <li key={j.id}><span className="grow"><b>{j.title}</b><span className="cap">{j.stopped ? 'You stopped it.' : j.why}</span></span><Do className="n-btn sm" run={() => act.retry(j.id)}>{j.stopped ? 'Continue' : 'Try again'}</Do><button className="n-btn sm quiet" onClick={() => go('job-' + j.id)}>Open</button></li>)}
       {asleep.map(j => <li key={j.id}><span className="grow"><b>{j.title}</b><span className="cap">Wake the computer and start the helper there. The job goes on by itself.</span></span><button className="n-btn sm" onClick={() => go('agents')}>How</button></li>)}
       {low && <li><span className="grow"><b>Credits</b><span className="cap num">{all.credits.left} left. You asked to be told at {line}%.</span></span><button className="n-btn sm" onClick={() => go('credits')}>See credits</button></li>}</ul>}</section>
 }

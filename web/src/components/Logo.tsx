@@ -1,17 +1,12 @@
-import { LOGO_CELLS } from '../landing/logo'
-
 /**
- * Aurora's mark: the same 9 by 10 squares as always, coloured by how high each colour of a real aurora glows.
- * The peak is the lowest light and the feet are the highest. One row is 20 miles, from 20 miles at the peak to 220 at the feet:
- * blue up to 60 miles, violet just above it, green up to 150, and the rare red over that.
+ * Aurora's mark: an A made of three folds of light, the way a curtain of aurora hangs. Ice on the outer edge, sea green inside it, deep teal last.
+ * Flat colours only. The shape is the 9 by 10 grid Aurora always had. On light pages it stands on its own dark tile (sky.css), as pale ice would vanish on white.
  */
-export const HEIGHTS: ReadonlyArray<readonly [colour: string, miles: number]> = [
-  ['#2C7BF2', 20], ['#3E63F5', 40], ['#7A45F0', 60], ['#12C98A', 80], ['#1FDC74', 100], ['#35E85F', 120], ['#A5D65A', 140], ['#FF7A8A', 160], ['#FF5078', 180], ['#EC3A6C', 200]]
-/** The feet stay strong enough to be seen: the fading edge is on the inside only. */
-const seen = (o: number, r: number, c: number) => (r >= 8 && (c === 0 || c === 8) ? (r === 8 ? 0.9 : 0.75) : o)
+export const FOLDS = ['#BAF7EE', '#4DC4B2', '#276B61'] as const
+export const PINE = '#0B1413'
+/** Each fold as one outline: two squares thick, stepping down from the middle to both sides. */
+export const fold = (n: number) => { const y = (c: number) => Math.abs(c - 4) + n * 2; let d = `M0 ${y(0)}`; for (let c = 0; c < 9; c++) d += `V${y(c)}H${c + 1}`; for (let c = 8; c >= 0; c--) d += `V${y(c) + 2}H${c}`; return d + 'Z' }
 export default function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 9 10" height={size} width={(size * 9) / 10} aria-hidden="true" focusable="false" shapeRendering="crispEdges" data-brand-icon style={{ display: 'block', flex: 'none' }}>
-      {LOGO_CELLS.map(({ c, r, o }) => <rect key={`${c}-${r}`} x={c} y={r} width={1.01} height={1.01} fill={HEIGHTS[r][0]} fillOpacity={seen(o, r, c)} />)}
-    </svg>)
+  const h = Math.max(10, Math.round(size / 10) * 10) // whole squares, so the edges stay sharp
+  return <span className="mk" aria-hidden="true" data-brand-icon style={{ '--mk': h + 'px' } as React.CSSProperties}><svg viewBox="0 0 9 10" height={h} width={h * 0.9} focusable="false" shapeRendering="crispEdges">{FOLDS.map((c, i) => <path key={c} d={fold(i)} fill={c} />)}</svg></span>
 }
