@@ -114,7 +114,7 @@ function Popup({ trigger, items, mode, selected, onPick, header, label, width, a
               ? <a key={it.key} role="menuitem" href={it.href} {...common} onClick={() => { close(false) }}>{body}</a>
               : <div key={it.key} role="menuitem" {...common} onClick={() => pick(i)}>{body}</div>
         })}
-      </div>, document.body)}
+      </div>, btn.current?.closest('dialog') ?? document.body)}
   </>)
 }
 

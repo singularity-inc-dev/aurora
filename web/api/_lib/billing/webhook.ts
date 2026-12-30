@@ -2,18 +2,20 @@ import { HttpError, type Req } from '../http.js'
 import { getStore, type Store } from '../store.js'
 import { appendLedger } from '../ledger.js'
 import type { StripeEffect } from '../types.js'
+import { openCredits } from './credits.js'
 import { rawBody } from './raw.js'
-import { PACK_CREDITS, TEAM_ID, verifySignature } from './stripe.js'
+import { PACK_CREDITS, verifySignature } from './stripe.js'
 
 type Obj = Record<string, any>
 const iso = (sec: unknown) => new Date((typeof sec === 'number' ? sec : Date.now() / 1000) * 1000).toISOString()
 const cleanId = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(v) ? v : null)
 const int = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null }
 
+const cleanTeam = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{1,80}$/.test(v)
 /** The team an event belongs to: our own metadata first, else the customer we stored. Only known teams count. */
 async function teamOf(store: Store, o: Obj): Promise<string | null> {
   const m = o.metadata?.team_id ?? o.client_reference_id
-  if (m === TEAM_ID) return TEAM_ID
+  if (cleanTeam(m) && (await store.project(m))) return m
   const cid = cleanId(typeof o.customer === 'string' ? o.customer : o.customer?.id)
   return cid ? (await store.customerByStripeId(cid))?.team_id ?? null : null
 }
@@ -70,10 +72,11 @@ export async function webhook(req: Req) {
   const store = getStore()
   const fx = await effectOf(store, ev)
   if (!fx) return { body: { received: true, handled: false } } // an event type we do not use: acknowledged, not stored
+  if (fx.team_id) await openCredits(store, fx.team_id) // so a first payment never replaces the pilot credits
   const r = await store.applyStripeEvent(fx) // one transaction: event id recorded and effect applied, or already seen
-  if (!r.ledgered) {
+  if (!r.ledgered && fx.team_id) {
     // Also reached for a repeat whose first try died before the ledger write, so the row is never lost.
-    const row = await appendLedger(store, { who: 'Stripe', what: `${fx.summary} (${fx.type})`, allowed_by: 'Stripe webhook', model: 'none', kind: 'billing', project_id: TEAM_ID })
+    const row = await appendLedger(store, { who: 'Stripe', what: `${fx.summary} (${fx.type})`, allowed_by: 'Stripe webhook', model: 'none', kind: 'billing', project_id: fx.team_id })
     await store.markEventLedgered(fx.event_id, row.seq)
   }
   return { body: { received: true, handled: true, applied: r.applied } }

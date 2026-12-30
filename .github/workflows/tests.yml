@@ -1,0 +1,22 @@
+name: Tests
+# Every push to a pull request and to main: types, all tests (with a real Postgres in memory for the migrations) and the build.
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: 'tests-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npx vite build

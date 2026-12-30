@@ -113,7 +113,7 @@ describe('connecting GitHub', () => {
     const [body, sig] = st.split('.')
     const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url').toString()), t: 'another-team' })).toString('base64url') + '.' + sig
     expect(readState(forged)).toBeNull()
-    expect(readState(body + '.' + sig.slice(0, -2) + 'AA')).toBeNull()
+    expect(readState(body + '.' + (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1))).toBeNull()
     expect(readState('garbage')).toBeNull(); expect(readState(undefined)).toBeNull(); expect(readState('a.b')).toBeNull()
     expect((await act('github-return', { installationId: APP.installation, state: forged }, maya.token)).json.code).toBe('bad_state')
     const n = newNonce(), now = Date.now()

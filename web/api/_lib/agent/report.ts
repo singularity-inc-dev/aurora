@@ -39,7 +39,7 @@ export default route(['POST'], async req => {
     return { body: { settled: false, moved: task.branch_head !== head, task: taskView((await store.task(id)) ?? task) } }
   }
   if (task.status !== 'handed_over') throw new HttpError(409, 'not_handed_over', 'This task is not handed over.')
-  const run = (await store.runs()).find(r => r.task_id === id)
+  const run = (await store.runs(me.projectId)).find(r => r.task_id === id)
   if (!run || run.worker !== 'agent') throw new HttpError(409, 'not_agent_run', 'This task was not handed to an own-machine agent.')
   if (run.state !== 'running') throw new HttpError(409, 'run_not_running', `This run is ${run.state}: ${task.evidence?.[0]?.detail ?? 'stopped'}.`)
 

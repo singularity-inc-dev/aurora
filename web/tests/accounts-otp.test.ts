@@ -176,7 +176,7 @@ describe('invites and joining', () => {
   })
   it('a made-up or altered token is refused with the same words', async () => {
     const m = await verified(); await invite(m); const token = outbox[outbox.length - 1].text.split('/join/')[1].split(/\s/)[0]
-    for (const bad of ['', 'x'.repeat(43), token.slice(0, -2) + 'AA', token + 'x']) {
+    for (const bad of ['', 'x'.repeat(43), token.slice(0, -2) + (token.endsWith('AA') ? 'BB' : 'AA'), token + 'x']) {
       expect((await get('join-info', undefined, { token: bad })).json.code, bad).toBe('invalid_invite')
       expect((await act('join', { token: bad, name: 'Ben', pin: 'ben-pin-123' })).json.code, bad).toBe('invalid_invite')
     }

@@ -1,4 +1,5 @@
-import { route } from '../http.js'
+import { HttpError, route } from '../http.js'
+import { JOB_NOTE, nextStep } from '../jobs.js'
 import { requireMemberOrAgent } from '../auth.js'
 import { appendLedger } from '../ledger.js'
 import { getStore } from '../store.js'
@@ -8,7 +9,12 @@ import { projectOf } from '../types.js'
 export default route(['GET'], async req => {
   const me = await requireMemberOrAgent(req), owner = me.owner
   const store = getStore()
-  const runs = (await store.runs()).filter(r => projectOf(r) === me.projectId && r.owner === owner && r.worker === 'agent' && r.state === 'running').sort((a, b) => a.started_at.localeCompare(b.started_at))
+  if (me.agentId) await store.patchAgent(me.agentId, { last_seen_at: new Date().toISOString() })
+  // A connected agent only ever takes job steps. An older token (no agent id) gets a step if there is one, else its note.
+  let step = null
+  try { step = await nextStep(store, me) } catch (e) { if (!(e instanceof HttpError && e.code === 'jobs_unavailable')) throw e }
+  if (step || me.agentId) return { body: { task: step } }
+  const runs = (await store.runs(me.projectId)).filter(r => r.owner === owner && r.worker === 'agent' && r.state === 'running' && !r.note_id.startsWith(JOB_NOTE)).sort((a, b) => a.started_at.localeCompare(b.started_at))
   const run = runs[0]
   if (!run) return { body: { task: null } }
   const task = await store.task(run.task_id)

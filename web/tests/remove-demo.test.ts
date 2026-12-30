@@ -37,7 +37,9 @@ describe('migration 008 (remove the demo team) SQL lint', () => {
   })
   it('covers every table that holds team data, derived from the migrations and the store code', () => {
     // tables that got a project_id column in 004, plus tables that reference task_events (children of a task)
-    const all = readdirSync(DIR).filter(f => f.endsWith('.sql')).filter(f => !f.startsWith('008')).map(f => readFileSync(join(DIR, f), 'utf8').toLowerCase())
+    const all = readdirSync(DIR).filter(f => f.endsWith('.sql')).filter(f => !f.startsWith('008') && !f.startsWith('013')).map(f => readFileSync(join(DIR, f), 'utf8').toLowerCase())
+    // 013 came later: its tables hang off projects and task_events with "on delete cascade", so 008 needs nothing for them.
+    expect(readFileSync(join(DIR, '013_jobs.sql'), 'utf8').match(/create table if not exists/g)!.length).toBe(3)
     const team = new Set<string>()
     for (const m of all.join('\n').matchAll(/alter table public\.(\w+)\s+add column if not exists project_id/g)) team.add(m[1])
     for (const m of all.join('\n').matchAll(/create table if not exists public\.(\w+)\s*\(([^;]*?)references public\.task_events/gs)) team.add(m[1])
@@ -46,7 +48,7 @@ describe('migration 008 (remove the demo team) SQL lint', () => {
     // and the store code only reads/writes tables we know about (a new team table must be added here and to 008)
     const store = readFileSync(join(__dirname, '..', 'api', '_lib', 'store.ts'), 'utf8')
     const used = new Set([...store.matchAll(/rest(?:<[^>]*>)?\(\s*[`']([a-z_]+)[?'`]/g)].map(m => m[1]))
-    const known = new Set([...team, 'projects', 'members', 'waitlist', 'team_credits', 'stripe_events', 'stripe_customers', 'ledger_erased', 'rpc'])
+    const known = new Set([...team, 'projects', 'members', 'waitlist', 'team_credits', 'stripe_events', 'stripe_customers', 'ledger_erased', 'rpc', 'agents', 'job_messages', 'reports', 'space_rows', 'invites'])  // the last two: rows of a team, on delete cascade (014, 011)
     for (const t of used) expect(known.has(t), `store.ts uses table ${t}: does migration 008 need it?`).toBe(true)
   })
   it('keeps only links (seq, hashes, team) of the erased ledger rows: no text', () => {
