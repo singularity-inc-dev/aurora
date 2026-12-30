@@ -10,7 +10,7 @@ import { choose, isEffort, modelOf } from './models.js'
 import { branchIn, laneOf, learn, liveEnd, liveSave, nextTime, notesFor, projIn, projOf, repeatIn, repoIdOf, viewId, type Proj, type Repeat } from './space.js'
 import { planJobs, type PlanJob } from './plan.js'
 import { agentNames, report } from './reports.js'
-import { settingsOf } from './settings.js'
+import { ownKey, settingsOf } from './settings.js'
 import { ConflictError, type Store } from './store.js'
 import type { AgentRow, Card, CardCheck, CardStep, Run, Task } from './types.js'
 
@@ -147,11 +147,11 @@ export async function readJob(store: Store, me: Principal, b: Record<string, unk
   if (old && (old.status !== 'proposed' || old.card.queued_at)) throw new HttpError(409, 'started', 'This job is already handed over.')
   const home = b.project === undefined && old ? await projOf(store, me.projectId, old) : await projIn(store, me.projectId, b.project), repo = repoIdOf(home), base = b.base === undefined ? old?.card.base ?? home.base : branchIn(b.base), model = modelIn(b.model ?? old?.card.model), effort = effortIn(b.effort ?? old?.card.effort)
   let seen = 0
-  let r = fromWords(ask), why: string | null = modelReady() ? null : 'off'
-  if (modelReady()) {
+  let r = fromWords(ask), own = ownKey(project), why: string | null = own || modelReady() ? null : 'off'
+  if (own || modelReady()) {
     const [files, rows] = await Promise.all([fileList(home, base), store.rows(me.projectId, ['note'])]), shared = notesFor(rows, home.id); seen = files.length
     const prompt = `JOB:\n${ask}\n\nRULES THIS TEAM GAVE YOU:\n${s.rules.map(x => '- ' + x.text).join('\n') || 'none'}\n\nSHARED NOTES OF THIS PROJECT:\n${shared.map(n => `# ${n.title}\n${n.body}`).join('\n\n') || 'none'}\n\nFILES IN THE PROJECT:\n${files.join('\n') || 'not available; suggest likely paths and say in "risk" that you could not see the project'}`
-    try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000 })) }
+    try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000, own })) }
     catch (e) { why = e instanceof HttpError && e.code === 'rate_limited' ? 'busy' : 'failed' }
   }
   const [every, members, runs, tasks] = await Promise.all([store.agents(me.projectId), store.members(me.projectId), store.runs(me.projectId), store.tasks(me.projectId)]), agents = every.filter(a => viewId(a) === home.id), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null

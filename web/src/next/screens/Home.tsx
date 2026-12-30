@@ -11,6 +11,7 @@ import { HandCard } from './Review'
 import { workOf } from './Flow'
 import { Stuck } from './JobPage'
 import { Limits } from './Limits'
+import { Sources } from '../light'
 import Chats, { useChatPanel } from './Chats'
 import type { Job, Line } from '../types'
 
@@ -70,6 +71,13 @@ function Talk({ job, message }: { job: Job; message: () => void }) {
     </div></div></>)
 }
 
+/** What Hardy can read before anything is asked, each with a question it can answer. Pointing at one makes its stream grow. */
+function Empty({ pick, children }: { pick: (q: string) => void; children: ReactNode }) {
+  const { data, project } = useStore(), [on, setOn] = useState<number | null>(null), files = Math.max(0, ...data.jobs.map(j => j.seen ?? 0))
+  const src: Array<[ReactNode, string, number, string]> = [[I.folder, 'File names', files, `What is ${project.name} made of?`], [I.queue, 'Jobs', data.jobs.length, 'What is running right now?'], [I.note, 'Notes and rules', data.notes.length + data.rules.length, 'Which rules do you follow here?'], [I.ledger, 'Ledger lines', data.ledger.length, 'What was decided last?']]
+  return <div className="hm-empty src"><div className="src-top">{children}</div><ul className="src-l" onPointerLeave={() => setOn(null)}>{src.map(([icon, name, n, q], i) => <li key={name}><button type="button" className={on === i ? 'on' : ''} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onBlur={() => setOn(null)} onClick={() => pick(q)}><span className="src-n">{icon}<b className="num">{n}</b></span><span className="cap">{name}</span><span className="src-q">{q}</span></button></li>)}</ul><Sources n={src.map(x => x[2])} on={on} h={126} /></div>
+}
+
 /** What was said in the chats opened since this page was loaded. '' = a chat that is not saved yet. */
 const seen = new Map<string, Line[]>()
 const PICKS = 'aurora-picks-'
@@ -125,8 +133,8 @@ export default function Home({ card, words, chat, hand: start0 }: { card?: strin
       <div className="hm-top"><span className="hm-name">{tk?.title}</span>{any && !panel.open && <button type="button" className="n-btn sm quiet" onClick={() => { seen.delete(''); again(n => n + 1); go('home') }}>{I.plus} New chat</button>}</div>
       {lost ? <div className="hm-empty"><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
         : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><WorkDots state="in" size={64} label="Opening the chat" /><p>Opening the chat</p></div>
-        : !any ? <div className="hm-empty"><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
-        {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</div>
+        : !any ? <Empty pick={q => { setHand(false); setTo(''); setText(q); setNudge(''); box.current?.focus() }}><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
+        {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</Empty>
         : <div className="hm-talk" aria-live="polite">
           {lines.map(l => { if (!l.job) return l.who === 'me' ? <Mine key={l.id} text={l.text} /> : <div key={l.id} className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b"><p className="tk-text"><Stream text={l.text} play={newest === l.id} /></p></div></div>
             const x = data.jobs.find(j => j.id === l.job); return !x ? <div key={l.id} className="tk-pair"><Mine text={l.text} /><p className="cap">This draft was deleted.</p></div>

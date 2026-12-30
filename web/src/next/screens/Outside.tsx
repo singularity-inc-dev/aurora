@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { API_BASE, api } from '../../api'
 import { useSession, setStaying, staying } from '../../auth'
 import Brand from '../../components/Brand'
-import Hardy from '../Hardy'
+import { CodeInput, Curtain } from '../light'
 import { enter, explain } from '../server'
 import { go, useStore } from '../store'
 import { Do, Field, Form, I, Switch, ThemeSwitch } from '../ui'
@@ -10,7 +10,9 @@ import { Connect, Github } from './Account'
 import { ReviewCard } from './Review'
 
 export const Lockup = ({ size = 26, to = '#' }: { size?: number; to?: string }) => <a className="n-brand" href={to} aria-label="Aurora"><Brand size={size} noPill home={x => x} /></a>
-export const Frame = ({ children, wide }: { children: ReactNode; wide?: boolean }) => <><header className="o-top"><Lockup /><ThemeSwitch /></header><main className={'o-mid' + (wide ? ' wide' : '')}>{children}</main></>
+/** Outside the app. The narrow ones share the page with the aurora, coloured by its real heights. */
+export const Frame = ({ children, wide }: { children: ReactNode; wide?: boolean }) => wide ? <><header className="o-top"><Lockup /><ThemeSwitch /></header><main className="o-mid wide">{children}</main></>
+  : <div className="o-two"><div><header className="o-top"><Lockup /><ThemeSwitch /></header><main className="o-mid">{children}</main></div><aside aria-hidden="true"><Curtain low={0.9} /><ol>{[['Above 150 miles', 'Red'], ['Up to 150 miles', 'Green'], ['Above 60 miles', 'Violet'], ['Up to 60 miles', 'Blue']].map(([m, c]) => <li key={c} className={c.toLowerCase()}><span>{c}</span>{m}</li>)}</ol></aside></div>
 const Err = ({ children }: { children: ReactNode }) => (children ? <p className="n-say bad" role="alert">{children}</p> : null)
 type Signed = Parameters<typeof enter>[0]
 /** An invite that was opened before the person had an account. It is used once they are in. */
@@ -36,7 +38,7 @@ export function SignUp() {
     enter(r.data); await inside('setup')
   }
   const check = async () => { setErr(''); const r = await fetchAs(code!.signed.token, '/team?action=email-verify', { challengeId: code!.id, code: code!.v }); if (r) { setErr(r); return } enter(code!.signed); await inside('setup') }
-  if (code) return <Frame><div><h1>Check your email</h1><p>We sent a 6-digit code to {f.email}.</p></div><Form big button="Continue" disabled={!/^\d{6}$/.test(code.v)} run={check}><Field id="code" label="Code" hint="It works for 10 minutes."><input id="code" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code.v} onChange={e => setCode({ ...code, v: e.target.value.replace(/\D/g, '') })} /></Field><Err>{err}</Err></Form><button className="n-btn quiet" onClick={() => { enter(code.signed); inside('setup') }}>Do this later</button></Frame>
+  if (code) return <Frame><div><h1>Check your email</h1><p>We sent a 6-digit code to {f.email}.</p></div><Form big button="Continue" disabled={!/^\d{6}$/.test(code.v)} run={check}><Field id="code" label="Code" hint="It works for 10 minutes."><CodeInput id="code" value={code.v} set={v => setCode({ ...code, v })} bad={!!err} /></Field><Err>{err}</Err></Form><button className="n-btn quiet" onClick={() => { enter(code.signed); inside('setup') }}>Do this later</button></Frame>
   return <Frame><div><h1>Create your account</h1><p>Just you for now. You can make a team later, inside Aurora.</p></div>
     <Form big button="Create account" wait="Creating" disabled={f.name.trim().length < 2 || !f.email.includes('@') || f.pin.length < 6} run={create}><Field id="un" label="Your name" hint="It shows on your work."><input id="un" className="n-in" maxLength={24} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="ue" label="Email"><input id="ue" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="up" label="Password" hint="At least 6 characters."><input id="up" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
     <p className="cap">Already have an account? <a href="#signin">Sign in</a></p><p className="cap">By creating an account you agree to the <a href="#terms">terms</a> and to how we <a href="#privacy">store your data</a>.</p></Frame>
@@ -50,7 +52,7 @@ export function Forgot() {
   const send = async () => { setErr(''); const r = await api<{ challengeId: string }>('/team?action=pin-forgot', { method: 'POST', body: { email: mail } }); if (!r.ok) setErr(explain(r)); else setCh(r.data.challengeId) }
   const save = async () => { setErr(''); const r = await api('/team?action=pin-reset', { method: 'POST', body: { challengeId: ch, code, pin } }); if (!r.ok) setErr(explain(r)); else setDone(true) }
   return <Frame><div><h1>{done ? 'Your new password is saved' : 'Reset your password'}</h1><p>{done ? 'Sign in with it now.' : ch ? 'If that address has an account, a code is on its way. It works for 10 minutes.' : 'We email you a code. It works for 10 minutes.'}</p></div>
-    {done ? <a className="n-btn go big full" href="#signin">Sign in</a> : ch ? <Form big key="c" button="Save new password" disabled={!/^\d{6}$/.test(code) || pin.length < 6} run={save}><Field id="c" label="6-digit code"><input id="c" autoFocus className="n-in num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Field id="np" label="New password" hint="At least 6 characters."><input id="np" className="n-in" type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></Field><Err>{err}</Err></Form>
+    {done ? <a className="n-btn go big full" href="#signin">Sign in</a> : ch ? <Form big key="c" button="Save new password" disabled={!/^\d{6}$/.test(code) || pin.length < 6} run={save}><Field id="c" label="6-digit code"><CodeInput id="c" value={code} set={setCode} bad={!!err} /></Field><Field id="np" label="New password" hint="At least 6 characters."><input id="np" className="n-in" type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></Field><Err>{err}</Err></Form>
       : <Form big key="m" button="Send code" wait="Sending" disabled={!mail.includes('@')} run={send}><Field id="fe" label="Email"><input id="fe" className="n-in" type="email" autoComplete="email" value={mail} onChange={e => setMail(e.target.value)} /></Field><Err>{err}</Err></Form>}
     {!done && <a className="cap" href="#signin">Back to sign in</a>}</Frame>
 }
@@ -79,32 +81,6 @@ export function Setup() {
     <section style={{ minWidth: 0 }}><h2 style={{ fontSize: 20, marginBottom: 16 }}>{STEPS[at]}</h2><div className="n-col" style={{ gap: 20 }}>{body}</div><div style={{ display: 'flex', gap: 10, marginTop: 30 }}><button className={'n-btn' + (last || done[at] ? ' go' : '')} onClick={() => (last ? go('home') : setAt(at + 1))}>{last ? 'Finish' : done[at] ? 'Continue' : 'Skip for now'}</button><button className="n-btn quiet" onClick={() => go('home')}>Go to Home</button></div></section></div></Frame>
 }
 
-/** The aurora from the live home page, drawn flat: dots on slow waves, no glow. Still when the person asks for less motion. */
-function Dots() {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const c = ref.current!, g = c.getContext('2d'); if (!g) return
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, seed = Array.from({ length: 5200 }, (_, i) => { const r = (n: number) => { const x = Math.sin(i * n) * 43758.5453; return x - Math.floor(x) }; return [r(12.9898), r(78.233), r(37.719)] })
-    let raf = 0, w = 0, h = 0, seen = true
-    const size = () => { const b = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); w = b.width; h = b.height; c.width = w * d; c.height = h * d; g.setTransform(d, 0, 0, d, 0, 0); draw(0) }
-    const draw = (t: number) => {
-      g.clearRect(0, 0, w, h)
-      const light = document.documentElement.dataset.theme === 'light', col = light ? ['#0B7A36', '#2B857B', '#3D74B8'] : ['#2BE05E', '#27B9A6', '#4C82D8']
-      for (const [a, b, s] of seed) {
-        const x = (w < 821 ? a * 1.04 : 0.36 + a * 0.68) * w, k = a * 6.2 + t * 0.00012, ridge = h * ((w < 821 ? 0.8 : 0.62) + (w < 821 ? 0.05 : 0.13) * Math.sin(k) + 0.06 * Math.sin(k * 2.3 + 1)), tall = h * (w < 821 ? 0.2 : 0.52), y = ridge - Math.pow(b, 2.4) * tall + (s - 0.5) * 16, lift = (ridge - y) / tall
-        g.globalAlpha = Math.min(1, a * 3.2) * (0.85 - lift * 0.6); g.fillStyle = col[lift < 0.28 ? 0 : lift < 0.6 ? 1 : 2]; g.fillRect(x, y, 1.5, 1.5)
-      }
-      g.globalAlpha = 1
-    }
-    const loop = (t: number) => { if (seen) draw(t); raf = requestAnimationFrame(loop) }
-    const io = new IntersectionObserver(e => { seen = e[0].isIntersecting }); io.observe(c)
-    const paint = () => draw(0); addEventListener('aurora:theme', paint)
-    size(); addEventListener('resize', size); if (!still) raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); removeEventListener('resize', size); removeEventListener('aurora:theme', paint); io.disconnect() }
-  }, [])
-  return <canvas ref={ref} aria-hidden="true" />
-}
-
 const FAQ: Array<[string, string]> = [
   ['How is this different from Claude Code or Codex?', 'They can run for hours, and Aurora uses them. The difference is who says it is done. Hardy runs the whole job across your agents and your team, and checks it against what you agreed before the work began.'],
   ['Do I have to leave my own tools?', 'No. Aurora starts your own Claude Code or Codex on your own computer, with your own login. You can also show what you type in Claude Code in the same chat in Aurora.'],
@@ -125,7 +101,7 @@ export function Landing() {
   return (<>
     <header className="h-nav"><div><Lockup /><nav aria-label="Page"><a href="#" onClick={to('how')}>How it works</a><a href="#" onClick={to('who')}>Alone or as a team</a><a href="#" onClick={to('cost')}>Price</a><a href="#" onClick={to('faq')}>Questions</a></nav><ThemeSwitch />{!s && <a className="n-btn quiet" href="#signin">Sign in</a>}<a className="n-btn go" href={start.href}>{start.t}</a></div></header>
     <main>
-      <section className="h-hero"><Dots /><div className="h-w"><h1>Hand over the job. <em>Come back to it done.</em></h1><p>Give Hardy a night, a weekend or a holiday's worth of work. It runs your own Claude Code and Codex, checks every step, and comes back to you with the proof.</p><div className="h-cta"><a className="n-btn go big" href={start.href}>{start.t}</a><a className="n-btn big" href="#" onClick={to('how')}>See how it works</a></div><Hardy mood="work" size={150} /></div></section>
+      <section className="h-hero"><Curtain /><div className="h-w"><h1>Hand over the job. <em>Come back to it done.</em></h1><p>Give Hardy a night, a weekend or a holiday's worth of work. It runs your own Claude Code and Codex, checks every step, and comes back to you with the proof.</p><div className="h-cta"><a className="n-btn go big" href={start.href}>{start.t}</a><a className="n-btn big" href="#" onClick={to('how')}>See how it works</a></div></div></section>
       <section className="h-sec" id="how"><div className="h-w"><h2>You see what Hardy understood before anything starts.</h2><p className="lead">Write the job in your own words. Hardy shows the exact result it will bring back, what it filled in for you, and how it will prove it. This is an example.</p>
         <div className="h-shot"><ReviewCard job={CARD} /></div>
         <ol className="h-steps">{[['Hand over', 'Say what you want finished. Check what Hardy understood. Say yes and log off.'], ['Hardy runs the night', 'It splits the job, picks the agents, checks each step and sends back anything that fails.'], ['Decide once', 'One page of proof in the morning. Approve it, or say why not and Hardy remembers.']].map(([b, t], i) => <li key={b}><i>{i + 1}</i><b>{b}</b><span>{t}</span></li>)}</ol></div></section>

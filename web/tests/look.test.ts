@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
-const css = ['next.css', 'look.css'].map(f => readFileSync(new URL('../src/next/' + f, import.meta.url), 'utf8')).join('\n')
+const css = ['next.css', 'look.css', 'sky.css'].map(f => readFileSync(new URL('../src/next/' + f, import.meta.url), 'utf8')).join('\n')
 /** The value each theme ends up with, in the order the browser applies the rules. */
 const theme = (name: 'dark' | 'light') => {
   const t: Record<string, string> = {}
@@ -13,6 +13,6 @@ const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)]
 
 it.each(['dark', 'light'] as const)('words can be read on every surface in the %s theme', name => {
   const t = theme(name)
-  for (const word of ['--text', '--mute', '--atext', '--warn', '--bad']) for (const on of ['--bg', '--panel', '--raise']) expect(contrast(t[word], t[on]), `${word} on ${on}`).toBeGreaterThanOrEqual(4.5)
+  for (const word of ['--text', '--mute', '--atext', '--warn', '--bad']) for (const on of ['--bg', '--frame', '--panel', '--raise']) expect(contrast(t[word], t[on]), `${word} on ${on}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(t['--btnt'], t['--btn'])).toBeGreaterThanOrEqual(4.5)
 })

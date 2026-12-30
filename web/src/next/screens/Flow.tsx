@@ -26,7 +26,7 @@ const saying = (j: Job) => { const s = stagesOf(j).find(x => x.state === 'now' |
 /** Under the top line of every page while something is on its way. One press opens the whole picture. */
 export function FlowBar() {
   const { all } = useStore(), page = usePage(), list = watched(all), [at, setAt] = useState<string | null>(null), i = Math.max(0, list.findIndex(j => j.id === at)), j = list[i]
-  if (!j || page.startsWith('flow') || page.startsWith('setup')) return null
+  if (!j || !/^(result|review|chat|handover)(-|\/|$)/.test(page)) return null
   const turn = (d: number) => setAt(list[(i + d + list.length) % list.length].id)
   return (
     <section className={'fb ' + j.state} aria-label="Where your handovers are">

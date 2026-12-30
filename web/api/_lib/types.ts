@@ -107,4 +107,5 @@ export interface ProjectSettings {
   areas?: Array<{ path: string; owner: string; repo?: string | null }>
   first?: { name?: string; base?: string | null; colour?: number; about?: string }   // the first project's own name, main branch and description
   limits?: { cap: number; tries: number; lines: number }
+  hardy?: { provider: 'gemini' | 'openrouter'; secret: string; last4: string; model: string | null; by: string; at: string } | null   // the team's own key for Hardy's thinking, sealed like the places above
 }

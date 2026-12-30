@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
 import { deriveKey, type Principal } from './auth.js'
 import { normalizeClaim } from './core/index.js'
+import { generate, type OwnKey } from './gemini.js'
 import { appendLedger } from './ledger.js'
 import type { Store } from './store.js'
 import type { Project, ProjectSettings } from './types.js'
@@ -47,6 +48,12 @@ export const addRule = (s: ProjectSettings, text: string, from: string): Project
   return { ...s, rules: [...rules, { id: crypto.randomUUID().slice(0, 8), text, from, at: new Date().toISOString() }].slice(-50) }
 }
 
+/** The team's own model key, opened for one call. Null when there is none, or when AUTH_SECRET changed since it was saved. */
+export function ownKey(p: Project | null): OwnKey | null { const h = p?.settings?.hardy, key = unseal(h?.secret); return h && key ? { provider: h.provider, key, model: h.model } : null }
+/** What the screens may see of it: never the key. */
+export const keyView = (p: Project | null) => { const h = p?.settings?.hardy; return h ? { provider: h.provider, last4: h.last4, model: h.model, by: h.by, at: h.at, works: !!unseal(h.secret) } : null }
+const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]{1,80}$/i
+
 /** One settings change. Rules are for everyone; places, limits and file owners are the admin's. */
 export async function changeSettings(store: Store, me: Principal, b: Record<string, unknown>) {
   const o = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
@@ -77,6 +84,18 @@ export async function changeSettings(store: Store, me: Principal, b: Record<stri
       areas.push({ path, owner, ...(repo ? { repo } : {}) })
     }
     await saveSettings(store, me, s => ({ ...s, areas: [...(s.areas ?? []).filter(a => (a.repo ?? null) !== repo), ...areas] })); await say('Changed who owns which files'); return
+  }
+  const hk = o(b.hardyKey)
+  if (hk) {
+    if (hk.remove === true) { await saveSettings(store, me, s => ({ ...s, hardy: null })); await say("Removed the team's own model key for Hardy"); return }
+    const provider = hk.provider === 'openrouter' ? 'openrouter' as const : hk.provider === 'gemini' ? 'gemini' as const : null, secret = String(hk.key ?? '').trim(), model = provider === 'openrouter' ? String(hk.model ?? '').trim() : null
+    if (!provider) throw new HttpError(400, 'bad_provider', 'Pick Gemini or OpenRouter.')
+    if (!/^[\x21-\x7e]{20,300}$/.test(secret) || (provider === 'openrouter' && !secret.startsWith('sk-or-'))) throw new HttpError(400, 'bad_key', provider === 'openrouter' ? 'That is not an OpenRouter key. It starts with sk-or-' : 'That does not look like a Gemini key. Copy the whole key from Google AI Studio.')
+    if (provider === 'openrouter' && !MODEL_ID.test(model!)) throw new HttpError(400, 'bad_model', 'Write the model the way OpenRouter does, like maker/model-name.')
+    // Tried once before it is saved, so a wrong key is found here and not in the middle of the night.
+    try { await generate([{ role: 'user', text: 'Answer with the word ready.' }], { system: 'Answer with one word.', maxTokens: 20, timeoutMs: 15_000, own: { provider, key: secret, model } }) }
+    catch (e) { if (!(e instanceof HttpError && e.code === 'rate_limited')) throw new HttpError(400, 'key_failed', `${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} did not accept that key${provider === 'openrouter' ? ' or model name' : ''}. Nothing was saved.`) }
+    await saveSettings(store, me, s => ({ ...s, hardy: { provider, secret: seal(secret), last4: secret.slice(-4), model, by: me.name, at: new Date().toISOString() } })); await say(`Saved the team's own ${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} key for Hardy`); return
   }
   const ch = o(b.channel)
   if (ch && (ch.id === 'gmail' || ch.id === 'discord' || ch.id === 'slack')) {
