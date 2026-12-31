@@ -7,7 +7,7 @@ import { ServerStore } from './server'
 import Top from './Top'
 import { usedPart } from './alert'
 import { Lane } from './light'
-import { HardyHead } from './Hardy'
+import HardyDots from './Hardy'
 import { Face, I, ThemeSwitch } from './ui'
 import { Agents, Credits, Preferences, TeamPage } from './screens/Account'
 import { Billing, Cancelled, Paid, Pay, Plans } from './screens/Billing'
@@ -34,7 +34,7 @@ import Refund from './screens/Refund'
 import './space.css'
 import './sky.css'
 
-const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', <HardyHead key="h" size={22} />], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
+const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', <HardyDots key="h" />], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
 const SET = [['projects', 'Project map', I.map], ['team', 'Team and agents', I.team], ['keys', 'Keys', I.key], ['credits', 'Credits', I.credits], ['connections', 'Settings', I.prefs]] as const
 /** The four places at the thumb on a phone. The rest is under More. */
 const THUMB = WORK.filter(x => ['home', 'hardy', 'space', 'results'].includes(x[0])), REST = WORK.filter(x => !THUMB.includes(x))

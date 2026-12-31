@@ -91,7 +91,7 @@ export function WorkDots({ state, fill = 0, size = 44, label }: { state: Work; /
     const k = Math.min(3, devicePixelRatio || 1), px = size * k, pitch = px / M, lit = new Float32Array(M * M), calm = still(); c.width = c.height = px
     let id = 0, last = performance.now(), from = last
     const paint = (t: number, dt: number): boolean => {
-      const { state: s, fill: f } = now.current, light = document.documentElement.dataset.theme === 'light', col = s === 'stuck' ? (light ? ['#B25E00', '#B25E00', '#B25E00'] : ['#FFB13D', '#FFB13D', '#FFB13D']) : light ? ['#0B7A36', '#1F8A78', '#3D74B8'] : ['#2BE05E', '#27C9B0', '#5B96F0']; let move = false; g.clearRect(0, 0, px, px)
+      const { state: s, fill: f } = now.current, light = document.documentElement.dataset.theme === 'light', col = s === 'stuck' ? (light ? ['#B25E00', '#B25E00', '#B25E00'] : ['#FFB13D', '#FFB13D', '#FFB13D']) : light ? ['#2F9384', '#1F7A6C', '#0F4A41'] : ['#2F8A7B', '#4DC4B2', '#BAF7EE']; let move = false; g.clearRect(0, 0, px, px)
       for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
         if (Math.hypot(x - HALF, y - HALF) > 6.5) continue; const i = y * M + x, to = brightness(s, x, y, t, f), d = to - lit[i]; lit[i] = calm ? to : lit[i] + d * (1 - Math.exp(-dt * 13)); if (Math.abs(d) > 0.01) move = true
         const a = lit[i]; g.globalAlpha = 0.13 + 0.87 * a; g.fillStyle = a < 0.1 ? (light ? '#6E746F' : '#8C9490') : col[y > 7 ? 0 : y > 4 ? 1 : 2]; g.beginPath(); g.arc((x + 0.5) * pitch, (y + 0.5) * pitch, pitch * (0.2 + 0.2 * a), 0, 7); g.fill()

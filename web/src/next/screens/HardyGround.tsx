@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Hardy, { type Mood } from '../Hardy'
+import HardyDots, { type Mood } from '../Hardy'
 import { grain, soft } from '../light'
 import { still } from '../motion'
 import { HALF, along, centre, layout, project, settle, wayOf, type Ground, type P, type Site } from '../site'
@@ -11,9 +11,7 @@ export interface Order { key: string; to: string | null; what?: Did; fast?: bool
 const WORD: Record<Site['kind'], string> = { build: 'Being built', test: 'Tests running', sleep: 'Computer asleep', wait: 'Kept back', ready: 'Waits for a yes', stuck: 'Needs a person' }
 const WALK = 2300, WALK_FAST = 850
 
-/** How big he stands on this ground, in pixels. */
-const manOf = (g: Ground) => (g.a > 11 ? 104 : g.a > 9 ? 90 : 76)
-/** How Hardy feels at a place. Between two places he walks. */
+/** What Hardy's sign shows at a place. Between two places it runs. */
 export const moodOf = (s?: Site): Mood => (s?.kind === 'ready' ? 'done' : s?.kind === 'stuck' ? 'stuck' : s?.kind === 'sleep' ? 'sleep' : 'idle')
 /** The drawing itself: one canvas for the ground, real buttons on top of it for the names. */
 export default function HardyGround({ sites: open, merged, order, onArrive, onPick, picked }: { sites: Site[]; merged: number; order: Order; onArrive: (key: string) => void; onPick: (id: string | null) => void; picked: string | null | undefined }) {
@@ -76,9 +74,9 @@ export default function HardyGround({ sites: open, merged, order, onArrive, onPi
       // while he stands at a site, his light goes up and down the building
       const i = spot(v.to), s = list[i]; if (v.there && s && s.kind !== 'wait') { const top = Math.min(6, s.floors) * H, z = calm ? top / 2 : (Math.sin(t * 1.9) * 0.5 + 0.5) * top, no = s.kind === 'stuck' || s.kind === 'sleep'; poly(flat(g.at[i][0], g.at[i][1], 2.35, z), undefined, no ? col.a4 : col.l4); c.globalAlpha = 0.16; poly(flat(g.at[i][0], g.at[i][1], 2.35, z), no ? col.a3 : col.l3); c.globalAlpha = 1 }
       const goal = list[i]; if (!v.there && k > 0.5 && v.from !== v.to && goal && (goal.kind === 'build' || goal.kind === 'test')) { const [bx, by] = along(way, Math.min(1, soft(k) + 0.035)); block(bx - 0.6, by - 0.6, 0.4, 1.2, 1.2, 1.1, 'l') }
-      // Hardy himself is a real drawing over the canvas; here is only the light under his feet, and his place
+      // Hardy is a pin over the canvas; here is only the light at its foot, and its place
       poly(flat(hx, hy, 1.5), col.l2); poly(flat(hx, hy, 0.95), col.l3)
-      const m1 = man.current; if (m1) m1.style.transform = `translate(${(px - manOf(g) / 2).toFixed(1)}px,${(py - manOf(g) * 0.87).toFixed(1)}px)`
+      const m1 = man.current; if (m1) m1.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`
     }
     const loop = (ms: number) => { id = requestAnimationFrame(loop); if (ms - last < 1000 / 31) return; last = ms; paint(ms) }, run = () => { cancelAnimationFrame(id); if (seen && !calm) id = requestAnimationFrame(loop); else paint(performance.now()) }, theme = () => { look(); paint(performance.now()) }
     poke.current = () => { if (calm) paint(performance.now()) }
@@ -88,5 +86,5 @@ export default function HardyGround({ sites: open, merged, order, onArrive, onPi
   const name = (p: P, gr: Ground) => { const [x, y] = project(centre(gr), p[0], p[1]); return { left: x, top: y + HALF * gr.a + 5 } }
   return <div ref={box} className="hs" style={{ height: g?.h ?? 580 }}><canvas ref={cv} aria-hidden="true" onClick={e => { if (!g) return; const b = e.currentTarget.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, hit = (p: P) => { const [cx, cy] = project(centre(g), p[0], p[1]); return Math.abs(x - cx) < HALF * 2 * g.a && y > cy - 110 && y < cy + HALF * g.a }, i = g.at.findIndex(hit); if (i >= 0) onPick(sites[i].id); else if (hit([0, 0])) onPick(null) }} />
     {g && <><button type="button" className={'hs-l' + (picked === null ? ' on' : '')} style={name([0, 0], g)} onClick={() => onPick(null)}><b>main</b><small className="num">{merged === 1 ? '1 job merged' : `${merged} jobs merged`}</small></button>
-      {sites.map((s, i) => <button type="button" key={s.id} className={`hs-l ${s.kind}` + (picked === s.id ? ' on' : '')} style={name(g.at[i], g)} aria-label={`${s.job.title}. ${WORD[s.kind]}`} onClick={() => onPick(s.id)}><b><Face who={s.job.owner} size={18} /><span>{s.job.title}</span></b><small className="num">{WORD[s.kind]}, {s.done} of {s.job.steps.length}</small></button>)}</>}<div ref={man} className="hs-o" aria-hidden="true">{g && <Hardy size={manOf(g)} mood={picked === undefined ? 'work' : moodOf(sites.find(s => s.id === picked))} />}</div></div>
+      {sites.map((s, i) => <button type="button" key={s.id} className={`hs-l ${s.kind}` + (picked === s.id ? ' on' : '')} style={name(g.at[i], g)} aria-label={`${s.job.title}. ${WORD[s.kind]}`} onClick={() => onPick(s.id)}><b><Face who={s.job.owner} size={18} /><span>{s.job.title}</span></b><small className="num">{WORD[s.kind]}, {s.done} of {s.job.steps.length}</small></button>)}</>}<div ref={man} className="hs-o" aria-hidden="true">{g && <span className="hp pin"><HardyDots size={g.a > 9 ? 27 : 23} mood={picked === undefined ? 'work' : moodOf(sites.find(s => s.id === picked))} /></span>}</div></div>
 }

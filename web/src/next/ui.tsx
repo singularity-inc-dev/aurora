@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { HardyHead } from './Hardy'
+import HardyDots from './Hardy'
 import { usePerson, useStore } from './store'
 import type { Check, Job, Share, Step } from './types'
 
@@ -50,7 +50,7 @@ export function Tabs<T extends string>({ items, value, onPick, label }: { items:
 /** A person, or Hardy, as a small circle. `tool` adds the agent they bring. */
 export function Face({ who, size = 32 }: { who: string; size?: number }) {
   const person = usePerson()(who)
-  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><HardyHead size={Math.round(size * 0.74)} /></span>
+  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><HardyDots size={Math.round(size * 0.62)} /></span>
   return <span className={'n-face c' + person.colour} style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} title={person.name}>{person.name.slice(0, 2)}</span>
 }
 export const Faces = ({ ids, size = 28 }: { ids: string[]; size?: number }) => <span className="n-faces">{ids.map(i => <Face key={i} who={i} size={size} />)}</span>

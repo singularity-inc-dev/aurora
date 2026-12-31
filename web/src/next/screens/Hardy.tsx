@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Hardy from '../Hardy'
+import HardyDots from '../Hardy'
 import HardyGround, { moodOf, type Order } from './HardyGround'
 import { NeedsList, useNeeds } from '../Top'
 import { acts, dayOf, guiding, headline, waiting, type Act, type Did } from '../hardy'
@@ -36,7 +36,7 @@ function Work({ l }: { l: Act[] }) {
   const s = sites.find(x => x.id === order.to), told = live ?? replay, there = here === order.key
   const title = told ? DID[told.kind][0] : s ? s.job.title : 'main', say = told ? told.text : s ? s.say : merged ? `Everything that got a yes stands here: ${merged} ${merged === 1 ? 'job' : 'jobs'}.${sites.length ? '' : ' Hand something over and I start a new site.'}` : 'Nothing is merged yet. Hand something over and I start the first site.'
   return <div className="hw"><HardyGround sites={sites} merged={merged} order={order} onArrive={setHere} picked={there ? order.to : undefined} onPick={id => { setLive(null); setPick(id); setMode('stay') }} />
-    <div className="hw-b"><Hardy size={68} mood={!there ? 'work' : told ? (told.kind === 'back' || told.kind === 'stop' ? 'stuck' : 'done') : moodOf(s)} /><div><span className="cap num">{told ? when(told.at) : there ? 'Hardy is here' : 'Hardy is on his way'}{more ? `. ${more} more in the queue` : ''}</span><b>{title}</b><p key={order.key}>{say}</p></div>
+    <div className="hw-b"><span className="hp"><HardyDots size={26} mood={!there ? 'work' : told ? (told.kind === 'back' || told.kind === 'stop' ? 'stuck' : 'done') : moodOf(s)} /></span><div><span className="cap num">{told ? when(told.at) : there ? 'Hardy is here' : 'Hardy is on his way'}{more ? `. ${more} more in the queue` : ''}</span><b>{title}</b><p key={order.key}>{say}</p></div>
       <div className="hw-a">{!told && s && <a className="n-btn sm" href={s.kind === 'ready' ? '#result-' + s.id : '#job-' + s.id}>{s.kind === 'ready' ? 'See the proof' : 'Open the job'}</a>}{mode === 'stay' ? <button type="button" className="n-btn sm" onClick={() => { setMode('round'); setN(Math.max(0, round.indexOf(pick ?? '')) + 1) }}>{I.play}Go on</button> : mode === 'round' && round.length > 0 && <button type="button" className="n-btn sm" onClick={() => { setPick(order.to); setMode('stay') }}>Stay here</button>}</div></div>
     <div className="hw-d"><Day l={l} mark={replay?.at} /><button type="button" className="n-btn" disabled={!day.length} onClick={() => { setLive(null); setN(0); setMode(mode === 'replay' ? 'round' : 'replay') }}>{mode === 'replay' ? I.stop : I.play}{mode === 'replay' ? `Stop, ${n + 1} of ${day.length}` : 'Replay the last 24 hours'}</button></div></div>
 }
