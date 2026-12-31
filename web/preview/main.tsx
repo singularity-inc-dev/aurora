@@ -9,11 +9,11 @@ import './screens.css'
 /** Every screen, in the order of the menu. Only in the preview. */
 const ALL: Array<[string, Array<[string, string]>]> = [
   ['Before you sign in', [['', 'Front page'], ['signin', 'Sign in'], ['signup', 'Create account'], ['forgot', 'Reset password'], ['join/preview', 'Join a team'], ['setup', 'Set up'], ['privacy', 'Privacy'], ['terms', 'Terms']]],
-  ['Work', [['home', 'Home'], ['handover', 'Hand over'], ['review-reset', "Hardy's card"], ['overview', 'Overview'], ['insights', 'Insights'], ['schedule', 'Schedule']]],
+  ['Work', [['home', 'Home'], ['hardy', 'Hardy'], ['handover', 'Hand over'], ['review-reset', "Hardy's card"], ['overview', 'Overview'], ['insights', 'Insights'], ['schedule', 'Schedule']]],
   ['Workspace', [['space', 'Board'], ['live', 'Live code'], ['queue', 'Queue'], ['flow', 'Workflow'], ['job-limit', 'One job']]],
   ['Results', [['results', 'Finished jobs'], ['reports', 'Reports'], ['ledger', 'Ledger']]],
   ['Project and team', [['projects', 'Project map'], ['map-first', 'Open map'], ['memory', 'Memory'], ['team', 'People'], ['agents', 'Agents'], ['keys', 'Keys']]],
-  ['Credits', [['credits', 'Credits'], ['plans', 'Plans'], ['pay-seats', 'Order seats'], ['pay-credits', 'Order credits'], ['stripe', 'Stripe opens here'], ['paid', 'Paid'], ['cancelled', 'Not paid'], ['billing', 'Billing']]],
+  ['Credits', [['credits', 'Credits'], ['plans', 'Plans'], ['pay-seats', 'Order seats'], ['pay-credits', 'Order credits'], ['stripe', 'Stripe opens here'], ['paid', 'Paid'], ['cancelled', 'Not paid'], ['billing', 'Billing'], ['refund', 'Ask for a refund'], ['refund-withdraw', 'Withdraw (EU and UK)']]],
   ['Settings', [['connections', 'Where reports go'], ['rules', 'Rules'], ['limits', 'Limits'], ['account', 'Account'], ['health', 'Health'], ['help', 'Help'], ['nowhere', 'Page not found']]]]
 const sign = () => enter({ token: 'preview', me: { name: 'Tom', role: 'admin', owner: 'tom', projectId: 'ptom', project: 'Harbour' } })
 const FLAT = ALL.flatMap(([, l]) => l)

@@ -8,6 +8,7 @@ const TOPICS: Array<[string, string[]]> = [
   ['My job waits and nothing happens', ['Your computer has to be awake, with the helper window open. The job starts by itself when the helper is back.', 'If another job changes the same files, yours waits for it. The Queue shows for which one.', 'When your Claude or Codex plan has reached its limit, the step waits and tries again.']],
   ['Stop or change a job', ['Press Stop on Home or on the job. Finished steps are kept.', 'Send a message to the job. The agent reads it before its next step.', 'After Go, what you asked for and the checks are locked. To change those, decline it and hand it over again.']],
   ['Say yes or no', ['Results shows the proof first. Changes shows every line when GitHub is connected.', 'Approve merges exactly the version you saw. Without GitHub it writes your yes in the ledger and shows you how to merge the branch.', 'Decline with a reason, and Hardy keeps it as a rule for the next job.']],
+  ['Get your money back', ['Open Credits, Billing, and press Ask for a refund.', 'Answer every question. You get a number and a copy by email.', 'A person answers within 3 working days. In the EU and the UK you need no reason in the first 14 days.']],
   ['What it costs', ['Hardy uses Aurora credits. The card shows how many before you press Go.', 'The coding runs on your own Claude or Codex plan. Aurora is not paid for that part.']],
 ]
 /** Short answers for someone who is stuck, and a person to write to. Open to everyone, signed in or not. */

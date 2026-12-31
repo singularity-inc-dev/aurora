@@ -15,7 +15,7 @@ const keep = (b: Before | null) => { try { b ? sessionStorage.setItem(BEFORE, JS
 export const unpaid = (s: string | null) => !!s && ['past_due', 'unpaid', 'incomplete'].includes(s)
 
 /** Where the person is on the way to a paid order. */
-const Way = ({ at }: { at: 1 | 2 | 3 }) => <ol className="way" aria-label="Steps">{['Your order', 'Pay on Stripe', 'Done'].map((t, i) => <li key={t} className={i + 1 === at ? 'on' : i + 1 < at ? 'done' : ''} aria-current={i + 1 === at ? 'step' : undefined}><Lane at={i + 1 < at ? 1 : i + 1 === at ? 0.5 : 0} move={false} h={14} /><span>{t}</span></li>)}</ol>
+export const Way = ({ at, names = ['Your order', 'Pay on Stripe', 'Done'] }: { at: 1 | 2 | 3; names?: string[] }) => <ol className="way" aria-label="Steps">{names.map((t, i) => <li key={t} className={i + 1 === at ? 'on' : i + 1 < at ? 'done' : ''} aria-current={i + 1 === at ? 'step' : undefined}><Lane at={i + 1 < at ? 1 : i + 1 === at ? 0.5 : 0} move={false} h={14} /><span>{t}</span></li>)}</ol>
 
 export function Plans() {
   const { data } = useStore(), p = data.price, li = (t: string) => <li key={t}>{I.check}<span>{t}</span></li>, paid = data.credits.seats > 0, n = data.people.length
@@ -61,13 +61,14 @@ export function Cancelled() {
 
 /** Plan, card, receipts and what was paid. Cards and receipts live at Stripe; this page is the door to them. */
 export function Billing() {
-  const { data, all, act } = useStore(), c = data.credits, bad = unpaid(c.seatStatus), rows = all.ledger.filter(r => r.kind === 'billing'), any = rows.length > 0 || c.seats > 0
+  const { data, all, act } = useStore(), c = data.credits, bad = unpaid(c.seatStatus), rows = all.ledger.filter(r => r.kind === 'billing' && r.who === 'Stripe'), any = rows.length > 0 || c.seats > 0
   return (<>
     <Head title="Billing" sub="Your plan, your card and your receipts." />
     {bad && <section className="tro"><div className="tro-in"><b>Your last payment did not go through</b><Do className="n-btn sm" wait="Opening Stripe" run={() => act.billing()}>Change your card</Do></div></section>}
     <div className="n-grid g-2">
       <Panel title="Plan" icon={I.team} sub={c.seats ? 'Aurora, monthly' : 'Pilot'} side={<Tag s={bad ? 'stuck' : c.seats ? 'done' : 'plain'}>{bad ? 'Not paid' : c.seats ? 'Active' : 'Free'}</Tag>}><dl className="sum num"><div><dt className="cap">Seats</dt><dd>{c.seats || 'None'}</dd></div><div><dt className="cap">People in Aurora</dt><dd>{data.people.length}</dd></div><div className="tot"><dt>Each month</dt><dd>{usd(c.seats * data.price.seatCents)}</dd></div></dl><button className="n-btn full" style={{ marginTop: 18 }} onClick={() => go(c.seats ? 'pay-seats' : 'plans')}>{c.seats ? 'Change seats' : 'See plans'}</button></Panel>
       <Panel title="Card, receipts and cancelling" icon={I.credits} sub="Kept by Stripe, not by Aurora"><p>Change your card, download every receipt, or cancel. If you cancel, you keep Aurora until the end of the month you paid for.</p><div style={{ height: 18 }} /><Do className="n-btn full" disabled={!data.on.stripe || !any} wait="Opening Stripe" run={() => act.billing()}>Open Stripe</Do><p className="cap" style={{ marginTop: 12 }}>{!data.on.stripe ? 'You cannot pay yet. Everything is free during the pilot.' : any ? 'Stripe opens in this tab and brings you back.' : 'It opens after your first payment.'}</p></Panel></div>
+    <Panel title="Refunds" icon={I.report} sub="First 14 days, a wrong charge, or something that did not work"><p>Answer a few questions and your request starts. A person answers within 3 working days. <a href="#terms">The refund rules</a></p><div className="fin-b"><button className="n-btn" onClick={() => go('refund')}>Ask for a refund</button><button className="n-btn quiet" onClick={() => go('refund-withdraw')}>EU and UK: withdraw from contract here</button></div></Panel>
     <Panel title="Payments" icon={I.ledger} sub="As Stripe told Aurora" flush>{rows.length === 0 ? <div className="n-empty"><b>No payments yet.</b>They show up here within a minute.</div> : <ul className="n-rows">{rows.map(r => <li key={r.seq}><span className="grow"><b>{r.what.replace(/ \([a-z_.]+\)$/, '')}</b><span className="cap">{when(r.at)}</span></span><code className="cap">{r.proof}</code></li>)}</ul>}</Panel>
   </>)
 }

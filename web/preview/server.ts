@@ -3,6 +3,8 @@ import { partsOf } from '../api/_lib/parts'
 import { planOf } from '../src/next/plan'
 import type { Data, Job } from '../src/next/types'
 import { choose } from '../api/_lib/models'
+import { linesOf, missing, paymentsOf, ruleOf } from '../api/_lib/refund'
+import type { RefundView } from '../api/_lib/billing/refunds'
 
 /** A pretend server that lives in this page, so the real screens can be clicked through without one. Nothing leaves the browser. */
 let d: Data = structuredClone(sample), signing: { name: string; email: string } | null = null
@@ -62,6 +64,7 @@ function jobs(action: string, b: any): object | null {
   if (action === 'repeat') { if (b.repeat) d.repeats = b.remove ? d.repeats.filter(r => r.id !== b.repeat) : d.repeats.map(r => (r.id === b.repeat ? { ...r, on: b.on } : r)); else { const j = job(b.id), id = 'r' + uid(); j.repeat = id; d.repeats = [...d.repeats, { id, project: j.project, owner: d.me, title: j.title, days: b.days, time: b.time, tz: b.tz, next: new Date(Date.now() + 8 * 36e5).toISOString(), on: true, last: null, skipped: null }] } return {} }
   return null
 }
+let asked: RefundView[] = []
 let buying: { kind: 'seats' | 'credits'; seats?: number } | null = null
 const bill = (what: string) => log('Stripe', what, 'billing')
 /** What the stand-in for Stripe's page answers. */
@@ -93,6 +96,12 @@ function answer(path: string, b: any): object {
   if (p === '/reject') { const j = job(b.taskId); j.state = 'declined'; j.reason = b.reason; if (b.reason !== 'Declined') d.rules.push({ id: uid(), text: b.reason, from: me().name, at: new Date().toISOString() }); log(me().name, `Declined "${j.title}": ${b.reason}`, 'approval'); return { ok: true } }
   if (p === '/agent/token') { if (!b.agentId) d.agents.push({ id: uid(), project: b.project ?? 'first', live: false, owner: d.me, tool: b.tool === 'codex' ? 'Codex' : 'Claude Code', state: 'new', shared: false, seenAt: null }); return { ok: true, token: 'preview-key-that-does-nothing' } }
   if (p === '/billing/checkout') { if (b.kind === 'seats' && d.credits.seats) { d.credits.seats = b.seats; bill(`Subscription updated: ${b.seats} seats, active`); return { ok: true, changed: b.seats } } buying = b; return { ok: true, url: '#stripe' } }
+  if (p === '/billing/refund') {
+    const paid = paymentsOf(d.ledger); if (!b?.place) return { ok: true, payments: paid, requests: asked }
+    if (missing(b, paid).length) return no('Answer every question first. Then the request can be sent.')
+    const r: RefundView = { id: 'R-' + uid().toUpperCase().slice(0, 6), at: new Date().toISOString(), rule: ruleOf(b, paid)!, state: 'sent', answer: null, lines: linesOf(b, paid) }
+    asked = [r, ...asked]; log(me().name, `Asked for a refund: ${r.id}`, 'billing'); return { ok: true, request: r, mailed: true, requests: asked }
+  }
   if (p === '/billing/portal') return { ok: true, url: '#stripe' }
   if (p === '/health') return { ok: true, storageOk: true, geminiKeys: 1, chain: { ok: true }, schema: { ok: true, missingMigrations: [] }, githubApp: { configured: true }, email: { configured: false } }
   if (p === '/ledger') return { ok: true, chain: { ok: true, brokenAt: null } }

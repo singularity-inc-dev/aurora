@@ -1,3 +1,4 @@
+import type { Answers, RefundState, Rule } from './refund.js'
 export type Status = 'proposed' | 'handed_over' | 'handed_back'
 export interface Task {
   task_id: string; owner: string; agent: string; task_kind: string
@@ -52,6 +53,8 @@ export interface TransferRow { id: string; team: string; from_member: string; to
 export interface TeamCredits { team_id: string; credits: number; seats: number; seat_status: string | null; seats_event_at: string | null }
 export interface StripeCustomer { team_id: string; customer_id: string; subscription_id: string | null }
 /** What one verified Stripe event does to the team. Built only from checked fields, never from free text. */
+/** One request for a refund (migration 017). `answers.lines` is what the customer saw before sending, in plain words. */
+export interface RefundRow { id: string; project_id: string; member_id: string; name: string; email: string | null; rule: Rule; payment: string; answers: Answers & { lines?: Array<[string, string]> }; state: RefundState; answer: string | null; created_at: string; updated_at: string }
 export interface StripeEffect { event_id: string; type: string; team_id: string | null; created: string; credits: number; seats: number | null; seat_status: string | null; summary: string }
 export interface StripeEventRow { event_id: string; type: string; team_id: string | null; summary: string; stripe_created: string; received_at: string; ledger_seq: number | null }
 
