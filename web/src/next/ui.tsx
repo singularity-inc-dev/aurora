@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import Logo from '../components/Logo'
+import { HardyHead } from './Hardy'
 import { usePerson, useStore } from './store'
 import type { Check, Job, Share, Step } from './types'
 
@@ -13,7 +13,6 @@ export const I = {
   map: p(<><path d="M9 5L4 7v12l5-2 6 2 5-2V5l-5 2-6-2z" /><path d="M9 5v12M15 7v12" /></>), shield: p(<><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z" /><path d="M9 12l2.200 2.200L15.200 10" /></>), play: p(<path d="M8 5.500v13l10.500-6.500z" />), minus: p(<path d="M5 12h14" />), more: p(<><circle cx="6" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="18" cy="12" r="1" /></>), pin: p(<><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>), past: p(<><path d="M4 12a8 8 0 108-8 8 8 0 00-7 4" /><path d="M4 4v4h4M12 8v4.500l3 1.500" /></>),
   link: p(<><path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1" /><path d="M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1" /></>), key: p(<><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2" /></>), pulse: p(<path d="M3 12h4l2.500-6 4 12L16 12h5" />), chart: p(<><path d="M5 20V11M10 20V5M15 20v-7M20 20V9" /></>),
   help: p(<><circle cx="12" cy="12" r="8.5" /><path d="M9.8 9.6a2.3 2.3 0 114 1.6c-.9.8-1.8 1.2-1.8 2.5M12 16.6v.1" /></>),
-  hub: p(<><circle cx="12" cy="12" r="3" /><circle cx="12" cy="4" r="1.6" /><circle cx="5" cy="18" r="1.6" /><circle cx="19" cy="18" r="1.6" /><path d="M12 5.6V9M6.2 16.8l3.500-2.800M17.800 16.800l-3.500-2.800" /></>),
   home: p(<><path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" /><path d="M10 20v-6h4v6" /></>),
   day: p(<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" /></>), night: p(<path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z" />), copy: p(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></>),
   hand: p(<><path d="M4 12h13" /><path d="M12 6l6 6-6 6" /></>),
@@ -51,7 +50,7 @@ export function Tabs<T extends string>({ items, value, onPick, label }: { items:
 /** A person, or Hardy, as a small circle. `tool` adds the agent they bring. */
 export function Face({ who, size = 32 }: { who: string; size?: number }) {
   const person = usePerson()(who)
-  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><Logo size={Math.round(size * 0.5)} /></span>
+  if (who === 'hardy') return <span className="n-face hardy" style={{ width: size, height: size }} title="Hardy"><HardyHead size={Math.round(size * 0.74)} /></span>
   return <span className={'n-face c' + person.colour} style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} title={person.name}>{person.name.slice(0, 2)}</span>
 }
 export const Faces = ({ ids, size = 28 }: { ids: string[]; size?: number }) => <span className="n-faces">{ids.map(i => <Face key={i} who={i} size={size} />)}</span>
@@ -116,9 +115,10 @@ export function Copy({ text, label }: { text: string; label: string }) {
 export type Theme = 'dark' | 'light'
 export const themeNow = (): Theme => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
 /** Dark or light, in words, on every page. The choice is remembered on this computer. */
-export function ThemeSwitch({ full }: { full?: boolean }) {
+export function ThemeSwitch({ full, one }: { full?: boolean; /** one button that flips, where there is no room for two */ one?: boolean }) {
   const [t, set] = useState<Theme>(themeNow)
   useEffect(() => { const h = () => set(themeNow()); window.addEventListener('aurora:theme', h); return () => window.removeEventListener('aurora:theme', h) }, [])
   const pick = (v: Theme) => { document.documentElement.dataset.theme = v; try { localStorage.setItem('aurora-theme', v) } catch { /* private window: not remembered */ } window.dispatchEvent(new Event('aurora:theme')) }
+  if (one) { const to = t === 'dark' ? 'light' : 'dark', say = to === 'light' ? 'Light colours' : 'Dark colours'; return <button type="button" className="n-link" aria-label={say} title={say} onClick={() => pick(to)}>{to === 'light' ? I.day : I.night}</button> }
   return <div className={'n-pick theme' + (full ? ' full' : '')} role="radiogroup" aria-label="Colours">{(['dark', 'light'] as const).map(v => <button type="button" key={v} role="radio" aria-checked={t === v} className={t === v ? 'on' : ''} onClick={() => pick(v)}>{v === 'dark' ? I.night : I.day}{v === 'dark' ? 'Dark' : 'Light'}</button>)}</div>
 }

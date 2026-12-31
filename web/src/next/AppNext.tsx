@@ -7,6 +7,7 @@ import { ServerStore } from './server'
 import Top from './Top'
 import { usedPart } from './alert'
 import { Lane } from './light'
+import { HardyHead } from './Hardy'
 import { Face, I, ThemeSwitch } from './ui'
 import { Agents, Credits, Preferences, TeamPage } from './screens/Account'
 import { Billing, Cancelled, Paid, Pay, Plans } from './screens/Billing'
@@ -33,7 +34,7 @@ import Refund from './screens/Refund'
 import './space.css'
 import './sky.css'
 
-const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', I.hub], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
+const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', <HardyHead key="h" size={22} />], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
 const SET = [['projects', 'Project map', I.map], ['team', 'Team and agents', I.team], ['keys', 'Keys', I.key], ['credits', 'Credits', I.credits], ['connections', 'Settings', I.prefs]] as const
 /** The four places at the thumb on a phone. The rest is under More. */
 const THUMB = WORK.filter(x => ['home', 'hardy', 'space', 'results'].includes(x[0])), REST = WORK.filter(x => !THUMB.includes(x))
@@ -55,10 +56,10 @@ export function Side({ at }: { at: string }) {
   const { data, note } = useStore(), me = usePerson()(data.me), n = useCounts(), [thin, setThin] = useState(() => { try { return localStorage.getItem(THIN) === '1' } catch { return false } })
   const fold = () => { setThin(!thin); try { localStorage.setItem(THIN, thin ? '0' : '1') } catch { /* not remembered */ } }
   const list = (items: readonly Item[], label: string) => { const i = items.findIndex(x => x[0] === at); return <nav aria-label={label}><span className="n-here" aria-hidden="true" style={{ transform: `translateY(calc(var(--row, 38px) * ${Math.max(0, i)}))`, opacity: i < 0 ? 0 : 1 }} />{items.map(link)}</nav> }
-  const link = ([id, label, icon]: Item) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} title={thin ? label : undefined} aria-current={at === id ? 'page' : undefined}>{icon}<span>{label}</span>{n[id] ? <i className={id === 'results' ? 'hot' : ''}>{n[id]}</i> : null}</a>
+  const link = ([id, label, icon]: Item) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} title={thin ? (n[id] ? `${label}, ${n[id]}` : label) : undefined} aria-current={at === id ? 'page' : undefined}>{icon}<span>{label}</span>{n[id] ? <i className={id === 'results' ? 'hot' : ''}>{n[id]}</i> : null}</a>
   return (
     <aside className={'n-side' + (thin ? ' thin' : '')}><div className="n-sidetop"><Lockup size={24} to="#home" /><button type="button" className="n-fold" aria-label={thin ? 'Open the menu' : 'Fold the menu'} title={thin ? 'Open the menu' : 'Fold the menu'} aria-expanded={!thin} onClick={fold}>{I.side}</button></div><div className="n-navs">{list(WORK, 'Work')}{list(SET, 'Set up')}</div>
-      <div className="n-foot">{note && <p className="n-note">{note}</p>}<a className="n-cred" href="#credits" aria-label={`${data.credits.left} credits left`}><span><span>Credits left</span><b className="num">{data.credits.left}</b></span><Lane at={1 - usedPart(data.credits).part} move={false} h={14} /></a><a className={'n-link' + (at === 'help' ? ' on' : '')} href="#help" title={thin ? 'Help' : undefined}>{I.help}<span>Help</span></a><ThemeSwitch full /><a className="n-me" href="#account" style={{ textDecoration: 'none' }}><Face who={data.me} /><div><b>{me.name}</b><span className="cap">{data.team ?? 'Just you'}</span></div></a></div></aside>)
+      <div className="n-foot">{note && <p className="n-note">{note}</p>}<a className="n-cred" href="#credits" aria-label={`${data.credits.left} credits left`}><span><span>Credits left</span><b className="num">{data.credits.left}</b></span><Lane at={1 - usedPart(data.credits).part} move={false} h={14} /></a><div className="n-base"><a className={'n-link' + (at === 'help' ? ' on' : '')} href="#help" title={thin ? 'Help' : undefined}>{I.help}<span>Help</span></a><ThemeSwitch full one={thin} /><a className="n-me" href="#account" title={thin ? me.name : undefined}><Face who={data.me} size={28} /><div><b>{me.name}</b><span className="cap">{data.team ?? 'Just you'}</span></div></a></div></div></aside>)
 }
 
 /** On a phone: the four places of the work at the thumb, everything else one tap away. */
