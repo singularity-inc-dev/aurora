@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Dropdown } from '../../components/Dropdown'
-import Logo from '../../components/Logo'
+import { HardyHead } from '../Hardy'
 import { clock, clockAfter, creditsOf, hm, minutesOf, planOf } from '../plan'
 import { go, usePerson, useStore } from '../store'
 import { Do, Face, Faces, Form, I, Mark, useAgent } from '../ui'
@@ -44,7 +44,7 @@ export function HandCard({ job, close }: { job: Job; close: () => void }) {
   return (
     <dialog ref={box} className="hc" aria-labelledby="hc-t" onCancel={e => { e.preventDefault(); close() }} onClick={e => { if (e.target === box.current) close() }}>
       <div className="hc-wrap"><div className="hc-in">
-        <header><h2 id="hc-t" tabIndex={-1}><Logo size={20} />Here is what I understood</h2><button className="n-icon" aria-label="Close" onClick={close}>{I.x}</button></header>
+        <header><h2 id="hc-t" tabIndex={-1}><HardyHead size={28} />Here is what I understood</h2><button className="n-icon" aria-label="Close" onClick={close}>{I.x}</button></header>
         <div className="hc-body">
           {out === null ? <div className="hc-out"><p>{job.outcome}</p><button className="n-a" onClick={() => setOut(job.outcome)}>Correct this</button></div>
             : <Form run={async () => { if (await act.edit(job.id, { outcome: out.trim() })) setOut(null) }} button="Save" disabled={out.trim().length < 5} extra={<button type="button" className="n-btn quiet" onClick={() => setOut(null)}>Cancel</button>}><label className="vh" htmlFor="out">The finished result</label><textarea id="out" autoFocus className="n-in" rows={3} maxLength={400} value={out} onChange={e => setOut(e.target.value)} /></Form>}

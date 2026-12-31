@@ -3,6 +3,8 @@ import { partsOf } from '../api/_lib/parts'
 import { planOf } from '../src/next/plan'
 import type { Data, Job } from '../src/next/types'
 import { choose } from '../api/_lib/models'
+import { linesOf, missing, paymentsOf, ruleOf } from '../api/_lib/refund'
+import type { RefundView } from '../api/_lib/billing/refunds'
 
 /** A pretend server that lives in this page, so the real screens can be clicked through without one. Nothing leaves the browser. */
 let d: Data = structuredClone(sample), signing: { name: string; email: string } | null = null
@@ -48,7 +50,7 @@ function jobs(action: string, b: any): object | null {
   if (action === 'say') { d.messages.push({ id: uid(), job: b.id, from: d.me, text: b.text, at: new Date().toISOString() }, { id: uid(), job: b.id, from: 'hardy', text: 'This is a preview, so no model answers here. In Aurora the agent reads your note before its next step.', at: new Date().toISOString() }); return {} }
   if (action === 'swap') { const f = job(b.first), own = f.owner === d.me; if (own) f.yields.push(b.id); else f.swap = { by: b.id, from: me().name }; return { asked: !own } }
   if (action === 'swap-answer') { const j = job(b.id); if (b.yes && j.swap) j.yields.push(j.swap.by); j.swap = null; return {} }
-  if (action === 'settings') { if (b.addRule) d.rules.push({ id: uid(), text: b.addRule, from: me().name, at: new Date().toISOString() }); if (b.dropRule) d.rules = d.rules.filter(r => r.id !== b.dropRule); if (b.every) d.every = b.every; if (b.limits) d.limits = b.limits; if (b.areas) d.areas = b.areas; if (b.channel) d.channels = d.channels.map(c => { if (c.id !== b.channel.id) return c; const x = { ...c, ...b.channel }; if (b.channel.link || b.channel.token) Object.assign(x, { connected: true, on: true, to: 'Connected' }); if (b.channel.disconnect) Object.assign(x, { connected: false, on: false, to: 'Not connected yet' }); return x }); return {} }
+  if (action === 'settings') { if (b.hardyKey) d.hardyKey = b.hardyKey.remove ? null : { provider: b.hardyKey.provider, last4: String(b.hardyKey.key).slice(-4), model: b.hardyKey.model ?? null, by: me().name, at: new Date().toISOString(), works: true }; if (b.addRule) d.rules.push({ id: uid(), text: b.addRule, from: me().name, at: new Date().toISOString() }); if (b.dropRule) d.rules = d.rules.filter(r => r.id !== b.dropRule); if (b.every) d.every = b.every; if (b.limits) d.limits = b.limits; if (b.areas) d.areas = b.areas; if (b.channel) d.channels = d.channels.map(c => { if (c.id !== b.channel.id) return c; const x = { ...c, ...b.channel }; if (b.channel.link || b.channel.token) Object.assign(x, { connected: true, on: true, to: 'Connected' }); if (b.channel.disconnect) Object.assign(x, { connected: false, on: false, to: 'Not connected yet' }); return x }); return {} }
   if (action === 'agent') { if (b.remove) d.agents = d.agents.filter(a => a.id !== b.id); else d.agents = d.agents.map(a => (a.id === b.id ? { ...a, ...(b.live === undefined ? { shared: b.shared } : { live: b.live }) } : a)); if (b.live) CODE.icons.code ||= CODE.mail.code; return {} }
   if (action === 'project') { const slug = b.url ? String(b.url).replace(/^https:\/\/github\.com\//, '') : undefined; if (b.id) { d.projects = d.projects.map(p => (p.id === b.id ? { ...p, ...(b.name ? { name: b.name } : {}), ...(b.colour ? { colour: b.colour } : {}), ...(b.about === undefined ? {} : { about: b.about }), ...(slug ? { repo: slug, connected: false } : {}), ...(b.base !== undefined ? { base: b.base, main: b.base ?? p.main } : {}) } : p)); return { id: b.id } } const id = 'p' + uid(); d.projects = [...d.projects, { id, name: b.name, about: b.about ?? null, repo: slug ?? null, connected: false, base: null, main: null, colour: b.colour ?? 2, branches: [] }]; log(me().name, `Added the project "${b.name}"`); return { id } }
   if (action === 'project-drop') { d.projects = d.projects.filter(p => p.id !== b.id); return {} }
@@ -61,6 +63,17 @@ function jobs(action: string, b: any): object | null {
   if (action === 'pass-answer') { const j = job(b.id); if (b.yes) j.owner = d.me; j.pass = null; return {} }
   if (action === 'repeat') { if (b.repeat) d.repeats = b.remove ? d.repeats.filter(r => r.id !== b.repeat) : d.repeats.map(r => (r.id === b.repeat ? { ...r, on: b.on } : r)); else { const j = job(b.id), id = 'r' + uid(); j.repeat = id; d.repeats = [...d.repeats, { id, project: j.project, owner: d.me, title: j.title, days: b.days, time: b.time, tz: b.tz, next: new Date(Date.now() + 8 * 36e5).toISOString(), on: true, last: null, skipped: null }] } return {} }
   return null
+}
+let asked: RefundView[] = []
+let buying: { kind: 'seats' | 'credits'; seats?: number } | null = null
+const bill = (what: string) => log('Stripe', what, 'billing')
+/** What the stand-in for Stripe's page answers. */
+export const wants = () => buying
+export function settle(how: 'paid' | 'left' | 'failed') {
+  const b = buying; buying = null
+  if (how === 'left') { location.hash = 'cancelled'; return }
+  if (how === 'failed') { d.credits.seats ||= 3; d.credits.seatStatus = 'past_due'; bill('Subscription updated: 3 seats, past_due'); location.hash = 'billing'; return }
+  location.hash = 'paid'; setTimeout(() => { if (b?.kind === 'seats') { d.credits.seats = b.seats ?? 1; d.credits.seatStatus = 'active'; bill(`Seats activated: ${b.seats}`) } else { d.credits.left += 500; bill('Credit pack paid: 500 credits added') } }, 2500)
 }
 function answer(path: string, b: any): object {
   const u = new URL(path, 'http://x'), action = u.searchParams.get('action') ?? '', p = u.pathname.replace(/^.*\/api/, '')
@@ -82,7 +95,15 @@ function answer(path: string, b: any): object {
   if (p === '/approve') { const j = job(b.taskId); j.state = 'approved'; log(me().name, `Approved and merged "${j.title}"`, 'approval'); return { ok: true, message: 'Approved. In this preview nothing is really merged.' } }
   if (p === '/reject') { const j = job(b.taskId); j.state = 'declined'; j.reason = b.reason; if (b.reason !== 'Declined') d.rules.push({ id: uid(), text: b.reason, from: me().name, at: new Date().toISOString() }); log(me().name, `Declined "${j.title}": ${b.reason}`, 'approval'); return { ok: true } }
   if (p === '/agent/token') { if (!b.agentId) d.agents.push({ id: uid(), project: b.project ?? 'first', live: false, owner: d.me, tool: b.tool === 'codex' ? 'Codex' : 'Claude Code', state: 'new', shared: false, seenAt: null }); return { ok: true, token: 'preview-key-that-does-nothing' } }
-  if (p === '/billing/checkout') { if (b.kind === 'credits') d.credits.left += 500; else d.credits.seats = b.seats; setTimeout(() => { location.hash = 'paid' }, 0); return no('In the real app Stripe opens now. This preview skips to the page you come back to.') }
+  if (p === '/billing/checkout') { if (b.kind === 'seats' && d.credits.seats) { d.credits.seats = b.seats; bill(`Subscription updated: ${b.seats} seats, active`); return { ok: true, changed: b.seats } } buying = b; return { ok: true, url: '#stripe' } }
+  if (p === '/billing/refund') {
+    const paid = paymentsOf(d.ledger); if (!b?.place) return { ok: true, payments: paid, requests: asked }
+    if (missing(b, paid).length) return no('Answer every question first. Then the request can be sent.')
+    const r: RefundView = { id: 'R-' + uid().toUpperCase().slice(0, 6), at: new Date().toISOString(), rule: ruleOf(b, paid)!, state: 'sent', answer: null, lines: linesOf(b, paid) }
+    asked = [r, ...asked]; log(me().name, `Asked for a refund: ${r.id}`, 'billing'); return { ok: true, request: r, mailed: true, requests: asked }
+  }
+  if (p === '/billing/portal') return { ok: true, url: '#stripe' }
+  if (p === '/health') return { ok: true, storageOk: true, geminiKeys: 1, chain: { ok: true }, schema: { ok: true, missingMigrations: [] }, githubApp: { configured: true }, email: { configured: false } }
   if (p === '/ledger') return { ok: true, chain: { ok: true, brokenAt: null } }
   if (p === '/handover') {
     if (action === 'here') return { ok: true, here: others(b.page), live: liveNow() }

@@ -4,7 +4,7 @@ What the new screens do, how to switch them on, and what is not proven yet. Sett
 
 ## Switch it on
 
-1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` , `014_projects_and_workspace.sql` , `015_chats.sql` and then `016_code_maps.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
+1. **Database first.** Run `web/supabase/migrations/013_jobs.sql` , `014_projects_and_workspace.sql` , `015_chats.sql` `016_code_maps.sql` and then `017_refunds.sql` in the Supabase SQL editor (after 001 to 012). They only add tables and columns. Do this before the new code goes live.
 2. **Settings.** The same ones as before, in Vercel. `PILOT_CREDITS` is new and optional: how many of Hardy's credits a new space starts with (500 when left out).
 3. **Deploy**, then open `/api/health`. `green` must be `true` and `schema.missingMigrations` must be empty.
 

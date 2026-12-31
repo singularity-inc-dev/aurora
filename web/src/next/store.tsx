@@ -54,7 +54,10 @@ export interface Actions {
   checkLedger: () => Promise<{ ok: boolean; brokenAt: number | null } | null>
   /** Account and team calls: /api/team?action=... Answers the body, or null after showing why not. */
   team: (action: string, body: Record<string, unknown>, done?: string) => Promise<Record<string, any> | null>
-  pay: (kind: 'seats' | 'credits', seats: number) => Promise<boolean>
+  /** Opens Stripe, or changes the seats of a team that already pays ('changed'). */
+  pay: (kind: 'seats' | 'credits', seats: number) => Promise<'gone' | 'changed' | null>
+  /** Asks the server again now. */
+  look: () => Promise<void>
   billing: () => Promise<boolean>
   signOut: () => void
 }

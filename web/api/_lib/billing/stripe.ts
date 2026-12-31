@@ -47,8 +47,8 @@ export function verifySignature(raw: string, header: string | undefined, secret:
 /** For tests: builds a valid header for a body. */
 export const signForTest = (raw: string, secret: string, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')}`
 
-// Prices (cents). Prices are not decided yet (the Credits screen says so); change them here only.
+// Prices (cents). Change them here only, and give a changed seat price a new lookup key in actions.ts: Stripe never changes a price that exists.
 export const PACK_CREDITS = 500
 export const PACK_CENTS = 1000
-export const SEAT_CENTS = 2500
+export const SEAT_CENTS = 1900
 export const MAX_SEATS = 50

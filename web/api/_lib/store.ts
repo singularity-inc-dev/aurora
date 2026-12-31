@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type RowKind, type SpaceRow, CodeMap, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type RefundRow, type RowKind, type SpaceRow, CodeMap, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 
 export class ConflictError extends Error {}
@@ -134,6 +134,9 @@ export interface Store {
   mapSums(project: string): Promise<Array<Omit<CodeMap, 'data'>>>
   putMap(m: CodeMap): Promise<void>
   dropMap(id: string): Promise<void>
+  // Requests for a refund (migration 017). Reading answers [] when the table is not there yet; writing says so and gives the address to write to.
+  refunds(project: string): Promise<RefundRow[]>
+  insertRefund(r: RefundRow): Promise<void>
   // A person's own chats (migration 015). Reading answers [] when the tables are not there yet.
   talks(member: string): Promise<Talk[]>
   talk(id: string): Promise<Talk | null>
@@ -261,6 +264,9 @@ class MemoryStore implements Store {
   async changeRow(id: string, change: (d: Record<string, any>) => Record<string, any> | null) { const x = this.sr.find(y => y.id === id); if (!x) return null; const next = change(structuredClone(x.data)); if (next) Object.assign(x, { data: structuredClone(next), rev: x.rev + 1, updated_at: new Date().toISOString() }); return structuredClone(x) }
   async dropRow(id: string) { this.sr = this.sr.filter(x => x.id !== id) }
   cd: CodeMap[] = []
+  rf: RefundRow[] = []
+  async refunds(project: string) { return this.rf.filter(r => r.project_id === project).map(r => structuredClone(r)).reverse() }
+  async insertRefund(r: RefundRow) { this.rf.push(structuredClone(r)) }
   async map(id: string) { const m = this.cd.find(x => x.id === id); return m ? structuredClone(m) : null }
   async mapSums(project: string) { return this.cd.filter(m => m.project_id === project).map(({ data: _, ...m }) => structuredClone(m)) }
   async putMap(m: CodeMap) { this.cd = this.cd.filter(x => x.id !== m.id).concat(structuredClone(m)) }
@@ -462,6 +468,8 @@ class SupabaseStore implements Store {
   }
   /** Before migration 016 there is no map: reading finds nothing, and writing is skipped so the helper's other calls go on. */
   private async maps<T>(path: string, none: T, init?: RequestInit): Promise<T> { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') return none; throw e } }
+  async refunds(project: string) { try { return await this.rest<RefundRow[]>(`refund_requests?project_id=eq.${encodeURIComponent(project)}&select=*&order=created_at.desc&limit=100`) } catch (e) { if (storageReason(e) === 'schema_missing') return []; throw e } }
+  async insertRefund(r: RefundRow) { try { await this.rest('refund_requests', { method: 'POST', body: JSON.stringify(r) }) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'refunds_unavailable', 'This form is not switched on yet (the database needs migration 017). Write to singularity.dev.inc@gmail.com and we answer there. Your rights are the same.'); throw e } }
   async map(id: string) { return (await this.maps<CodeMap[]>(`code_maps?id=eq.${encodeURIComponent(id)}&select=*`, []))[0] ?? null }
   mapSums(project: string) { return this.maps<Array<Omit<CodeMap, 'data'>>>(`code_maps?project_id=eq.${encodeURIComponent(project)}&select=id,project_id,repo_id,sum,updated_at`, []) }
   async putMap(m: CodeMap) { await this.maps<unknown>('code_maps?on_conflict=id&select=id', null, { method: 'POST', body: JSON.stringify(m), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
