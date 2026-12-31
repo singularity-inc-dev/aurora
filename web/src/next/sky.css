@@ -1,10 +1,10 @@
 /* Aurora's look, loaded last. Two rooms: the night (dark pine with ice and sea-green light) and the day (pale blue air, white cards, navy ink).
    One pattern in both: small cells of light, upright ticks at night, squares by day. See light.tsx. */
-:root,[data-theme="dark"]{--bg:#0B1413;--frame:#101B1A;--panel:#0D1716;--raise:#1A2827;--line:#1C2A29;--line2:#33484A;--text:#EAF5F3;--mute:#93A9A5;--accent:#4DC4B2;--atext:#63D2C1;--btn:#BAF7EE;--btnt:#0B1413;--okbg:#122D29;--warn:#F2B455;--warnbg:#2B2212;--bad:#FF827C;--badbg:#2E1817;--ch:#4DC4B2;--c1:#8DB4F0;--c2:#B9A2F0;--c3:#EE9BB8;--c4:#E9A67C;--facet:#0B1413;--dot:#142120;--dot2:#2B3D3B;
-  --cell:tick;--l1:#1B3632;--l2:#276B61;--l3:#4DC4B2;--l4:#BAF7EE;--a1:#4A3614;--a2:#8F6420;--a3:#E0A03C;--a4:#FFDF9E;--r1:#4A1F1F;--r2:#8C3733;--r3:#E8635C;--r4:#FFB9B4;
-  --p1:#4DC4B2;--p2:#8DB4F0;--p3:#B9A2F0;--p4:#F2B455;--p5:#7FD0E8;--p6:#EE9BB8;--mo-on:#4DC4B2;--mo-off:#182524;--shade:none}
+:root,[data-theme="dark"]{--bg:#0B0E0D;--frame:#121514;--panel:#0E1110;--raise:#1D2120;--line:#1F2423;--line2:#383F3D;--text:#EEF3F2;--mute:#97A3A0;--accent:#4DC4B2;--atext:#63D2C1;--btn:#BAF7EE;--btnt:#0B0E0D;--okbg:#132A26;--warn:#F2B455;--warnbg:#2B2212;--bad:#FF827C;--badbg:#2E1817;--ch:#4DC4B2;--c1:#8DB4F0;--c2:#B9A2F0;--c3:#EE9BB8;--c4:#E9A67C;--facet:#0B0E0D;--dot:#191D1C;--dot2:#303735;
+  --f1:#BAF7EE;--f2:#4DC4B2;--f3:#276B61;--cell:tick;--l1:#1C2F2C;--l2:#276B61;--l3:#4DC4B2;--l4:#BAF7EE;--a1:#4A3614;--a2:#8F6420;--a3:#E0A03C;--a4:#FFDF9E;--r1:#4A1F1F;--r2:#8C3733;--r3:#E8635C;--r4:#FFB9B4;
+  --p1:#4DC4B2;--p2:#8DB4F0;--p3:#B9A2F0;--p4:#F2B455;--p5:#7FD0E8;--p6:#EE9BB8;--mo-on:#4DC4B2;--mo-off:#1B2120;--shade:none}
 [data-theme="light"]{--bg:#EFF3F2;--frame:#F8FAF9;--panel:#FFFFFF;--raise:#E6EDEB;--line:#DCE5E2;--line2:#B6C6C2;--text:#0B1413;--mute:#4E5F5B;--accent:#1F7A6C;--atext:#19685C;--btn:#0B1413;--btnt:#F1FBF9;--okbg:#DCF0EB;--warn:#7D4E08;--warnbg:#F7ECD6;--bad:#A32B2B;--badbg:#F8E6E4;--ch:#1F7A6C;--c1:#3B6A9E;--c2:#7257A6;--c3:#A24870;--c4:#95592F;--facet:#FFFFFF;--dot:#D5DFDC;--dot2:#B9C8C4;
-  --cell:square;--l1:#D3E2DE;--l2:#8CCBBF;--l3:#2C9282;--l4:#12433B;--a1:#F1E0BF;--a2:#DBAF63;--a3:#B57616;--a4:#744705;--r1:#F2D2CF;--r2:#DD948E;--r3:#BC4A42;--r4:#7D201C;
+  --f1:#0B1413;--f2:#276B61;--f3:#4DC4B2;--cell:square;--l1:#D3E2DE;--l2:#8CCBBF;--l3:#2C9282;--l4:#12433B;--a1:#F1E0BF;--a2:#DBAF63;--a3:#B57616;--a4:#744705;--r1:#F2D2CF;--r2:#DD948E;--r3:#BC4A42;--r4:#7D201C;
   --p1:#1F7A6C;--p2:#3B6A9E;--p3:#7257A6;--p4:#7D4E08;--p5:#1C7189;--p6:#A24870;--mo-on:#1F7A6C;--mo-off:#D9E4E1;--shade:none}
 body{background:var(--bg);font:400 14px/1.5 Geist,system-ui,sans-serif}
 .lt{position:relative;width:100%}.lt>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -77,7 +77,7 @@ h1,.n-head h1,.o-mid h1{font-weight:500;letter-spacing:-.03em}.n-head h1{font-si
 .sp-card,.pm-card,.lv-desk,.wf-body{border-radius:16px}.lv-desk{background:var(--frame)}.wf-box{background-color:var(--bg)}[data-theme="light"] .wf-box{background-color:#EAF0EE}
 
 /* outside the app */
-.o-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:100dvh}.o-two .o-top{padding:22px 32px}.o-two .o-mid{max-width:440px;margin:9vh auto 60px}.o-two aside{position:sticky;top:12px;height:calc(100dvh - 24px);margin:12px 12px 12px 0;border-radius:24px;overflow:hidden;background:#0E1918}[data-theme="light"] .o-two aside{background:#E3EBE8}
+.o-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:100dvh}.o-two .o-top{padding:22px 32px}.o-two .o-mid{max-width:440px;margin:9vh auto 60px}.o-two aside{position:sticky;top:12px;height:calc(100dvh - 24px);margin:12px 12px 12px 0;border-radius:24px;overflow:hidden;background:#0F1211}[data-theme="light"] .o-two aside{background:#E3EBE8}
 .o-two aside .lt{position:absolute;inset:0}
 .h-hero{min-height:min(860px,92dvh);display:grid;align-items:start;border:0}.h-hero>.lt{position:absolute;inset:auto 0 0;height:58%}.h-hero .h-w{padding-top:8vh;width:100%}.h-hero h1{font-weight:500;font-size:clamp(42px,6.6vw,88px);line-height:.98;letter-spacing:-.055em;max-width:9.5em}.h-hero h1 em{color:inherit;display:block}.h-hero p{color:var(--text);max-width:31em;font-size:18px}.h-sec h2{font-weight:500;letter-spacing:-.045em}.h-nav{background:var(--bg);;border:0}
 .h-steps li{background:linear-gradient(90deg,var(--l2) 50%,transparent 0) 0 0/5px 6px repeat-x;padding-top:24px}.price .amt{font-weight:500;letter-spacing:-.04em}.price section{background:var(--frame)}
@@ -86,9 +86,9 @@ h1,.n-head h1,.o-mid h1{font-weight:500;letter-spacing:-.03em}.n-head h1{font-si
 @media (max-width:820px){.o-two{display:block}.o-two aside{display:none}.o-two .o-mid{margin:4vh auto 60px}.n-main{padding:12px 16px 32px}.n-tabs{width:100%}.n-sub a,.n-tabs button{flex:none;min-height:40px}.hea,.cb{grid-template-columns:minmax(0,1fr)}.hea li:nth-child(2){border-top:1px solid var(--line)}.hea li:nth-child(even){border-left:0}.hub li{grid-template-columns:70px minmax(0,1fr)}.hub .cap{grid-column:1/-1;text-align:left}.n-tabbar{grid-template-columns:repeat(5,1fr)}.tiles{grid-template-columns:1fr 1fr}.tiles>*{padding:13px 14px}.tro-in{flex-wrap:wrap}.src-q{display:none}.hm-empty h1{font-size:33px}.src-top{padding:12px 0 20px}.fun li b{font-size:20px}.fun li small{font-size:11.5px}.n-side{display:none}.at footer{flex-wrap:wrap}.h-hero{min-height:88dvh}}
 .price .amt small{letter-spacing:0}
 
-/* the mark */
-.mk{display:inline-grid;place-items:center;flex:none;line-height:0}[data-theme="light"] .mk,.paper .mk{padding:calc(var(--mk)*.26) calc(var(--mk)*.31);border-radius:calc(var(--mk)*.34);background:#0B1413}
-.n-face.hardy{background:#0B1413;border-color:var(--line2)}.n-face.hardy .mk,.wf-ic .mk{padding:0;background:none}[data-theme="light"] .wf-ic .mk{padding:5px 6px;border-radius:9px;background:#0B1413}[data-theme="light"] .brand-mark{gap:11px}
+/* the mark: at night the outer fold is ice, by day it is pine. Same drawing, same four brand colours, nothing behind it */
+.mk{display:inline-grid;flex:none;line-height:0}.paper{--f1:#0B1413;--f2:#276B61;--f3:#4DC4B2}
+.n-face.hardy{background:var(--panel);border-color:var(--line2)}
 /* matte: flat colour, no shine, no glow, no shadow */
 .n-toast,.lv-desk,.sp-card,.pm-card,.hc-in,.pv-l,.pv-b,.mo-cursor svg{box-shadow:none!important;filter:none!important}.hc::backdrop,.fi::backdrop{background:rgb(11 20 19/.6)}
 /* paying */
