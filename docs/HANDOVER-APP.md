@@ -121,5 +121,5 @@ Not tested: a signed-in Claude Code or Codex, the live Supabase project, Gemini,
 - **Without GitHub**: Results shows the branch and how to merge it, and the ledger says "Approved, not merged on GitHub".
 - **Messages** carry a link to the result: `APP_URL`, else the address Vercel gives.
 - **Names** may have several words in any alphabet. The one-word rule is gone.
-- **Work sign** (`WorkDots` in `motion.tsx`): dots flow in while a job is read, climb like the logo while it is done, and settle into a check. Hardy has a sign of four dots (`HardyDots` in `Hardy.tsx`): one large, three beside it. There is no mascot.
+- **Work sign** (`WorkDots` in `motion.tsx`): dots flow in while a job is read, climb like the logo while it is done, and settle into a check. Hardy is a ball of points of light (`Mind` in `Hardy.tsx`), teal, and it moves only while there is work. The team's agents are the same ball in amber. Red means a problem, grey means waiting. There is no mascot.
 - **Help** is at `#help`, also when signed out. **Browser messages** for a finished or stuck job are switched on in Preferences.

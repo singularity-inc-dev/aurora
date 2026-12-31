@@ -11,7 +11,7 @@ export interface Site { id: string; job: Job; kind: SiteKind; floors: number; do
 export const ROOM = 8
 export type P = readonly [x: number, y: number]
 /** Where the sites stand on a wide screen, as parts of its width and height. */
-const WIDE4: P[] = [[0.2, 0.29], [0.8, 0.29], [0.2, 0.775], [0.8, 0.775]], WIDE8: P[] = [[0.125, 0.285], [0.875, 0.285], [0.125, 0.775], [0.875, 0.775], [0.365, 0.285], [0.635, 0.775], [0.635, 0.285], [0.365, 0.775]]
+const WIDE4: P[] = [[0.2, 0.29], [0.8, 0.29], [0.2, 0.775], [0.8, 0.775]], WIDE8: P[] = [[0.135, 0.285], [0.85, 0.285], [0.135, 0.775], [0.85, 0.775], [0.365, 0.285], [0.635, 0.775], [0.635, 0.285], [0.365, 0.775]]
 
 const names = (d: Data, agent: string | null) => { const a = d.agents.find(x => x.id === agent); return a ? (a.owner === d.me ? `your ${a.tool}` : `${d.people.find(p => p.id === a.owner)?.name ?? 'someone'}'s ${a.tool}`) : 'its agent' }
 /** Every open job as a site, the running ones first, each with what Hardy has to say about it. */

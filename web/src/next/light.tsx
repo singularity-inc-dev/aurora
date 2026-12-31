@@ -52,14 +52,14 @@ export function Lane({ at, tone = 'l', label, move = true, h = 21 }: { at: numbe
   }} />
 }
 
-/** A stream that gets thinner by as many as leave after each step. The step that loses most sheds amber. */
+/** A stream that gets thinner by as many as leave after each step. The step that loses most sheds red. */
 export function Funnel({ steps, h = 154 }: { steps: Array<{ label: string; n: number }>; h?: number }) {
   const max = Math.max(1, steps[0]?.n ?? 1), k = steps.length, keep = steps.slice(1).map((s, i) => (steps[i].n ? s.n / steps[i].n : 1)), worst = keep.length ? keep.indexOf(Math.min(...keep)) : -1, loses = worst >= 0 && keep[worst] < 1
   return <div className="fun"><Light h={h} label={steps.map(s => `${s.label}: ${s.n}`).join(', ')} draw={({ u, v, c, r, cols, t }) => {
     const x = u * k, i = Math.min(k - 1, Math.floor(x)), f = x - i, a = steps[i].n / max, b = (steps[i + 1]?.n ?? steps[i].n) / max, half = 0.47 * (a + (b - a) * soft((f - 0.4) / 0.6)), d = Math.abs(v - 0.5)
     if (half < 0.012) return 0
     if (d <= half) { if (f * (cols / k) < 1) return 1; const flow = grain(c - Math.floor(t * 9), r); return 0.24 + 0.42 * flow + (flow > 0.94 ? 0.3 : 0) }
-    if (loses && i === worst && f > 0.42 && d < half + 0.1) { const s = grain(c - Math.floor(t * 5), r + 7); return s > 0.62 ? [0.35 + 0.6 * (s - 0.62), 'a'] : 0 }
+    if (loses && i === worst && f > 0.42 && d < half + 0.1) { const s = grain(c - Math.floor(t * 5), r + 7); return s > 0.62 ? [0.35 + 0.6 * (s - 0.62), 'r'] : 0 }
     return 0
   }} /><ol style={{ '--n': k } as CSSProperties}>{steps.map((s, i) => <li key={s.label} className={loses && i === worst + 1 ? 'low' : ''}><span>{s.label}</span><b className="num">{s.n}</b><small className="num">{i ? `${Math.round((steps[i - 1].n ? s.n / steps[i - 1].n : 0) * 100)}% go on` : 'all of them'}</small></li>)}</ol></div>
 }
@@ -123,12 +123,12 @@ export function Dial({ part, alert, setAlert, children, label }: { part: number;
 export function CapBars({ jobs, cap, h = 168 }: { jobs: Array<{ id: string; spent: number }>; cap: number; h?: number }) {
   const max = Math.max(cap * 1.15, ...jobs.map(j => j.spent * 1.1), 10), k = jobs.length, line = 1 - cap / max
   return <Light h={h} move={false} label={`${jobs.filter(j => j.spent > cap).length} of ${k} jobs used more than ${cap} credits`} draw={({ u, v, c, r, rows, cols }) => {
-    if (Math.abs(v - line) * rows < 0.55) return c % 3 ? [0.9, 'a'] : 0
+    if (Math.abs(v - line) * rows < 0.55) return c % 3 ? [0.9, 'r'] : 0
     const x = u * k, i = Math.min(k - 1, Math.floor(x)), f = x - i, gap = Math.max(0.12, 1.6 / (cols / Math.max(1, k))); if (!k || f < gap / 2 || f > 1 - gap / 2) return 0
     const top = 1 - jobs[i].spent / max; if (v < top) return 0.08
-    return [0.42 + 0.4 * (1 - (v - top)) * (0.6 + 0.4 * grain(c, r)), v < line ? 'a' : 'l']
+    return [0.42 + 0.4 * (1 - (v - top)) * (0.6 + 0.4 * grain(c, r)), v < line ? 'r' : 'l']
   }} />
 }
 
 /** A row of checks, oldest left. Only what was really checked is drawn. */
-export const Strip = ({ got, room = 60, label }: { got: Array<'ok' | 'bad'>; room?: number; label: string }) => <Light h={28} move={false} label={label} draw={({ u }) => { const i = Math.floor(u * room) - (room - got.length); return i < 0 ? 0.1 : got[i] === 'ok' ? 0.7 : [0.95, 'a'] }} />
+export const Strip = ({ got, room = 60, label }: { got: Array<'ok' | 'bad'>; room?: number; label: string }) => <Light h={28} move={false} label={label} draw={({ u }) => { const i = Math.floor(u * room) - (room - got.length); return i < 0 ? 0.1 : got[i] === 'ok' ? 0.7 : [0.95, 'r'] }} />

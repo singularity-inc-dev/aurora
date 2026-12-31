@@ -1,10 +1,10 @@
+import { WorkSign } from './Hardy'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type ApiResult } from '../api'
 import { setSession, staying, useSession } from '../auth'
 import { useGithubReturn } from '../githubReturn'
 import { STORAGE_MESSAGE, setStorageDown, useStorageDown } from '../storage'
 import { StoreProvider, go, usePage, type Actions } from './store'
-import { WorkDots } from './motion'
 import { notice, turned, wantsNotice } from './notice'
 import { Toast, type Say } from './ui'
 import type { Branches, Changes, CodeMap, Data, EveryProject, Here, Line, Live, MapEvent } from './types'
@@ -106,7 +106,7 @@ export function ServerStore({ children, note }: { children: ReactNode; note?: Re
 
   const mine = useMemo(() => (data ? inProject(data, picked) : null), [data, picked])
   if (storageDown && !data) return <Wait title="Aurora's storage is not connected" text={STORAGE_MESSAGE} again={load} />
-  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span style={{ textAlign: 'center' }}><WorkDots state="in" size={64} label="Opening your space" /><br /><span className="cap">Opening your space</span></span></div>
+  if (!data) return down ? <Wait title="Aurora cannot be reached" text={down} again={load} /> : <div className="n-wait" role="status"><span style={{ textAlign: 'center' }}><WorkSign state="in" size={64} label="Opening your space" /><br /><span className="cap">Opening your space</span></span></div>
   return <StoreProvider value={{ data: mine!, all: data, project: data.projects.find(p => p.id === picked) ?? data.projects[0], setProject, act, note }}>{children}{down && <div className="n-toast bad" role="status">{down} What you see may be out of date.</div>}<Toast say={say} close={() => setSay(null)} /></StoreProvider>
 }
 const Wait = ({ title, text, again }: { title: string; text: string; again: () => void }) => <div className="n-wait"><div className="n-panel n-empty" style={{ maxWidth: 460 }}><b>{title}</b>{text}<br /><button className="n-btn" onClick={again}>Try again</button></div></div>

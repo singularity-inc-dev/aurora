@@ -13,6 +13,6 @@ const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)]
 
 it.each(['dark', 'light'] as const)('words can be read on every surface in the %s theme', name => {
   const t = theme(name)
-  for (const word of ['--text', '--mute', '--atext', '--warn', '--bad']) for (const on of ['--bg', '--frame', '--panel', '--raise']) expect(contrast(t[word], t[on]), `${word} on ${on}`).toBeGreaterThanOrEqual(4.5)
+  for (const word of ['--text', '--mute', '--atext', '--warn', '--bad', '--ag']) for (const on of ['--bg', '--frame', '--panel', '--raise']) expect(contrast(t[word], t[on]), `${word} on ${on}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(t['--btnt'], t['--btn'])).toBeGreaterThanOrEqual(4.5)
 })

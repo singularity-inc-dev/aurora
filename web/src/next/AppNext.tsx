@@ -7,7 +7,7 @@ import { ServerStore } from './server'
 import Top from './Top'
 import { usedPart } from './alert'
 import { Lane } from './light'
-import HardyDots from './Hardy'
+import Mind from './Hardy'
 import { Face, I, ThemeSwitch } from './ui'
 import { Agents, Credits, Preferences, TeamPage } from './screens/Account'
 import { Billing, Cancelled, Paid, Pay, Plans } from './screens/Billing'
@@ -34,7 +34,7 @@ import Refund from './screens/Refund'
 import './space.css'
 import './sky.css'
 
-const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', <HardyDots key="h" />], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
+const WORK = [['home', 'Home', I.home], ['hardy', 'Hardy', I.home], ['overview', 'Overview', I.pulse], ['space', 'Workspace', I.space], ['results', 'Results', I.sun], ['schedule', 'Schedule', I.again]] as const
 const SET = [['projects', 'Project map', I.map], ['team', 'Team and agents', I.team], ['keys', 'Keys', I.key], ['credits', 'Credits', I.credits], ['connections', 'Settings', I.prefs]] as const
 /** The four places at the thumb on a phone. The rest is under More. */
 const THUMB = WORK.filter(x => ['home', 'hardy', 'space', 'results'].includes(x[0])), REST = WORK.filter(x => !THUMB.includes(x))
@@ -49,14 +49,16 @@ const UNDER: Record<string, string> = { insights: 'overview', map: 'projects', m
 const OLD: Record<string, string> = { cockpit: 'home', start: 'setup' }, PREFS = ['reports', 'rules', 'limits', 'account']
 const NAMES: Record<string, string> = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your password', join: 'Join a team', privacy: 'Privacy', terms: 'Terms', setup: 'Set up', job: 'Job', result: 'Results', plans: 'Plans', pay: 'Payment', paid: 'Paid', cancelled: 'Not paid', refund: 'Refund', review: 'Review', handover: 'Hand over', map: 'Project map', chat: 'Chat', help: 'Help', ...Object.fromEntries(PAGES.map(x => [x[0], x[1]])) }
 
-const useCounts = (): Record<string, number> => { const { data } = useStore(); return { results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, space: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
+const useCounts = (): Record<string, number> => { const { data, all } = useStore(); return { hardy: all.jobs.filter(j => j.state === 'working').length, results: data.jobs.filter(j => ['ready', 'stuck'].includes(j.state) && j.owner === data.me).length, space: data.jobs.filter(j => ['queued', 'working'].includes(j.state)).length } }
+/** Hardy in the menu: he turns while agents work, and each one circles around him. */
+const HardyIcon = ({ n }: { n: number }) => <Mind size={26} live={n > 0} agents={Math.min(3, n)} />
 const THIN = 'aurora-side-thin'
 type Item = readonly [string, string, ReactNode]
 export function Side({ at }: { at: string }) {
   const { data, note } = useStore(), me = usePerson()(data.me), n = useCounts(), [thin, setThin] = useState(() => { try { return localStorage.getItem(THIN) === '1' } catch { return false } })
   const fold = () => { setThin(!thin); try { localStorage.setItem(THIN, thin ? '0' : '1') } catch { /* not remembered */ } }
   const list = (items: readonly Item[], label: string) => { const i = items.findIndex(x => x[0] === at); return <nav aria-label={label}><span className="n-here" aria-hidden="true" style={{ transform: `translateY(calc(var(--row, 38px) * ${Math.max(0, i)}))`, opacity: i < 0 ? 0 : 1 }} />{items.map(link)}</nav> }
-  const link = ([id, label, icon]: Item) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} title={thin ? (n[id] ? `${label}, ${n[id]}` : label) : undefined} aria-current={at === id ? 'page' : undefined}>{icon}<span>{label}</span>{n[id] ? <i className={id === 'results' ? 'hot' : ''}>{n[id]}</i> : null}</a>
+  const link = ([id, label, icon]: Item) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} title={thin ? (n[id] ? `${label}, ${n[id]}` : label) : undefined} aria-current={at === id ? 'page' : undefined}>{id === 'hardy' ? <HardyIcon n={n[id]} /> : icon}<span>{label}</span>{n[id] ? <i className={id === 'results' ? 'hot' : id === 'hardy' ? 'run' : ''} title={id === 'hardy' ? `${n[id]} at work` : undefined}>{n[id]}</i> : null}</a>
   return (
     <aside className={'n-side' + (thin ? ' thin' : '')}><div className="n-sidetop"><Lockup size={24} to="#home" /><button type="button" className="n-fold" aria-label={thin ? 'Open the menu' : 'Fold the menu'} title={thin ? 'Open the menu' : 'Fold the menu'} aria-expanded={!thin} onClick={fold}>{I.side}</button></div><div className="n-navs">{list(WORK, 'Work')}{list(SET, 'Set up')}</div>
       <div className="n-foot">{note && <p className="n-note">{note}</p>}<a className="n-cred" href="#credits" aria-label={`${data.credits.left} credits left`}><span><span>Credits left</span><b className="num">{data.credits.left}</b></span><Lane at={1 - usedPart(data.credits).part} move={false} h={14} /></a><div className="n-base"><a className={'n-link' + (at === 'help' ? ' on' : '')} href="#help" title={thin ? 'Help' : undefined}>{I.help}<span>Help</span></a><ThemeSwitch full one={thin} /><a className="n-me" href="#account" title={thin ? me.name : undefined}><Face who={data.me} size={28} /><div><b>{me.name}</b><span className="cap">{data.team ?? 'Just you'}</span></div></a></div></div></aside>)
@@ -68,7 +70,7 @@ function PhoneBar({ at }: { at: string }) {
   useEffect(() => setMore(false), [page])
   return (<>
     {more && <><button className="n-shade" aria-label="Close the menu" onClick={() => setMore(false)} /><nav className="n-more" aria-label="More pages">{[...REST, ...SET].map(([id, label, icon]) => <a key={id} className={'n-link' + (at === id ? ' on' : '')} href={'#' + id} onClick={() => setMore(false)}>{icon}{label}</a>)}<a className={'n-link' + (at === 'help' ? ' on' : '')} href="#help" onClick={() => setMore(false)}>{I.help}Help</a>{note && <p className="n-note cap">{note}</p>}<ThemeSwitch full /></nav></>}
-    <nav className="n-tabbar" aria-label="Pages">{THUMB.map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || [...REST, ...SET].some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
+    <nav className="n-tabbar" aria-label="Pages">{THUMB.map(([id, label, icon]) => <a key={id} className={at === id && !more ? 'on' : ''} href={'#' + id} aria-current={at === id ? 'page' : undefined}>{id === 'hardy' ? <HardyIcon n={n[id]} /> : icon}{label}{n[id] && id === 'results' ? <i aria-label={`${n[id]} to decide`} /> : null}</a>)}<button type="button" className={more || [...REST, ...SET].some(x => x[0] === at) ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}><Face who={data.me} size={18} />More</button></nav></>)
 }
 
 /** The tabs of a place that holds several pages. Each tab has its own address, so Back and bookmarks work. */
