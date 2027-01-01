@@ -1,5 +1,5 @@
 import { route } from './_lib/http.js'
-import { storeKind, getStore, storageReason, type StorageReason } from './_lib/store.js'
+import { onNewDatabase, storeKind, getStore, storageReason, type StorageReason } from './_lib/store.js'
 import { verifyChain } from './_lib/ledger.js'
 import { authConfigured } from './_lib/auth.js'
 import { appStatus } from './_lib/githubapp.js'
@@ -36,7 +36,7 @@ export default route(['GET'], async () => {
   return {
     status: green ? 200 : 503,
     body: {
-      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys: Math.max(geminiKeys, geminiSaved() ? 1 : 0), sarvam: sarvamReady(), hardyModel: firstModel(), auth: 'pin-accounts',
+      green, authSecret, storage: mode, newDatabase: onNewDatabase(), storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys: Math.max(geminiKeys, geminiSaved() ? 1 : 0), sarvam: sarvamReady(), hardyModel: firstModel(), auth: 'pin-accounts',
       schema: { ok: schemaOk, missingMigrations: [...missingMigrations].sort(), checks: schema },
       githubApp: appStatus(),
       email: emailStatus(),
