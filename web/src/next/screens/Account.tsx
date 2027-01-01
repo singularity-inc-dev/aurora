@@ -1,3 +1,4 @@
+import { WorkSign } from '../Hardy'
 import { useRef, useState, type ReactNode } from 'react'
 import { creditLine, setCreditLine, usedPart } from '../alert'
 import { CapBars, CodeInput, Dial, Light, grain } from '../light'
@@ -6,7 +7,6 @@ import { when } from '../plan'
 import { go, usePerson, useStore } from '../store'
 import { wantNotice, wantsNotice } from '../notice'
 import { Copy, Do, Donut, Face, Field, Form, Head, I, Panel, Pick, Switch, Tabs, Tag, ThemeSwitch } from '../ui'
-import { WorkDots } from '../motion'
 import type { Agent, Channel, Data } from '../types'
 
 /** The lines to paste in a terminal. The key is shown once, here, and never again, so they stay until the helper has called in. */
@@ -23,7 +23,7 @@ export function Connect({ again: first, done }: { again?: Agent; done?: () => vo
       <li><b>{n + 1}. What runs your tests?</b><div style={{ marginTop: 10, maxWidth: 320 }}><label className="vh" htmlFor="tc">Test command</label><input id="tc" className="n-in n-mono" value={test} onChange={e => setTest(e.target.value)} /></div><p className="cap" style={{ marginTop: 6 }}>Not a Node project? Write yours, for example <code>pytest</code> or <code>go test ./...</code>. Hardy accepts a step only when this passes.</p></li>
       <li><b>{n + 2}. Open a terminal in your project folder and paste these two lines.</b>
         {key ? <><code className="n-cmd" style={{ margin: '10px 0' }}>{lines}</code><div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><Copy text={lines} label="Copy both lines" /><span className="cap">The first line gets the helper, the second starts it.</span></div>
-          <div className={'cn-wait' + (up ? ' up' : '')} role="status"><WorkDots state={up ? 'done' : 'in'} size={48} /><span><b>{up ? `${name} is connected` : 'Waiting for your computer'}</b><span className="cap">{up ? 'Keep that window open and the computer awake while jobs run.' : 'This changes by itself, usually within 20 seconds after you paste the lines.'}</span></span>{up && <button className="n-btn go sm" onClick={() => go('home')}>Go to Home</button>}</div>
+          <div className={'cn-wait' + (up ? ' up' : '')} role="status"><WorkSign state={up ? 'done' : 'in'} size={48} /><span><b>{up ? `${name} is connected` : 'Waiting for your computer'}</b><span className="cap">{up ? 'Keep that window open and the computer awake while jobs run.' : 'This changes by itself, usually within 20 seconds after you paste the lines.'}</span></span>{up && <button className="n-btn go sm" onClick={() => go('home')}>Go to Home</button>}</div>
           <details className="cn-more"><summary>It does not work</summary><p>Read the last line in the terminal. The helper says what is missing and how to fix it. If the first line fails, <a href="/aurora-agent.mjs" download="aurora-agent.mjs">download the helper</a> into your project folder and run only the second line.</p><p>Do not want the key in your terminal history? Leave out <code>--key</code> and the helper asks for it. The key is shown only now. It works for 90 days, only for taking steps, and can never approve or merge.</p></details></>
           : <div style={{ marginTop: 10 }}><Do className="n-btn go" run={async () => { before.current = new Map(data.agents.map(a => [a.id, a.seenAt])); setKey(await act.connect(tool, again?.id)) }}>Make my key</Do></div>}</li></ol></Panel>)
 }
@@ -133,10 +133,10 @@ function Place({ c }: { c: Channel }) {
     {open && !mail && <tr><td colSpan={4}><div style={{ maxWidth: 520, padding: '6px 0 10px' }}>{how[c.id]}</div></td></tr>}
   </>)
 }
-/** The reports on their way to each place. A place whose last report failed backs up in amber. */
+/** The reports on their way to each place. A place whose last report failed backs up in red. */
 function Hub() {
   const { all } = useStore(), rows = all.channels.map(c => { const got = all.reports.map(r => (r.sent as Record<string, string>)[c.id]).filter(Boolean); return { c, n: got.filter(x => x === 'sent').length, bad: got.length > 0 && got[0] !== 'sent' ? got[0] : null, on: c.on && c.connected } })
-  return <Panel title="Reports going out" icon={I.report} sub={`${all.reports.length} written so far`} flush><ul className="hub">{rows.map(({ c, n, bad, on }) => <li key={c.id}><b>{c.name}</b><Light h={21} label={`${c.name}: ${n} sent`} move={on} draw={({ u, c: x, r, t }) => { if (!on) return 0.12; if (bad) return u < 0.72 ? [0.35 + 0.6 * u * grain(x, r), 'a'] : 0.12; const k = (x / 9 - t * 0.9) % 1, p = k < 0 ? k + 1 : k; return p < 0.34 ? 0.45 + 0.55 * (1 - p * 2) : 0.16 }} /><span className={'cap num' + (bad ? ' warn' : '')}>{bad ? `Last one failed: ${bad}` : on ? `${n} sent` : c.connected ? 'Switched off' : 'Not connected'}</span></li>)}</ul></Panel>
+  return <Panel title="Reports going out" icon={I.report} sub={`${all.reports.length} written so far`} flush><ul className="hub">{rows.map(({ c, n, bad, on }) => <li key={c.id}><b>{c.name}</b><Light h={21} label={`${c.name}: ${n} sent`} move={on} draw={({ u, c: x, r, t }) => { if (!on) return 0.12; if (bad) return u < 0.72 ? [0.35 + 0.6 * u * grain(x, r), 'r'] : 0.12; const k = (x / 9 - t * 0.9) % 1, p = k < 0 ? k + 1 : k; return p < 0.34 ? 0.45 + 0.55 * (1 - p * 2) : 0.16 }} /><span className={'cap num' + (bad ? ' warn' : '')}>{bad ? `Last one failed: ${bad}` : on ? `${n} sent` : c.connected ? 'Switched off' : 'Not connected'}</span></li>)}</ul></Panel>
 }
 function Limits() {
   const { data, all, act } = useStore(), past = all.jobs.filter(j => j.agentSpent > 0 && j.state !== 'draft').slice(-24).map(j => ({ id: j.id, title: j.title, spent: j.agentSpent })), [l, setL] = useState({ cap: String(data.limits.cap), tries: String(data.limits.tries), lines: String(data.limits.lines) }), f = (k: keyof typeof l, label: string, hint?: string) => <Field id={'l' + k} label={label} hint={hint}><input id={'l' + k} className="n-in num" inputMode="numeric" value={l[k]} disabled={!data.admin} onChange={e => setL({ ...l, [k]: e.target.value.replace(/\D/g, '') })} /></Field>

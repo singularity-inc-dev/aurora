@@ -86,7 +86,6 @@ html{background:var(--bg)}
 .hc-steps{display:grid;gap:12px;list-style:none}.hc-steps li{display:flex;align-items:center;justify-content:space-between;gap:14px}.hc-steps li>span:first-child{display:grid;min-width:0}.hc-steps b{font-weight:500}
 .hc footer{display:flex;align-items:center;gap:8px;padding:14px 20px 18px 14px;border-top:1px solid var(--line)}.hc footer .go{min-width:120px;margin-left:auto}.hc footer .go:not(:last-child){margin-left:0}.hc footer>.n-btn:nth-last-child(2):not(.quiet){margin-left:auto}.hc footer>.n-btn:nth-last-child(2):not(.quiet)+.go{margin-left:0}
 
-.n-empty .hy{display:block;margin:0 auto 14px}
 .g-res{grid-template-columns:230px minmax(0,1fr) 290px}.g-rep{grid-template-columns:270px minmax(0,1fr)}
 .typed{margin-left:8px;font-weight:400;color:var(--mute);font-size:12.5px}
 
@@ -94,26 +93,10 @@ html{background:var(--bg)}
 .sum+.n-btn.full{margin-top:18px}.q-bar{min-width:58px}
 @media (hover:none){.n-btn.quiet:hover{background:none}}
 /* front page */
-.h-hero .h-w>.hy{position:absolute;right:56px;bottom:-9px}
 .h-sec{border-bottom:0;padding:112px 0}.h-nav,.h-hero{border-color:var(--line)}
 .h-steps li{border-top:0;background:radial-gradient(circle,var(--dot2) 1px,transparent 1.3px) 0 0/8px 4px repeat-x}
 
-/* Hardy: one figure, five moods */
-.hy{overflow:visible;flex:none;--off:color-mix(in srgb,var(--text) 76%,var(--bg))}.hy *{transform-box:view-box}.hy-still *{animation:none!important}
-.hy-ink,.hy-foot,.hy-hand{fill:var(--text)}.hy-hand{stroke:var(--bg);stroke-width:1.5}.hy-waves{fill:none;stroke:var(--accent);stroke-width:1.75;stroke-linecap:round}.hy-waves .off,.hy-sleep .hy-waves path{stroke:var(--off)}
-.hy-eyes{fill:var(--bg);transform-box:fill-box!important;transform-origin:50% 50%;animation:blink 4.8s infinite}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}.hy-smile{fill:none;stroke:var(--bg);stroke-width:1.5;stroke-linecap:round}
-.hy-yes{fill:none;stroke:var(--accent);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14;stroke-dashoffset:14;opacity:0}.hy-z,.hy-ask{opacity:0;fill:var(--mute)}.hy-ask{fill:var(--warn)}
-.hy-all{transform-origin:24px 41px;animation:breathe 3.6s ease-in-out infinite}@keyframes breathe{50%{transform:scale(1.014,.975)}}
-.hy-idle .hy-hand.r{animation:wave 4.8s ease-in-out infinite}@keyframes wave{0%,70%,100%{transform:none}78%,90%{transform:translate(2.5px,-8px)}84%{transform:translate(1px,-8.5px)}96%{transform:translate(2px,-2px)}}
-.hy-work .hy-all{animation:step .7s ease-in-out infinite}@keyframes step{0%,100%{transform:rotate(-3deg)}25%,75%{transform:translateY(-1.4px)}50%{transform:rotate(3deg)}}
-.hy-work .hy-foot{animation:foot .7s ease-in-out infinite}.hy-work .hy-foot.r{animation-delay:-.35s}@keyframes foot{0%,100%{transform:translate(-1.2px,0)}50%{transform:translate(1.2px,-1.4px)}}
-.hy-work .hy-hand{animation:swing .7s ease-in-out infinite}.hy-work .hy-hand.r{animation-delay:-.35s}@keyframes swing{0%,100%{transform:translateY(1px)}50%{transform:translateY(-3.5px)}}
-.hy-work .hy-waves path:not(.on){animation:light 3.2s linear infinite}@keyframes light{0%{stroke:var(--off)}6%,62%{stroke:var(--accent)}74%,100%{stroke:var(--off)}}
-.hy-done .hy-all{animation:hop 2.4s var(--ease) infinite}@keyframes hop{0%,38%,100%{transform:none}8%{transform:scale(1.06,.92)}18%{transform:translateY(-4px) scale(.98,1.03)}28%{transform:scale(1.03,.96)}}
-.hy-done .hy-hand.l{animation:upl 2.4s var(--ease) infinite}.hy-done .hy-hand.r{animation:upr 2.4s var(--ease) infinite}@keyframes upl{0%,45%,100%{transform:none}14%,32%{transform:translate(-2px,-15px)}}@keyframes upr{0%,45%,100%{transform:none}14%,32%{transform:translate(2px,-15px)}}
-.hy-done .hy-yes{opacity:1;animation:tick 2.4s var(--ease) infinite}@keyframes tick{0%,10%{stroke-dashoffset:14}30%,90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-.hy-stuck .hy-all{animation:tilt 3s ease-in-out infinite}@keyframes tilt{0%,20%,100%{transform:none}35%,75%{transform:rotate(-7deg)}}.hy-stuck .hy-hand.r{animation:upr2 3s ease-in-out infinite}@keyframes upr2{0%,20%,100%{transform:none}35%,75%{transform:translate(1px,-10px)}}.hy-stuck .hy-ask{opacity:1;animation:glow 1s steps(2) infinite}@keyframes glow{50%{opacity:.5}}
-.hy-sleep .hy-eyes{animation:none;transform:scaleY(.16)}.hy-sleep .hy-z{opacity:1}.hy-sleep .hy-z circle{animation:zz 2.7s ease-in-out infinite both}.hy-sleep .hy-z circle:nth-child(2){animation-delay:.4s}.hy-sleep .hy-z circle:nth-child(3){animation-delay:.8s}@keyframes zz{0%,100%{opacity:0;transform:translate(-1px,2px)}50%{opacity:1}}
+@keyframes glow{50%{opacity:.5}}
 @keyframes bob{0%,50%,100%{transform:none}25%{transform:translateY(-4px)}}
 
 /* phone */
@@ -144,7 +127,7 @@ html{background:var(--bg)}
   .n-tabbar a,.n-tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border:0;background:none;color:var(--mute);font-size:11px;font-weight:500;text-decoration:none;border-radius:10px}.n-tabbar .on{color:var(--text)}.n-tabbar .on svg{color:var(--atext)}.n-tabbar i{position:absolute;top:5px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--accent)}
   .n-more{position:fixed;inset:auto 0 0;z-index:14;background:var(--panel);border-top:1px solid var(--line2);border-radius:18px 18px 0 0;padding:16px 12px calc(84px + env(safe-area-inset-bottom,0px));animation:up .28s var(--ease)}.n-more .n-link{height:48px;font-size:16px}.n-more .theme{margin:12px 10px 0}
   .n-shade{position:fixed;inset:0;z-index:13;background:rgb(0 0 0/.55);border:0}
-  .o-mid{margin-top:3vh;padding:0 16px}.h-hero .h-w>.hy{right:18px;width:96px;height:96px;bottom:-6px}.h-hero .h-w{padding-bottom:260px!important}.h-cta{flex-wrap:wrap}.h-foot .h-w{flex-wrap:wrap;gap:12px}.h-nav .n-btn{min-height:40px;padding:0 14px}
+  .o-mid{margin-top:3vh;padding:0 16px}.h-hero .h-w{padding-bottom:260px!important}.h-cta{flex-wrap:wrap}.h-foot .h-w{flex-wrap:wrap;gap:12px}.h-nav .n-btn{min-height:40px;padding:0 14px}
 }
 @media (min-width:821px){.n-more,.n-shade{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
