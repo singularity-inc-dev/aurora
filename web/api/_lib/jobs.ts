@@ -5,6 +5,7 @@ import { CENTS_PER_CREDIT, checkApprove } from './rules.js'
 import { normalizeClaim, outsideClaims } from './core/index.js'
 import { appendLedger } from './ledger.js'
 import { generate, modelReady } from './gemini.js'
+import { fileNames } from './codemap.js'
 import { appConfigured, asInstallation, installationToken } from './githubapp.js'
 import { choose, isEffort, modelOf } from './models.js'
 import { branchIn, laneOf, learn, liveEnd, liveSave, nextTime, notesFor, projIn, projOf, repeatIn, repoIdOf, viewId, type Proj, type Repeat } from './space.js'
@@ -82,10 +83,11 @@ const realFile = (p: string) => (/[\0\\]/.test(p) || p.split('/').some(x => !x |
 const step = (title: string, minutes: number): CardStep => ({ id: uid(), title, minutes, agent: null, state: 'waiting', tries: 0, files: [], sha: null, summary: null, reason: null, done_at: null })
 const TESTS: Omit<CardCheck, 'id'> = { text: 'Everything that worked before still works', how: 'Your own tests, run after every step', kind: 'tests', state: 'waiting', proof: null }
 
-/** The files in the linked repo, when the GitHub App is connected. Names only; no code is read. */
-async function fileList(p: Proj, base: string | null): Promise<string[]> {
+/** The files in the project: from GitHub when the App is connected, else from the map. Names only; no code is read. */
+async function fileList(store: Store, team: string, p: Proj, base: string | null): Promise<string[]> {
   const slug = p.repo
-  if (!slug || !p.installation || !appConfigured()) return []
+  // Without the GitHub App, the names come from the project map that a connected helper already sent.
+  if (!slug || !p.installation || !appConfigured()) return fileNames(store, team, repoIdOf(p))
   try {
     const token = await installationToken(p.installation, slug.split('/')[1])
     const r = await asInstallation<{ tree?: Array<{ path?: string; type?: string }> }>(token, `/repos/${slug}/git/trees/${encodeURIComponent(base ?? 'HEAD')}?recursive=1`)
@@ -147,11 +149,11 @@ export async function readJob(store: Store, me: Principal, b: Record<string, unk
   if (old && (old.status !== 'proposed' || old.card.queued_at)) throw new HttpError(409, 'started', 'This job is already handed over.')
   const home = b.project === undefined && old ? await projOf(store, me.projectId, old) : await projIn(store, me.projectId, b.project), repo = repoIdOf(home), base = b.base === undefined ? old?.card.base ?? home.base : branchIn(b.base), model = modelIn(b.model ?? old?.card.model), effort = effortIn(b.effort ?? old?.card.effort)
   let seen = 0
-  let r = fromWords(ask), own = ownKey(project), why: string | null = own || modelReady() ? null : 'off'
+  let r = fromWords(ask), brain = 'none', own = ownKey(project), why: string | null = own || modelReady() ? null : 'off'
   if (own || modelReady()) {
-    const [files, rows] = await Promise.all([fileList(home, base), store.rows(me.projectId, ['note'])]), shared = notesFor(rows, home.id); seen = files.length
+    const [files, rows] = await Promise.all([fileList(store, me.projectId, home, base), store.rows(me.projectId, ['note'])]), shared = notesFor(rows, home.id); seen = files.length
     const prompt = `JOB:\n${ask}\n\nRULES THIS TEAM GAVE YOU:\n${s.rules.map(x => '- ' + x.text).join('\n') || 'none'}\n\nSHARED NOTES OF THIS PROJECT:\n${shared.map(n => `# ${n.title}\n${n.body}`).join('\n\n') || 'none'}\n\nFILES IN THE PROJECT:\n${files.join('\n') || 'not available; suggest likely paths and say in "risk" that you could not see the project'}`
-    try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000, own })) }
+    try { r = fromModel(ask, await generate([{ role: 'user', text: prompt }], { system: READ, json: true, maxTokens: 4000, timeoutMs: 24_000, own, used: m => { brain = m } })) }
     catch (e) { why = e instanceof HttpError && e.code === 'rate_limited' ? 'busy' : 'failed' }
   }
   const [every, members, runs, tasks] = await Promise.all([store.agents(me.projectId), store.members(me.projectId), store.runs(me.projectId), store.tasks(me.projectId)]), agents = every.filter(a => viewId(a) === home.id), allowed = Array.isArray(b.agents) ? list(b.agents, 50) : null
@@ -169,7 +171,7 @@ export async function readJob(store: Store, me: Principal, b: Record<string, unk
     t = newTask(me.projectId, me.owner, patch)
     await store.insertTask(t)
   }
-  await say(store, t, 'Hardy', `Read the job "${title}" and wrote a review card${why ? ` from ${cap(me.owner)}'s own words` : ''}`, 'agents', me.name, why ? 'none' : 'gemini')
+  await say(store, t, 'Hardy', `Read the job "${title}" and wrote a review card${why ? ` from ${cap(me.owner)}'s own words` : ''}`, 'agents', me.name, why ? 'none' : brain)
   return t
 }
 
@@ -498,7 +500,7 @@ export async function answerPass(store: Store, me: Principal, b: Record<string, 
   const agents = (await store.agents(me.projectId)).filter(a => viewId(a) === viewId(t)), can = agents.filter(a => a.shared || a.member_id === me.memberId), mine = agents.filter(a => a.member_id === me.memberId), next = mine[0] ?? can[0]
   if (t.card.steps.some(s => s.state !== 'done' && !can.some(a => a.id === s.agent)) && !next) throw new HttpError(422, 'no_agent', 'Connect your own Claude Code or Codex in this project first. The agents on this job are not shared with you.')
   if (!(await store.patchTask(t.task_id, { owner: me.owner }, { owner: t.owner, outcome: null }))) throw new HttpError(409, 'busy', 'This job just changed. Try again.')
-  await store.patchCard(t.task_id, c => ({ ...c, pass: null, swap: null, steps: c.steps.map(s => (s.state === 'done' || can.some(a => a.id === s.agent) ? s : fit({ ...s, agent: next.id, state: s.state === 'working' ? 'waiting' : s.state }, agents, 'auto', c.effort))) }))
+  await store.patchCard(t.task_id, c => ({ ...c, pass: null, swap: null, steps: c.steps.map(s => (s.state === 'done' || can.some(a => a.id === s.agent) ? s : fit({ ...s, agent: next.id, ...(s.state === 'working' ? { state: 'waiting' as const, tries: Math.max(0, s.tries - 1) } : {}) }, agents, 'auto', c.effort) /* a step that changes hands was not a failed try */)) }))
   const run = (await store.runs(me.projectId)).find(r => r.task_id === t.task_id); if (run) await store.patchRun(t.task_id, { owner: me.owner }, { state: run.state })
   await store.insertMessage({ id: crypto.randomUUID(), project_id: me.projectId, task_id: t.task_id, who: 'hardy', body: `${cap(p.from)} passed this job to ${me.name}. The plan, the checks and everything done so far came along.`, created_at: now() })
   await say(store, t, me.name, `Took over "${t.title}" from ${cap(p.from)}`, 'handovers')

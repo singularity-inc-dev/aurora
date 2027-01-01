@@ -4,6 +4,7 @@ import { verifyChain } from './_lib/ledger.js'
 import { authConfigured } from './_lib/auth.js'
 import { appStatus } from './_lib/githubapp.js'
 import { SCHEMA_CHECKS } from './_lib/schema.js'
+import { firstModel, sarvamReady } from './_lib/gemini.js'
 import { emailStatus } from './_lib/mailer.js'
 
 /**
@@ -33,7 +34,7 @@ export default route(['GET'], async () => {
   return {
     status: green ? 200 : 503,
     body: {
-      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys, auth: 'pin-accounts',
+      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys, sarvam: sarvamReady(), hardyModel: firstModel(), auth: 'pin-accounts',
       schema: { ok: schemaOk, missingMigrations: [...missingMigrations].sort(), checks: schema },
       githubApp: appStatus(),
       email: emailStatus(),

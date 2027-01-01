@@ -144,6 +144,7 @@ describe('passing a job to a teammate', () => {
     expect((await jobIn(abi, id)).owner).toBe('tom'); expect((await job('pass-answer', { id, yes: true }, abi.tok)).json.code).toBe('no_agent')
     const b = await connect(abi, 'codex'); expect((await job('pass-answer', { id, yes: true }, tom.tok)).status).toBe(404); expect((await job('pass-answer', { id, yes: true }, abi.tok)).status).toBe(200)
     expect(await jobIn(tom, id)).toMatchObject({ owner: 'abi', pass: null }); expect(await next(a)).toBeNull(); expect((await next(b)).taskId).toBe(id)
+    expect((await jobIn(abi, id)).steps[0].tries).toBe(1) // changing hands in the middle of a step is not a failed try
     expect((await job('stop', { id }, tom.tok)).status).toBe(403)
   })
 })

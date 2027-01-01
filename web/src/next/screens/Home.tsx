@@ -36,7 +36,7 @@ function Readout({ job, done }: { job: Job; done: () => void }) {
   const clash = useMemo(() => { const p = planOf(data.jobs, data.areas); return p.clashes.filter(c => c.second === job.id || c.first === job.id).length }, []), s = job.steps[0], a = s && agent(s.agent) // eslint-disable-line react-hooks/exhaustive-deps
   const [read, setRead] = useState(false), rows: Array<[ReactNode, string, string]> = [
     [I.note, 'Read your words', `${job.asked.length} ${job.asked.length === 1 ? 'thing' : 'things'} asked, ${job.guesses.length} filled in`],
-    [I.folder, `Looked at ${project.name}`, job.seen ? `${job.seen} file names, from ${job.base ?? project.main ?? 'the main branch'}` : project.connected ? 'No file names came back' : 'File names are hidden until GitHub is connected'],
+    [I.folder, `Looked at ${project.name}`, job.seen ? `${job.seen} file names, from ${job.base ?? project.main ?? 'the main branch'}` : project.connected ? 'No file names came back' : 'Connect an agent and Hardy can see the file names'],
     [I.queue, 'Compared it with the open jobs', clash ? `${clash} share files, so I sorted the order` : 'No clash'],
     [I.check, 'Wrote the plan and the proof', `${job.steps.length} ${job.steps.length === 1 ? 'step' : 'steps'}, ${job.checks.length} checks${a ? `, ${a.name}, ${modelName(all, s.model, a.tool)}` : ''}`]]
   useLayoutEffect(() => {

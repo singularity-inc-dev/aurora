@@ -4,7 +4,7 @@ import { Strip } from '../light'
 import { useStore } from '../store'
 import { Head, I, Panel, Tag } from '../ui'
 
-interface Answer { storageOk?: boolean; geminiKeys?: number; chain?: { ok: boolean } | null; schema?: { ok: boolean; missingMigrations: string[] }; githubApp?: { configured: boolean }; email?: { configured: boolean } }
+interface Answer { storageOk?: boolean; geminiKeys?: number; sarvam?: boolean; chain?: { ok: boolean } | null; schema?: { ok: boolean; missingMigrations: string[] }; githubApp?: { configured: boolean }; email?: { configured: boolean } }
 type Look = { at: number; ms: number; body: Answer | null }
 const EVERY = 20_000, KEEP = 60
 
@@ -21,7 +21,7 @@ export default function Health() {
     { name: 'Server', ok: b => !!b, good: `Answers in ${last?.ms ?? 0} ms`, bad: 'It does not answer. Check your connection first.' },
     { name: 'Database', ok: b => !!b?.storageOk && !!b.schema?.ok, good: 'Connected and up to date', bad: miss.length ? `Database ${miss.length === 1 ? 'update' : 'updates'} ${miss.join(', ')} ${miss.length === 1 ? 'is' : 'are'} missing. Run ${miss.length === 1 ? 'it' : 'them'} in number order.` : 'It is not connected.' },
     { name: 'Ledger', ok: b => !!b?.chain?.ok, good: 'Every line fits the one before it', bad: 'The chain could not be checked.' },
-    { name: "Hardy's model", ok: b => !!b && ((b.geminiKeys ?? 0) > 0 || !!all.hardyKey?.works), good: all.hardyKey ? 'Your own key' : "Aurora's key", bad: 'No key. Add one under Keys.' },
+    { name: "Hardy's model", ok: b => !!b && ((b.geminiKeys ?? 0) > 0 || !!b.sarvam || !!all.hardyKey?.works), good: all.hardyKey ? 'Your own key' : "Aurora's key", bad: 'No key. Add one under Keys.' },
     { name: 'GitHub', ok: b => !!b?.githubApp?.configured, good: 'Aurora can merge after your yes', bad: 'Not set up on this server. You merge the branch yourself.' },
     { name: 'Email', ok: b => !!b?.email?.configured, good: 'Codes, invites and reports go out', bad: 'Not set up on this server. Send invite links yourself.' }]
   const fine = last ? rows.filter(r => r.ok(last.body)).length : 0
