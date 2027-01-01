@@ -1,9 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
-import { deriveKey, type Principal } from './auth.js'
+import type { Principal } from './auth.js'
 import { normalizeClaim } from './core/index.js'
 import { generate, type OwnKey } from './gemini.js'
 import { appendLedger } from './ledger.js'
+import { seal, unseal } from './seal.js'
+export { seal, unseal }
 import type { Store } from './store.js'
 import type { Project, ProjectSettings } from './types.js'
 
@@ -17,20 +18,6 @@ export const settingsOf = (p: Project | null) => {
   }
 }
 
-// A Discord webhook link or a Slack bot token lets anyone post, so both are stored encrypted with a key made from AUTH_SECRET and never sent back.
-const key = () => deriveKey('aurora-channel-secrets-v1')
-export function seal(text: string): string {
-  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key(), iv), body = Buffer.concat([c.update(text, 'utf8'), c.final()])
-  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url')
-}
-export function unseal(sealed: string | null | undefined): string | null {
-  if (!sealed) return null
-  try {
-    const b = Buffer.from(sealed, 'base64url'), d = createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12))
-    d.setAuthTag(b.subarray(12, 28))
-    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8')
-  } catch { return null } // AUTH_SECRET changed: the place has to be connected again
-}
 export const DISCORD_HOOK = /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,30}\/[A-Za-z0-9_-]{20,120}$/
 const SLACK_TOKEN = /^xoxb-[A-Za-z0-9-]{20,200}$/, SLACK_CHANNEL = /^[CG][A-Z0-9]{6,20}$/
 

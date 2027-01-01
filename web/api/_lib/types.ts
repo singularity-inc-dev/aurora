@@ -43,7 +43,11 @@ export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? 
 export interface OnboardingState { skipped: string[] }
 export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null; github_installation_id?: string | null; github_connect_nonce?: string | null; solo?: boolean | null; settings?: ProjectSettings | null } // repo_url: migration 006, onboarding: 009, GitHub App columns: 010; absent until run
 export type AgentTool = 'hardy' | 'own'
-export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string; email?: string | null; email_verified_at?: string | null }
+export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string; email?: string | null; email_verified_at?: string | null; /** paused by Aurora's admin (migration 018) */ blocked_at?: string | null }
+/** One try to sign in (migration 018), kept for 90 days. */
+export interface SignIn { id: string; member_id: string; project_id: string; name: string; email: string | null; ok: boolean; how: 'password' | 'signup' | 'invite' | 'reset'; device: string | null; at: string }
+/** A setting of the whole server (migration 018). Keys in `value` are sealed. */
+export interface AppSetting { name: string; value: Record<string, unknown>; updated_by: string; updated_at: string }
 /** Accounts (migration 011). Codes are stored as an HMAC only; the code itself exists in the email and nowhere else. */
 export type OtpPurpose = 'verify_email' | 'reset_pin' | 'role_change' | 'admin_transfer'
 export interface OtpRow { id: string; purpose: OtpPurpose; subject: string; team: string; email: string; code_hash: string; attempts: number; expires_at: string; consumed_at: string | null; created_at: string; meta: Record<string, unknown> | null }

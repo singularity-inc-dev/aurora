@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { HttpError, q1, type Req } from './http.js'
 import { LOCK_AFTER, LOCK_MS, checkPin, deriveKey, hashPin, issueToken, pinValid, principalOf, stampOf, type Principal } from './auth.js'
+import { noteSignIn } from './admin.js'
 import { appendLedger } from './ledger.js'
 import { MailFailure, NOT_CONFIGURED, REASON_TEXT, mailReady, mailState, sendMail } from './mailer.js'
 import { consumeOtp, createOtp } from './otp.js'
@@ -173,7 +174,7 @@ export async function accountsPost(action: string | undefined, req: Req, b: Reco
     try { ok = await store.insertMember(m) } catch (e) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw e }
     if (!ok) { await store.patchInvite(inv.id, { used_at: null }, { used_at: usedAt }); throw new HttpError(409, 'name_taken', 'That name is already used in this team. Pick another.') }
     await store.insertCap({ project_id: inv.team, owner: name.toLowerCase(), cap_cents: parseInt(process.env.DEFAULT_CAP_CENTS ?? '1000', 10) || 1000, spent_cents: 0 })
-    await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`)
+    await ledger(store, inv.team, name, `Joined the team as ${inv.role} with an invite`); await noteSignIn(req, m, true, 'invite')
     return { status: 201, body: { ...sessionFor(m, proj.name, b.stay === true), team: proj.name } }
   }
 

@@ -6,7 +6,7 @@ import { Do, Field, Form, Head, I, Panel, Pick, Tag } from '../ui'
 import { Connect } from './Account'
 
 /** A box for a secret: hidden until the person asks to see it, and never filled in by the browser. */
-function Secret({ id, value, set, placeholder }: { id: string; value: string; set: (v: string) => void; placeholder: string }) {
+export function Secret({ id, value, set, placeholder }: { id: string; value: string; set: (v: string) => void; placeholder: string }) {
   const [see, setSee] = useState(false)
   return <div className="sec"><input id={id} className="n-in n-mono" type={see ? 'text' : 'password'} autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={value} onChange={e => set(e.target.value)} placeholder={placeholder} /><button type="button" className="n-btn sm quiet" aria-pressed={see} onClick={() => setSee(!see)}>{see ? 'Hide' : 'Show'}</button></div>
 }

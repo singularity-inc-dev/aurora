@@ -4,7 +4,8 @@ import { verifyChain } from './_lib/ledger.js'
 import { authConfigured } from './_lib/auth.js'
 import { appStatus } from './_lib/githubapp.js'
 import { SCHEMA_CHECKS } from './_lib/schema.js'
-import { firstModel, sarvamReady } from './_lib/gemini.js'
+import { loadApp } from './_lib/app.js'
+import { firstModel, geminiSaved, sarvamReady } from './_lib/gemini.js'
 import { emailStatus } from './_lib/mailer.js'
 
 /**
@@ -27,6 +28,7 @@ export default route(['GET'], async () => {
       }
     } catch (e) { storageOk = false; reason = storageReason(e) }
   }
+  if (mode !== 'missing') try { await loadApp(getStore()) } catch { /* said above */ }
   const geminiKeys = [1, 2, 3, 4].filter(i => (process.env[`GEMINI_KEY_${i}`] ?? '').trim()).length
   const authSecret = authConfigured()
   const schemaOk = storageOk && missingMigrations.size === 0
@@ -34,7 +36,7 @@ export default route(['GET'], async () => {
   return {
     status: green ? 200 : 503,
     body: {
-      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys, sarvam: sarvamReady(), hardyModel: firstModel(), auth: 'pin-accounts',
+      green, authSecret, storage: mode, storageOk, ...(reason ? { storageReason: reason } : {}), chain, geminiKeys: Math.max(geminiKeys, geminiSaved() ? 1 : 0), sarvam: sarvamReady(), hardyModel: firstModel(), auth: 'pin-accounts',
       schema: { ok: schemaOk, missingMigrations: [...missingMigrations].sort(), checks: schema },
       githubApp: appStatus(),
       email: emailStatus(),
