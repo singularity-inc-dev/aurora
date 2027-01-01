@@ -33,4 +33,8 @@ export const SCHEMA_CHECKS: SchemaCheck[] = [
   { migration: '015', table: 'talk_lines', column: 'body' },
   { migration: '016', table: 'code_maps', column: 'sum' },
   { migration: '017', table: 'refund_requests', column: 'state' },
+  { migration: '018', table: 'members', column: 'blocked_at' },
+  { migration: '018', table: 'sign_ins', column: 'at' },
+  { migration: '018', table: 'app_settings', column: 'value' },
+  { migration: '018', table: 'admin_log', column: 'what' },
 ]

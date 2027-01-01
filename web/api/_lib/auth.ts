@@ -1,9 +1,11 @@
 import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { HttpError, type Req } from './http.js'
+import { loadApp } from './app.js'
 import { getStore } from './store.js'
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>
+export const PAUSED = 'This account is paused. Write to singularity.dev.inc@gmail.com.'
 const TTL_MS = 8 * 3_600_000
 /** "Stay signed in on this computer". The person is still looked up on every request, so removing them or a new PIN ends it at once. */
 const STAY_MS = 14 * 24 * 3_600_000
@@ -70,8 +72,9 @@ export function requireOwner(req: Req): Principal {
 export async function requireMember(req: Req, allowAgent = false): Promise<Principal> {
   const p = verifyToken(bearer(req), Date.now(), allowAgent)
   if (!p) throw new HttpError(401, 'sign_in', allowAgent ? 'Send a valid agent token or session in the Authorization header.' : 'Sign in first.')
-  const m = await getStore().memberById(p.memberId)
+  const store = getStore(), [m] = await Promise.all([store.memberById(p.memberId), loadApp(store)])
   if (!m || m.project_id !== p.projectId) throw new HttpError(401, 'sign_in', 'Sign in first.')
+  if (m.blocked_at) throw new HttpError(401, 'sign_in', PAUSED)
   if (p.stamp && p.stamp !== stampOf(m)) throw new HttpError(401, 'sign_in', 'Your password was changed. Sign in again.')
   if (p.agentId) { const a = await getStore().agent(p.agentId); if (!a || a.member_id !== m.id) throw new HttpError(401, 'sign_in', 'This agent was disconnected in Aurora. Connect it again on the Agents page.') }
   return { ...principalOf(m), agent: p.agent, ...(p.agentId ? { agentId: p.agentId } : {}) }

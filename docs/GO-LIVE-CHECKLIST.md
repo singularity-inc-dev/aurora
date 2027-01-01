@@ -13,6 +13,7 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | `GEMINI_KEY_1` … `GEMINI_KEY_4` | Hardy's thinking | At least one, unless Sarvam is set. Keep them as the spare. |
 | `GEMINI_MODEL` | optional | Default `gemini-3.8-flash`. If it is set to `gemini-2.5-flash` in Vercel, remove it: Google retired that model on 1 December 2026. |
 | `CRON_SECRET` | The night watch | 16+ random characters. See `docs/NIGHT-WATCH.md`. Without it, limits, repeats and the "your computer went quiet" mail only work while a screen or an agent is active. |
+| `ADMIN_EMAILS` | The admin page | Your own address. Several with a comma between them. The page is at `#admin` and opens only for an address that was checked with an emailed code. |
 | `ALERT_EMAIL` | optional | Your own address. You get a mail (at most one in 30 minutes) when the Aurora server itself fails. Needs email to be set up. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Credits | Test-mode keys only for now. |
 | `APP_URL` | Links, GitHub return | The public address of the site. |
@@ -24,7 +25,7 @@ Paste values only into Vercel. Never into chat, files or commits.
 
 ## 2. Database migrations (Supabase → SQL editor), in this order
 
-`001` … `017` from `web/supabase/migrations/`, each once, in number order. 013 is the handover app, 014 adds several projects, the workspace and the live view, 015 the saved chats, 016 the project map, 017 the refund requests, see `docs/HANDOVER-APP.md`. Migrations 006, 008, 009, 010, 011 and 012 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. 012 adds one small table, `mail_tests`, that counts the admin's "Send a test email to me" presses (3 an hour). Both only add; nothing is dropped.
+`001` … `018` from `web/supabase/migrations/`, each once, in number order. 013 is the handover app, 014 adds several projects, the workspace and the live view, 015 the saved chats, 016 the project map, 017 the refund requests, 018 the admin page, see `docs/HANDOVER-APP.md`. Migrations 006, 008, 009, 010, 011 and 012 are the ones most likely missing on an older project. 011 adds email columns to members and the tables `otp_codes`, `invites` and `admin_transfers`. 012 adds one small table, `mail_tests`, that counts the admin's "Send a test email to me" presses (3 an hour). Both only add; nothing is dropped.
 
 ### Email with Gmail (SMTP)
 1. In your Google account turn on **2-Step Verification** (Security, 2-Step Verification). App passwords do not exist without it.

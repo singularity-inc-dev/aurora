@@ -1,5 +1,7 @@
 import { HttpError, bodyOf, q1, route } from './_lib/http.js'
-import { PIN_MIN, checkPin, fakeCheck, hashPin, pinValid, requireMember } from './_lib/auth.js'
+import { PAUSED, PIN_MIN, checkPin, fakeCheck, hashPin, pinValid, requireMember } from './_lib/auth.js'
+import { adminGet, adminPost, doorOf, isAdminAction, noteSignIn, staffEmails } from './_lib/admin.js'
+import { loadApp } from './_lib/app.js'
 import { ACCOUNT_ACTIONS, EMAIL, NAME, accountsGet, accountsPost, emailOf, recordWrongPin, sessionFor, startVerify, PROJECT, NAME_HELP, cap1 } from './_lib/accounts.js'
 import { appendLedger } from './_lib/ledger.js'
 import { getStore } from './_lib/store.js'
@@ -46,6 +48,8 @@ export default route(['GET', 'POST'], async req => {
   const action = q1(req.query.action)
   const store = getStore()
   if (req.method === 'GET') {
+    if (action === 'door') { limit(req, 'auth:door', 60); return doorOf() }
+    if (action === 'admin-all') { limit(req, 'auth:admin', 60); return adminGet(req) }
     if (action === 'join-info') { limit(req, 'auth:join-info', 20); return (await accountsGet(action, req, null))! }
     const me = await requireMember(req)
     const extra = await accountsGet(action, req, me)
@@ -57,6 +61,7 @@ export default route(['GET', 'POST'], async req => {
   }
   if (action) limit(req, 'auth:' + action, LIMITS[action] ?? 30)
   const b = bodyOf(req)
+  if (isAdminAction(action)) return adminPost(action, req, b)
 
   if (action === 'waitlist') {
     // The landing page's "Join a pilot" form. Public by design (no account); it only ever adds one row and never returns anyone's data.
@@ -91,11 +96,13 @@ export default route(['GET', 'POST'], async req => {
     if (!NAME.test(name)) throw new HttpError(400, 'bad_name', NAME_HELP)
     if (!EMAIL.test(email)) throw new HttpError(400, 'bad_email', 'Enter a valid email address.')
     if (!pinValid(b.pin)) throw new HttpError(400, 'bad_pin', `The password must be at least ${PIN_MIN} characters.`)
+    if ((await loadApp(store)).door === 'invited' && !staffEmails().includes(email)) throw new HttpError(403, 'invited_only', 'Aurora is open to invited people only right now. Ask a team for an invite, or join the waiting list on the front page.')
     if ((await store.membersByEmail(email)).some(m => m.email_verified_at)) throw new HttpError(409, 'email_taken', 'This address already has an account. Sign in instead.')
     const proj = await store.createProject(`solo ${crypto.randomUUID()}`); if (!proj) throw new HttpError(500, 'server', 'Something went wrong on the server.')
     await store.patchProject(proj.id, { solo: true })
     const m = await addMember(proj.id, name, b.pin, 'admin', email)
     await appendLedger(store, { who: cap1(name), what: 'Created their account', allowed_by: cap1(name), model: 'none', kind: 'manual', project_id: proj.id })
+    await noteSignIn(req, m, true, 'signup')
     return { status: 201, body: { ...session(m, 'Just you'), verify: await startVerify(store, m) } }
   }
 
@@ -165,9 +172,11 @@ export default route(['GET', 'POST'], async req => {
       if (!open.length) throw new HttpError(429, 'locked', 'Too many wrong passwords. Wait 10 minutes and try again.')
       let hit: Member | null = null
       for (const m of open) if (await checkPin(pin, m)) { hit = m; break }
-      if (!hit) { for (const m of open) await recordWrongPin(store, m.project_id, m); throw wrong }
+      if (!hit) { for (const m of open) await recordWrongPin(store, m.project_id, m); await noteSignIn(req, open[0], false, 'password'); throw wrong }
+      if (hit.blocked_at) throw new HttpError(403, 'paused', PAUSED)
       if (hit.failed_attempts || hit.locked_until) await store.patchMember(hit.id, { failed_attempts: 0, locked_until: null }, {})
       const p = await store.project(hit.project_id); if (!p) throw wrong
+      await noteSignIn(req, hit, true, 'password')
       return { body: { ...session(hit, p.solo ? 'Just you' : p.name, b.stay === true), emailVerified: !!hit.email_verified_at, hasEmail: true } }
     }
     const project = text(b.project, 40), name = text(b.name, 24), pin = typeof b.pin === 'string' ? b.pin.slice(0, 200) : ''
@@ -176,9 +185,11 @@ export default route(['GET', 'POST'], async req => {
     if (!proj || !m) { await fakeCheck(pin); throw BAD_SIGNIN } // same answer and same time for an unknown team or name
     if (m.locked_until && Date.parse(m.locked_until) > Date.now()) throw new HttpError(429, 'locked', `Too many wrong passwords. ${m.name} is locked until ${new Date(m.locked_until).toISOString().slice(11, 16)} UTC.`)
     if (!(await checkPin(pin, m))) {
-      await recordWrongPin(store, proj.id, m)
+      await recordWrongPin(store, proj.id, m); await noteSignIn(req, m, false, 'password')
       throw BAD_SIGNIN
     }
+    if (m.blocked_at) throw new HttpError(403, 'paused', PAUSED)
+    await noteSignIn(req, m, true, 'password')
     if (m.failed_attempts || m.locked_until) await store.patchMember(m.id, { failed_attempts: 0, locked_until: null }, {})
     return { body: { ...session(m, proj.name), emailVerified: !!m.email_verified_at, hasEmail: !!m.email } }
   }

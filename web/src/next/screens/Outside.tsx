@@ -30,6 +30,7 @@ export function SignIn() {
     <p className="cap"><a href="#forgot">Forgot your password?</a></p><p className="cap">New to Aurora? <a href="#signup">Create your account</a></p></Frame>
 }
 export function SignUp() {
+  const [door, setDoor] = useState<'open' | 'invited'>('open'); useEffect(() => { api<{ door: 'open' | 'invited' }>('/team?action=door').then(r => { if (r.ok) setDoor(r.data.door) }) }, [])
   const [f, setF] = useState({ name: '', email: '', pin: '' }), [err, setErr] = useState(''), [code, setCode] = useState<{ id: string; signed: Signed; v: string } | null>(null)
   const create = async () => {
     setErr(''); const r = await api<Signed & { verify: { sent: boolean; challengeId?: string } }>('/team?action=signup', { method: 'POST', body: f }); if (!r.ok) { setErr(explain(r)); return }
@@ -39,7 +40,7 @@ export function SignUp() {
   }
   const check = async () => { setErr(''); const r = await fetchAs(code!.signed.token, '/team?action=email-verify', { challengeId: code!.id, code: code!.v }); if (r) { setErr(r); return } enter(code!.signed); await inside('setup') }
   if (code) return <Frame><div><h1>Check your email</h1><p>We sent a 6-digit code to {f.email}.</p></div><Form big button="Continue" disabled={!/^\d{6}$/.test(code.v)} run={check}><Field id="code" label="Code" hint="It works for 10 minutes."><CodeInput id="code" value={code.v} set={v => setCode({ ...code, v })} bad={!!err} /></Field><Err>{err}</Err></Form><button className="n-btn quiet" onClick={() => { enter(code.signed); inside('setup') }}>Do this later</button></Frame>
-  return <Frame><div><h1>Create your account</h1><p>Just you for now. You can make a team later, inside Aurora.</p></div>
+  return <Frame><div><h1>Create your account</h1><p>Just you for now. You can make a team later, inside Aurora.</p></div>{door === 'invited' && <p className="n-say" role="status">Aurora is open to invited people only right now. If a team invited you, open the link in that email.</p>}
     <Form big button="Create account" wait="Creating" disabled={f.name.trim().length < 2 || !f.email.includes('@') || f.pin.length < 6} run={create}><Field id="un" label="Your name" hint="It shows on your work."><input id="un" className="n-in" maxLength={24} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field><Field id="ue" label="Email"><input id="ue" className="n-in" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field><Field id="up" label="Password" hint="At least 6 characters."><input id="up" className="n-in" type="password" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field><Err>{err}</Err></Form>
     <p className="cap">Already have an account? <a href="#signin">Sign in</a></p><p className="cap">By creating an account you agree to the <a href="#terms">terms</a> and to how we <a href="#privacy">store your data</a>.</p></Frame>
 }

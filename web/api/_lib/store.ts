@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { projectOf, type RefundRow, type RowKind, type SpaceRow, CodeMap, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
+import { projectOf, type AppSetting, type SignIn, type RefundRow, type RowKind, type SpaceRow, CodeMap, Talk, TalkLine, type AgentRow, type Card, type JobMessage, type ProjectSettings, type ReportRow, type InviteRow, type OtpRow, type TransferRow, type Commit, type HandoverNote, type LedgerRow, type Member, type OnboardingState, type OwnerCap, type Project, type Run, type StripeCustomer, type StripeEffect, type StripeEventRow, type Task, type TeamCredits } from './types.js'
 import { reserveStep, type ErasedLink } from './core/index.js'
 
 export class ConflictError extends Error {}
@@ -15,6 +15,15 @@ export const storageReason = (e: unknown): StorageReason => {
 /** guard: column -> required current value (null means "is null"). Used for compare-and-set updates. */
 export type Guard = Record<string, string | number | null>
 export type RunGuard = { state: Run['state'] } & Partial<Record<keyof Run, string | number | boolean | null>>
+
+/** What the admin page reads in one go. `LIST` rows of each at most. */
+export const LIST = 1000
+export interface Everything {
+  members: Array<Pick<Member, 'id' | 'project_id' | 'name' | 'role' | 'email' | 'email_verified_at' | 'created_at' | 'blocked_at' | 'locked_until'>>
+  projects: Array<Pick<Project, 'id' | 'name' | 'solo' | 'created_at' | 'repo_url'>>
+  jobs: Array<Pick<Task, 'task_id' | 'project_id' | 'owner' | 'status' | 'outcome' | 'ready_state' | 'started_at' | 'finished_at'>>
+  credits: TeamCredits[]; agents: Array<Pick<AgentRow, 'project_id' | 'member_id' | 'tool' | 'last_seen_at'>>; signIns: SignIn[]; refunds: RefundRow[]; waitlist: Array<WaitlistEntry & { created_at: string }>; log: Array<{ id: string; who: string; what: string; at: string }>
+}
 
 /** One landing-page sign-up. The email is lower-cased and checked before it gets here. */
 export interface WaitlistEntry { email: string; team_size: string; answer: string | null }
@@ -136,6 +145,14 @@ export interface Store {
   dropMap(id: string): Promise<void>
   // Requests for a refund (migration 017). Reading answers [] when the table is not there yet; writing says so and gives the address to write to.
   refunds(project: string): Promise<RefundRow[]>
+  patchRefund(id: string, patch: Pick<RefundRow, 'state' | 'answer' | 'updated_at'>): Promise<RefundRow | null>
+  // Aurora's own admin page (migration 018). The lists go across all teams, newest first, and never carry a password, a key or the text of a job.
+  noteSignIn(s: Omit<SignIn, 'id' | 'at'>): Promise<void>
+  appSettings(): Promise<AppSetting[]>
+  putAppSetting(s: Omit<AppSetting, 'updated_at'>): Promise<void>
+  dropAppSetting(name: string): Promise<void>
+  noteAdmin(who: string, what: string): Promise<void>
+  everything(): Promise<Everything>
   insertRefund(r: RefundRow): Promise<void>
   // A person's own chats (migration 015). Reading answers [] when the tables are not there yet.
   talks(member: string): Promise<Talk[]>
@@ -177,6 +194,21 @@ class MemoryStore implements Store {
   async takeGithubNonce(id: string, nonce: string) { const p = this.pj.find(x => x.id === id); if (!p || !p.github_connect_nonce || p.github_connect_nonce !== nonce) return false; p.github_connect_nonce = null; return true }
   async setGithubInstallation(id: string, installationId: string | null) { const p = this.pj.find(x => x.id === id); if (!p) return false; p.github_installation_id = installationId; return true }
   wl: WaitlistEntry[] = []
+  si: SignIn[] = []; ap: AppSetting[] = []; al: Everything['log'] = []
+  async noteSignIn(s: Omit<SignIn, 'id' | 'at'>) { this.si.push({ ...s, id: crypto.randomUUID(), at: new Date().toISOString() }) }
+  async appSettings() { return this.ap.map(x => ({ ...x })) }
+  async putAppSetting(s: Omit<AppSetting, 'updated_at'>) { this.ap = this.ap.filter(x => x.name !== s.name).concat({ ...s, updated_at: new Date().toISOString() }) }
+  async dropAppSetting(name: string) { this.ap = this.ap.filter(x => x.name !== name) }
+  async noteAdmin(who: string, what: string) { this.al.push({ id: crypto.randomUUID(), who, what, at: new Date().toISOString() }) }
+  async everything(): Promise<Everything> {
+    const last = <T,>(l: T[]) => l.slice(-LIST).reverse().map(x => ({ ...x }))
+    return {
+      members: last(this.mb).map(({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until }) => ({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until })),
+      projects: last(this.pj).map(({ id, name, solo, created_at, repo_url }) => ({ id, name, solo, created_at, repo_url })),
+      jobs: last(this.t.filter(x => x.task_kind === 'job')).map(({ task_id, project_id, owner, status, outcome, ready_state, started_at, finished_at }) => ({ task_id, project_id, owner, status, outcome, ready_state, started_at, finished_at })),
+      credits: last(this.tc), agents: last(this.ag).map(({ project_id, member_id, tool, last_seen_at }) => ({ project_id, member_id, tool, last_seen_at })), signIns: last(this.si), refunds: last(this.rf), waitlist: last(this.wl).map(w => ({ ...w, created_at: '' })), log: last(this.al),
+    }
+  }
   async addWaitlist(e: WaitlistEntry) { if (this.wl.some(x => x.email === e.email)) return 'duplicate' as const; this.wl.push({ ...e }); return 'created' as const }
   async members(project: string) { return this.mb.filter(m => m.project_id === project).map(m => ({ ...m })) }
   async member(project: string, name: string) { const m = this.mb.find(x => x.project_id === project && x.name.toLowerCase() === name.toLowerCase()); return m ? { ...m } : null }
@@ -184,7 +216,7 @@ class MemoryStore implements Store {
   async patchMember(id: string, patch: Partial<Member>, guard: Guard) { const x = this.mb.find(y => y.id === id); if (!x) return null; for (const [k, v] of Object.entries(guard)) if (((x as unknown as Record<string, unknown>)[k] ?? null) !== v) return null; Object.assign(x, patch); return { ...x } }
   async memberById(id: string) { const m = this.mb.find(x => x.id === id); return m ? { ...m } : null }
   async memberByEmail(project: string, email: string) { const m = this.mb.find(x => x.project_id === project && (x.email ?? '').toLowerCase() === email.toLowerCase()); return m ? { ...m } : null }
-  async deleteMember(id: string) { const n = this.mb.length; for (const t of this.tk.filter(x => x.member_id === id)) await this.dropTalk(t.id); this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
+  async deleteMember(id: string) { const n = this.mb.length; for (const t of this.tk.filter(x => x.member_id === id)) await this.dropTalk(t.id); this.si = this.si.filter(x => x.member_id !== id); this.mb = this.mb.filter(x => x.id !== id); return this.mb.length < n }
   async wipeSpace(p: string) { this.t = this.t.filter(x => projectOf(x) !== p); this.r = this.r.filter(x => projectOf(x) !== p); this.n = this.n.filter(x => projectOf(x) !== p); this.c = this.c.filter(x => projectOf(x) !== p); this.ag = this.ag.filter(x => x.project_id !== p); this.ms = this.ms.filter(x => x.project_id !== p); this.rp = this.rp.filter(x => x.project_id !== p); this.sr = this.sr.filter(x => x.project_id !== p); this.cd = this.cd.filter(x => x.project_id !== p); for (const t of this.tk.filter(x => x.project_id === p)) await this.dropTalk(t.id); this.iv = this.iv.filter(x => x.team !== p); const j = this.pj.find(x => x.id === p); if (j) Object.assign(j, { repo_url: null, github_installation_id: null }) }
   mt: Array<{ team: string; member: string; created_at: string }> = []
   ot: OtpRow[] = []; iv: InviteRow[] = []; tf: TransferRow[] = []
@@ -267,6 +299,7 @@ class MemoryStore implements Store {
   rf: RefundRow[] = []
   async refunds(project: string) { return this.rf.filter(r => r.project_id === project).map(r => structuredClone(r)).reverse() }
   async insertRefund(r: RefundRow) { this.rf.push(structuredClone(r)) }
+  async patchRefund(id: string, patch: Pick<RefundRow, 'state' | 'answer' | 'updated_at'>) { const r = this.rf.find(x => x.id === id); if (!r) return null; Object.assign(r, patch); return structuredClone(r) }
   async map(id: string) { const m = this.cd.find(x => x.id === id); return m ? structuredClone(m) : null }
   async mapSums(project: string) { return this.cd.filter(m => m.project_id === project).map(({ data: _, ...m }) => structuredClone(m)) }
   async putMap(m: CodeMap) { this.cd = this.cd.filter(x => x.id !== m.id).concat(structuredClone(m)) }
@@ -470,6 +503,28 @@ class SupabaseStore implements Store {
   private async maps<T>(path: string, none: T, init?: RequestInit): Promise<T> { try { return await this.rest<T>(path, init) } catch (e) { if (storageReason(e) === 'schema_missing') return none; throw e } }
   async refunds(project: string) { try { return await this.rest<RefundRow[]>(`refund_requests?project_id=eq.${encodeURIComponent(project)}&select=*&order=created_at.desc&limit=100`) } catch (e) { if (storageReason(e) === 'schema_missing') return []; throw e } }
   async insertRefund(r: RefundRow) { try { await this.rest('refund_requests', { method: 'POST', body: JSON.stringify(r) }) } catch (e) { if (storageReason(e) === 'schema_missing') throw new HttpError(503, 'refunds_unavailable', 'This form is not switched on yet (the database needs migration 017). Write to singularity.dev.inc@gmail.com and we answer there. Your rights are the same.'); throw e } }
+  async patchRefund(id: string, patch: Pick<RefundRow, 'state' | 'answer' | 'updated_at'>) { return (await this.rest<RefundRow[]>(`refund_requests?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }))[0] ?? null }
+  // The admin page (migration 018). Before it exists: signing in goes on without a line, settings read as none, and the page says what is missing.
+  private async adm<T>(path: string, init?: RequestInit) { try { return await this.rest<T>(path, init) } catch (e) { if (['schema_missing', 'bad_request'].includes(storageReason(e))) throw new HttpError(503, 'admin_unavailable', 'The admin page is not switched on yet (the database needs migration 018).'); throw e } }
+  async noteSignIn(s: Omit<SignIn, 'id' | 'at'>) {
+    await this.adm('sign_ins?select=id', { method: 'POST', body: JSON.stringify(s) })
+    await this.adm(`sign_ins?at=lt.${encodeURIComponent(new Date(Date.now() - 90 * 86_400_000).toISOString())}&select=id`, { method: 'DELETE' })
+  }
+  async appSettings() { try { return await this.adm<AppSetting[]>('app_settings?select=*') } catch (e) { if (e instanceof HttpError && e.code === 'admin_unavailable') return []; throw e } }
+  async putAppSetting(s: Omit<AppSetting, 'updated_at'>) { await this.adm('app_settings?on_conflict=name', { method: 'POST', body: JSON.stringify({ ...s, updated_at: new Date().toISOString() }), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }
+  async dropAppSetting(name: string) { await this.adm(`app_settings?name=eq.${encodeURIComponent(name)}`, { method: 'DELETE' }) }
+  async noteAdmin(who: string, what: string) { await this.adm('admin_log', { method: 'POST', body: JSON.stringify({ who, what }) }) }
+  async everything(): Promise<Everything> {
+    const n = `&limit=${LIST}`
+    const [members, projects, jobs, credits, agents, signIns, refunds, waitlist, log] = await Promise.all([
+      this.adm<Everything['members']>(`members?select=id,project_id,name,role,email,email_verified_at,created_at,blocked_at,locked_until&order=created_at.desc${n}`),
+      this.adm<Everything['projects']>(`projects?select=id,name,solo,created_at,repo_url&order=created_at.desc${n}`),
+      this.adm<Everything['jobs']>(`task_events?task_kind=eq.job&select=task_id,project_id,owner,status,outcome,ready_state,started_at,finished_at&order=proposed_at.desc.nullslast${n}`),
+      this.adm<TeamCredits[]>(`team_credits?select=*&order=updated_at.desc${n}`), this.adm<Everything['agents']>(`agents?select=project_id,member_id,tool,last_seen_at&order=created_at.desc${n}`),
+      this.adm<SignIn[]>(`sign_ins?select=*&order=at.desc${n}`), this.adm<RefundRow[]>(`refund_requests?select=*&order=created_at.desc${n}`),
+      this.adm<Everything['waitlist']>(`waitlist?select=email,team_size,answer,created_at&order=created_at.desc${n}`), this.adm<Everything['log']>('admin_log?select=*&order=at.desc&limit=200')])
+    return { members, projects, jobs, credits, agents, signIns, refunds, waitlist, log }
+  }
   async map(id: string) { return (await this.maps<CodeMap[]>(`code_maps?id=eq.${encodeURIComponent(id)}&select=*`, []))[0] ?? null }
   mapSums(project: string) { return this.maps<Array<Omit<CodeMap, 'data'>>>(`code_maps?project_id=eq.${encodeURIComponent(project)}&select=id,project_id,repo_id,sum,updated_at`, []) }
   async putMap(m: CodeMap) { await this.maps<unknown>('code_maps?on_conflict=id&select=id', null, { method: 'POST', body: JSON.stringify(m), headers: { Prefer: 'return=representation,resolution=merge-duplicates' } }) }

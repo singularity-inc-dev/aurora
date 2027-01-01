@@ -5,28 +5,32 @@ const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash', OLD = /^gemini-2/.
 /** Newer models think first, and those tokens count towards the same limit. Without room for them a short answer comes back empty. */
 const THINK_ROOM = 3000
 export const modelReady = () => keys().length > 0 || sarvamReady()
-const keys = () => [1, 2, 3, 4].map(i => process.env[`GEMINI_KEY_${i}`]).filter((k): k is string => !!k && k.trim().length > 0).map(k => k.trim())
+/** Keys Aurora's admin saved on the admin page. They win over the ones in the server settings. Opened in memory only. */
+let saved: { sarvam: { key: string; model: string | null } | null; gemini: string | null } = { sarvam: null, gemini: null }
+export const geminiSaved = () => !!saved.gemini
+export const setServerKeys = (k: typeof saved) => { saved = k }
+const keys = () => (saved.gemini ? [saved.gemini] : [1, 2, 3, 4].map(i => process.env[`GEMINI_KEY_${i}`]).filter((k): k is string => !!k && k.trim().length > 0).map(k => k.trim()))
 let cursor = 0
 type Turn = { role: 'user' | 'model'; text: string }
 type Ask = { system?: string; json?: boolean; maxTokens?: number; timeoutMs?: number; own?: OwnKey | null; /** Told which model really answered, so the ledger never names the wrong one. */ used?: (model: string) => void }
 
 // ---- Sarvam: goes first when its key is set. Gemini stays as the spare. ----
-const sarvamKey = () => process.env.SARVAM_API_KEY?.trim() || ''
-const sarvamModel = () => process.env.SARVAM_MODEL?.trim() || 'sarvam-105b'
+const sarvamKey = () => saved.sarvam?.key || process.env.SARVAM_API_KEY?.trim() || ''
+const sarvamModel = () => saved.sarvam?.model || process.env.SARVAM_MODEL?.trim() || 'sarvam-105b'
 export const sarvamReady = () => sarvamKey().length > 0
 /** Which model Hardy asks first. A name only, never a key. */
 export const firstModel = () => (sarvamReady() ? sarvamModel() : keys().length ? MODEL : null)
 /** The smallest Sarvam plan refuses a request for more than 4,096 tokens, thinking included. */
 const sarvamMax = () => { const n = Number(process.env.SARVAM_MAX_TOKENS); return Number.isInteger(n) && n >= 512 && n <= 128_000 ? n : 4096 }
 /** One question to Sarvam. Null when there is no usable answer; the reason goes to the server log as a fixed word, never with the key or the text. */
-async function askSarvam(history: Turn[], o: Ask, think: boolean, ms: number): Promise<{ text: string } | { text: null; again: boolean }> {
-  const model = sarvamModel(), no = (why: string, again = false) => { console.warn(`[hardy] sarvam: ${why}`); return { text: null, again } as const }
+async function askSarvam(history: Turn[], o: Ask, think: boolean, ms: number, own?: { key: string; model: string }): Promise<{ text: string } | { text: null; again: boolean; why: string }> {
+  const model = own?.model ?? sarvamModel(), no = (why: string, again = false) => { console.warn(`[hardy] sarvam: ${why}`); return { text: null, again, why } as const }
   const from = history.findIndex(h => h.role === 'user'), turns = from < 0 ? [] : history.slice(from)
   let r: Response
   try {
     // Sarvam's own models answer on v1 for every key. The open models it hosts are on v2.
     r = await fetch(`https://api.sarvam.ai/${model.startsWith('sarvam-') ? 'v1' : 'v2'}/chat/completions`, {
-      method: 'POST', signal: AbortSignal.timeout(ms), headers: { 'content-type': 'application/json', authorization: `Bearer ${sarvamKey()}` },
+      method: 'POST', signal: AbortSignal.timeout(ms), headers: { 'content-type': 'application/json', authorization: `Bearer ${own?.key ?? sarvamKey()}` },
       body: JSON.stringify({
         model, max_tokens: Math.min(sarvamMax(), (o.maxTokens ?? 400) + (think ? THINK_ROOM : 0)), reasoning_effort: think ? 'low' : model.startsWith('sarvam-') ? null : 'none',
         messages: [{ role: 'system', content: o.system ?? HARDY_SYSTEM }, ...turns.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text }))], ...(o.json ? { response_format: { type: 'json_object' } } : {}),
@@ -40,6 +44,11 @@ async function askSarvam(history: Turn[], o: Ask, think: boolean, ms: number): P
   if (!text) return no('an empty answer', true)
   if (o.json) { try { JSON.parse(text) } catch { return no(c?.finish_reason === 'length' ? 'the answer was cut off' : 'the answer was not JSON', true) } }
   return { text }
+}
+/** Tries a key once before it is saved. Null when it works, else why not, in plain words. */
+export async function trySarvam(key: string, model: string): Promise<string | null> {
+  const r = await askSarvam([{ role: 'user', text: 'Answer with the word ready.' }], { system: 'Answer with one word.', maxTokens: 40 }, false, 15_000, { key, model })
+  return r.text !== null ? null : r.why
 }
 /** Planning a job gets thinking first. When that runs out of room or time, it is asked once more without. Chat never thinks: it only phrases facts. */
 async function viaSarvam(history: Turn[], o: Ask): Promise<string | null> {

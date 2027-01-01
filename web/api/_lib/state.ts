@@ -4,6 +4,8 @@ import { openCredits } from './billing/credits.js'
 import { PACK_CENTS, PACK_CREDITS, SEAT_CENTS } from './billing/stripe.js'
 import { invitesFor, transfersFor } from './accounts.js'
 import { proofOf } from './core/index.js'
+import { isStaff } from './admin.js'
+import { loadApp } from './app.js'
 import { modelReady } from './gemini.js'
 import { appConfigured } from './githubapp.js'
 import { repoSlug } from './github.js'
@@ -64,7 +66,7 @@ export async function appState(store: Store, me: Principal, req: Req) {
     repeats: rows.filter(r => r.kind === 'repeat').map(r => { const d = r.data as Repeat; return { id: r.id, project: d.project ?? FIRST, owner: d.owner, title: d.title, days: d.days, time: d.time, tz: d.tz, next: d.next, on: d.on, last: d.last, skipped: d.skipped } }),
     now: new Date(now).toISOString(), me: me.owner, admin, team: project?.solo ? null : project?.name ?? null, repo: repoSlug(project?.repo_url), github: { app: appConfigured(), connected: !!project?.github_installation_id },
     email: { address: mine.email ?? null, checked: !!mine.email_verified_at }, on: { mail: mailReady(), model: modelReady() || !!ownKey(project), stripe: !!process.env.STRIPE_SECRET_KEY?.trim() },
-    hardyKey: keyView(project),
+    hardyKey: keyView(project), staff: isStaff(mine), notice: (await loadApp(store)).notice,
     spaces: await Promise.all(spaces.map(async m => { const p = await store.project(m.project_id); return { id: m.project_id, name: p?.solo ? 'Just you' : p?.name ?? 'A team' } })),
     people: members.map((m, i) => ({ id: m.name.toLowerCase(), member: m.id, name: m.name, role: m.role, colour: ((i % 4) + 1) as 1 | 2 | 3 | 4, email: admin || m.id === me.memberId ? m.email ?? null : null, checked: !!m.email_verified_at })),
     invites: admin ? await invitesFor(store, me.projectId, req) : [], transfers: await transfersFor(store, me),
