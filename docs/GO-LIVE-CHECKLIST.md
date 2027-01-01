@@ -8,6 +8,7 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | --- | --- | --- |
 | `SUPABASE_URL` | Storage | Supabase project URL. Without it every API route answers 503 and the app shows "Storage is not connected". |
 | `SUPABASE_SERVICE_KEY` | Storage | Service-role key. Server only. |
+| `AURORA_DB_URL` + `AURORA_DB_KEY` | Moving to another database | The address and the secret key of the new project. They win over the two above as soon as both are set. Take them away to go back. |
 | `AUTH_SECRET` | Sign-in | 16+ random characters. Changing it signs everyone out. |
 | `SARVAM_API_KEY` | Hardy's thinking | Optional. When it is set, Sarvam answers first and Gemini is the spare. `SARVAM_MODEL` (default `sarvam-105b`) and `SARVAM_MAX_TOKENS` (default 4096, the limit of the smallest Sarvam plan) are optional. |
 | `GEMINI_KEY_1` … `GEMINI_KEY_4` | Hardy's thinking | At least one, unless Sarvam is set. Keep them as the spare. |

@@ -328,7 +328,7 @@ class SupabaseStore implements Store {
     try {
       r = await fetch(`${this.url}/rest/v1/${path}`, {
         ...init, signal: AbortSignal.timeout(8000),
-        headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
+        headers: { apikey: this.key, ...(this.key.startsWith('sb_') ? {} : { Authorization: `Bearer ${this.key}` }), /* the newer sb_ keys are not tokens: they go in apikey only */ 'content-type': 'application/json', Prefer: 'return=representation', ...(init.headers as Record<string, string>) },
       })
     } catch (e) {
       // Only the kind of failure is kept: the error text can contain the storage address.
@@ -589,7 +589,11 @@ class SupabaseStore implements Store {
 }
 
 let current: Store | null = null
-const supa = () => { const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ''), key = process.env.SUPABASE_SERVICE_KEY?.trim(); return url && key ? { url, key } : null }
+const pair = (url: string | undefined, key: string | undefined) => { const u = url?.trim().replace(/\/+$/, ''), k = key?.trim(); return u && k ? { url: u, key: k } : null }
+/** The new database counts only when its address AND its key are there, so a half-finished move never leaves Aurora without storage. */
+const moved = () => pair(process.env.AURORA_DB_URL, process.env.AURORA_DB_KEY)
+const supa = () => moved() ?? pair(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY)
+export const onNewDatabase = () => !!moved()
 /** Real deployments (Vercel production) never fall back to memory: each serverless instance has its own memory, so a team created on one
  *  instance would not exist on the next. Memory mode is for local runs and tests only. */
 export const memoryAllowed = () => process.env.VERCEL_ENV !== 'production'
