@@ -46,6 +46,11 @@ export async function saveMap(store: Store, me: Principal, raw: Record<string, u
   const about = clean(raw.about, 200); if (about.length > 8) await projectAbout(store, me.projectId, repo, about)
 }
 
+/** The names in the map, for Hardy when he plans a job and GitHub itself is not connected. Folders nobody edits by hand are left out. */
+export async function fileNames(store: Store, team: string, repo: string | null): Promise<string[]> {
+  try { return (((await store.map(keyOf(team, repo)))?.data as unknown as MapData | undefined)?.files ?? []).map(f => f[0]).filter(p => !/(^|\/)(node_modules|dist|build|vendor)\//.test(p)).slice(0, 700) } catch { return [] }
+}
+
 const nameOf = (id: string | null | undefined) => (id ? MODELS.find(m => m.id === id)?.name ?? id : null)
 /** Git keeps a name, not an account. "Tom Smith" is the member Tom when only one member fits. */
 const personIn = (members: Member[]) => (name: string): string | null => { const n = name.toLowerCase(), hit = members.filter(m => { const x = m.name.toLowerCase(); return n === x || n.split(/[\s._-]+/)[0] === x }); return hit.length === 1 ? hit[0].name.toLowerCase() : null }

@@ -9,7 +9,8 @@ Do these on your own Supabase project and Vercel project. Nothing here is done b
 | `SUPABASE_URL` | Storage | Supabase project URL. Without it every API route answers 503 and the app shows "Storage is not connected". |
 | `SUPABASE_SERVICE_KEY` | Storage | Service-role key. Server only. |
 | `AUTH_SECRET` | Sign-in | 16+ random characters. Changing it signs everyone out. |
-| `GEMINI_KEY_1` … `GEMINI_KEY_4` | Agent work | At least one. |
+| `SARVAM_API_KEY` | Hardy's thinking | Optional. When it is set, Sarvam answers first and Gemini is the spare. `SARVAM_MODEL` (default `sarvam-105b`) and `SARVAM_MAX_TOKENS` (default 4096, the limit of the smallest Sarvam plan) are optional. |
+| `GEMINI_KEY_1` … `GEMINI_KEY_4` | Hardy's thinking | At least one, unless Sarvam is set. Keep them as the spare. |
 | `GEMINI_MODEL` | optional | Default `gemini-3.8-flash`. If it is set to `gemini-2.5-flash` in Vercel, remove it: Google retired that model on 1 December 2026. |
 | `CRON_SECRET` | The night watch | 16+ random characters. See `docs/NIGHT-WATCH.md`. Without it, limits, repeats and the "your computer went quiet" mail only work while a screen or an agent is active. |
 | `ALERT_EMAIL` | optional | Your own address. You get a mail (at most one in 30 minutes) when the Aurora server itself fails. Needs email to be set up. |
@@ -44,7 +45,8 @@ Open `https://<your-site>/api/health`.
 | `authSecret` | `true` |
 | `chain.ok` | `true` |
 | `schema.ok` / `schema.missingMigrations` | `true` / `[]` |
-| `geminiKeys` | 1 or more |
+| `hardyModel` | The model Hardy asks first, for example `sarvam-105b`. `null` means no key at all |
+| `geminiKeys` | 1 or more, or `sarvam` is `true` |
 | `githubApp.configured` | `true` for real merges, otherwise `false` and `missing` lists the setting names |
 | `email.configured` | `true` once an email provider is set, `provider` says which |
 

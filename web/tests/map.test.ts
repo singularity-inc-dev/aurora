@@ -106,4 +106,10 @@ describe('the map in 3D', () => {
 })
 describe('dot lettering', () => {
   it('writes every letter seven high, shortens long names, and never fails on odd signs', () => { expect(dots('src/ui').w).toBe(33); for (const s of ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', '0123456789', '/-_.,+&\':()% ', 'Ümläut', '日本', '']) { const d = dots(s); expect(d.d).not.toMatch(/NaN|undefined/); expect([...d.d.matchAll(/ (\d+)h0/g)].every(m => Number(m[1]) < 7)).toBe(true) } expect(dots('a-very-long-folder-name', 60).w).toBeLessThanOrEqual(60) })
+  it('gives Hardy the file names when he plans a job and GitHub is not connected', async () => {
+    const ada = await person('Ada'), key = await connect(ada.tok); await send(MAP, key); process.env.GEMINI_KEY_1 = 'g'; let prompt = ''
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: any) => { prompt = JSON.parse(init.body).contents[0].parts[0].text; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Add a total', outcome: 'The cart shows a total.', steps: [{ title: 'Add it', minutes: 20 }], writes: ['src/cart.ts'] }) }] } }] })) }))
+    const r = await post('read', { ask: 'Show the total price in the cart' }, ada.tok); expect(r.status).toBe(200)
+    expect(prompt).toContain('src/cart.ts'); expect(prompt).not.toContain('not available'); const s = (await get({ action: 'state' }, ada.tok)).json.state; expect(s.jobs[0].seen).toBeGreaterThan(0); expect(s.ledger[0].model).toMatch(/^gemini/)
+  })
 })
