@@ -8,8 +8,9 @@ import { go } from '../store'
 import { Copy, Do, Field, Form, Head, I, Panel, Pick, Switch, Tabs, Tag, Toast, type Say } from '../ui'
 import { Secret } from './Keys'
 import { Lost } from './Lost'
+import Updates from './AdminUpdates'
 
-const TAB = [['overview', 'Overview'], ['people', 'People'], ['signins', 'Sign-ins'], ['teams', 'Teams'], ['keys', 'Keys'], ['refunds', 'Refunds'], ['waiting', 'Waiting list'], ['log', 'Admin log']] as const
+const TAB = [['overview', 'Overview'], ['people', 'People'], ['signins', 'Sign-ins'], ['teams', 'Teams'], ['updates', 'Updates'], ['keys', 'Keys'], ['refunds', 'Refunds'], ['waiting', 'Waiting list'], ['log', 'Admin log']] as const
 type T = (typeof TAB)[number][0]
 type Act = (action: string, body: Record<string, unknown>, done: string) => Promise<boolean>
 type P = { v: AdminView; act: Act }
@@ -80,13 +81,14 @@ function Waiting({ v }: P) {
   return <Panel title="Waiting list" icon={I.sun} sub={`${v.waitlist.length} from the front page`} side={v.waitlist.length > 0 && <Copy text={v.waitlist.map(w => w.email).join(', ')} label="Copy all emails" />} flush><table className="n-table"><thead><tr><th>Email</th><th>Team size</th><th>What they wrote</th><th>When</th></tr></thead><tbody>{v.waitlist.map(w => <tr key={w.email}><td><b>{w.email}</b></td><td>{w.size}</td><td>{w.answer ?? ''}</td><td className="num">{w.at ? when(w.at) : ''}</td></tr>)}{!v.waitlist.length && <None cols={4}>Nobody is on the list yet.</None>}</tbody></table></Panel>
 }
 const Log = ({ v }: P) => <Panel title="What Aurora's admins did" icon={I.ledger} sub="The newest 200. Nobody can edit it from Aurora" flush><table className="n-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>{v.log.map(l => <tr key={l.id}><td className="num" style={{ whiteSpace: 'nowrap' }}>{when(l.at)}</td><td>{l.who}</td><td>{l.what}</td></tr>)}{!v.log.length && <None cols={3}>Nothing yet.</None>}</tbody></table></Panel>
-const PAGE: Record<T, (p: P) => ReactNode> = { overview: p => <Overview {...p} />, people: p => <People {...p} />, signins: p => <SignIns {...p} />, teams: p => <Teams {...p} />, keys: p => <Keys {...p} />, refunds: p => <Refunds {...p} />, waiting: p => <Waiting {...p} />, log: p => <Log {...p} /> }
+const PAGE: Record<T, (p: P) => ReactNode> = { overview: p => <Overview {...p} />, people: p => <People {...p} />, signins: p => <SignIns {...p} />, teams: p => <Teams {...p} />, updates: p => <Updates {...p} />, keys: p => <Keys {...p} />, refunds: p => <Refunds {...p} />, waiting: p => <Waiting {...p} />, log: p => <Log {...p} /> }
 
 /** For the people who run Aurora. The server decides who that is; everybody else gets "page not found". */
 export default function Admin({ tab }: { tab: string }) {
   const at: T = TAB.find(t => t[0] === tab)?.[0] ?? 'overview', [v, setV] = useState<AdminView | null>(null), [no, setNo] = useState<string | null>(null), [say, setSay] = useState<Say>(null)
   const load = useCallback(async () => { const r = await api<{ admin: AdminView }>('/team?action=admin-all', undefined, 30_000); if (r.ok) { setV(r.data.admin); setNo(null) } else setNo(r.code === 'not_found' ? 'lost' : explain(r)) }, [])
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 30_000); return () => clearInterval(t) }, [load])
+  useEffect(() => { if (v) void load() }, [at]) // eslint-disable-line react-hooks/exhaustive-deps
   // On a phone the tabs are wider than the screen: the open one is brought into view.
   useEffect(() => { const t = document.querySelector<HTMLElement>('.n-main [role=tablist] .on'); if (t?.parentElement) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 16 }, [at, !!v]) // eslint-disable-line react-hooks/exhaustive-deps
   const act: Act = async (action, body, done) => { const r = await api<{ admin: AdminView }>('/team?action=admin-' + action, { method: 'POST', body }, 45_000); if (!r.ok) { setSay({ kind: 'bad', text: explain(r) }); return false } setV(r.data.admin); setSay({ kind: 'ok', text: done }); return true }

@@ -1,3 +1,4 @@
+import type { Seen } from './tour.js'
 import type { Answers, RefundState, Rule } from './refund.js'
 export type Status = 'proposed' | 'handed_over' | 'handed_back'
 export interface Task {
@@ -43,7 +44,7 @@ export const projectOf = (x: { project_id?: string | null }) => x.project_id ?? 
 export interface OnboardingState { skipped: string[] }
 export interface Project { id: string; name: string; created_at: string; repo_url?: string | null; onboarding?: OnboardingState | null; github_installation_id?: string | null; github_connect_nonce?: string | null; solo?: boolean | null; settings?: ProjectSettings | null } // repo_url: migration 006, onboarding: 009, GitHub App columns: 010; absent until run
 export type AgentTool = 'hardy' | 'own'
-export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string; email?: string | null; email_verified_at?: string | null; /** paused by Aurora's admin (migration 018) */ blocked_at?: string | null }
+export interface Member { id: string; project_id: string; name: string; role: 'admin' | 'member'; agent_tool?: AgentTool | null; pin_hash: string; pin_salt: string; failed_attempts: number; locked_until: string | null; created_at: string; email?: string | null; email_verified_at?: string | null; /** paused by Aurora's admin (migration 018) */ blocked_at?: string | null; /** what this person was already shown (migration 019) */ seen?: Seen | null }
 /** One try to sign in (migration 018), kept for 90 days. */
 export interface SignIn { id: string; member_id: string; project_id: string; name: string; email: string | null; ok: boolean; how: 'password' | 'signup' | 'invite' | 'reset'; device: string | null; at: string }
 /** A setting of the whole server (migration 018). Keys in `value` are sealed. */
@@ -84,6 +85,8 @@ export interface Card {
   base?: string | null         // the branch the work starts from and is merged into; empty = the project's main branch
   model?: string; effort?: string                         // what the person picked: 'auto' or a name from models.ts
   files_seen?: number          // how many file names Hardy could read while making the card
+  /** What could come after this job: from Hardy's plan or from the agent that saw the code. Shown once the job is finished; nothing starts by itself. */
+  next?: Array<{ id: string; text: string; why: string; from: 'hardy' | 'agent'; state: 'open' | 'yes' | 'no' }>
   away?: string                // the step and try the person was already told about, when the agent's computer went quiet
   pass?: { to: string; from: string; at: string } | null  // offered to a teammate, who has not answered yet
   repeat?: string | null       // made by itself from this repeating job

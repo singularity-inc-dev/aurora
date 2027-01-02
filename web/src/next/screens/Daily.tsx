@@ -4,6 +4,7 @@ import { Seal } from '../motion'
 import { when } from '../plan'
 import { go, useJob, usePerson, useStore } from '../store'
 import { Copy, Do, Face, Form, Head, I, Mark, Panel, Tabs, Tag, useAgent } from '../ui'
+import NextUp from '../Next'
 import { Changes, Stuck } from './JobPage'
 import { handOverAgain } from './Home'
 import type { Job } from '../types'
@@ -30,7 +31,7 @@ export function Results({ id }: { id?: string }) {
       <Panel flush><div className="n-rows">{shown.length === 0 && <div className="n-empty">Nothing to decide.</div>}{shown.map(j => <a key={j.id} href={'#result-' + j.id} onClick={() => setNo(false)} aria-current={j.id === job.id} style={j.id === job.id ? { background: 'var(--raise)' } : undefined}><span className="grow"><b>{j.title}</b><Tag s={j.state}>{{ ready: 'Ready', stuck: 'Stuck', approved: 'Approved', declined: 'Declined' }[j.state as 'ready']}</Tag></span></a>)}</div></Panel>
       <div className="n-col">
         <section className="n-panel n-pb" style={{ paddingTop: 22 }}><div><div><p className="rv-out">{job.outcome}</p><p className="cap" style={{ marginTop: 10 }}>{person(job.owner).name}'s job, finished {job.finishedAt && when(job.finishedAt)}. {pass} of {job.checks.length} checks passed{you.length ? `, ${you.length} ${you.length === 1 ? 'needs' : 'need'} your eyes` : ''}.</p></div></div></section>
-        {job.state === 'stuck' && <Stuck job={job} />}
+        {job.state === 'stuck' && <Stuck job={job} />}<NextUp job={job.id} />
         {job.together && <p className={'n-say ' + (job.together.result === 'passed' ? 'ok' : 'warn')}>{job.together.result === 'passed' ? <>Also tested together with {job.together.with.map(w => `"${w.title}"`).join(' and ')}. The tests pass.</> : <>Fine alone, but {job.together.result === 'conflict' ? 'it does not merge cleanly with' : 'the tests fail when it is put together with'} {job.together.with.map((w, i) => <span key={w.id}>{i > 0 && ' and '}<a href={'#result-' + w.id}>"{w.title}"</a></span>)}. Approve one, then decline the other and hand it over again.</>}</p>}
         <Tabs label="Proof or changes" value={tab} onPick={setTab} items={[{ id: 'proof', label: 'Proof', count: job.checks.length }, { id: 'changes', label: 'Changes', count: new Set(files.map(f => f.path)).size }]} />
         {tab === 'proof' ? <Panel flush><ul className="n-rows">{job.checks.map(c => <li key={c.id}><Mark s={c.state} /><span className="grow"><b>{c.text}</b><span className="cap">{c.proof ?? c.how}</span></span></li>)}</ul></Panel> : <Changes key={job.id} job={job} />}

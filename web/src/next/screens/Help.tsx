@@ -1,3 +1,6 @@
+import { useContext } from 'react'
+import { Ctx } from '../store'
+import { Again } from '../Tour'
 import { CONTACT_EMAIL } from '../../landing/site'
 import { useSession } from '../../auth'
 import { Copy } from '../ui'
@@ -11,10 +14,13 @@ const TOPICS: Array<[string, string[]]> = [
   ['Get your money back', ['Open Credits, Billing, and press Ask for a refund.', 'Answer every question. You get a number and a copy by email.', 'A person answers within 3 working days. In the EU and the UK you need no reason in the first 14 days.']],
   ['What it costs', ['Hardy uses Aurora credits. The card shows how many before you press Go.', 'The coding runs on your own Claude or Codex plan. Aurora is not paid for that part.']],
 ]
+/** Help is open without an account too; the tour needs somebody signed in. */
+const Inside = () => (useContext(Ctx) ? <Again /> : null)
 /** Short answers for someone who is stuck, and a person to write to. Open to everyone, signed in or not. */
 export default function Help() {
   const s = useSession()
   return (<div className="hp"><h1>Help</h1><p className="cap">Press a line to open it.</p>
     {TOPICS.map(([t, l], i) => <details key={t} open={i === 0}><summary>{t}</summary><ol>{l.map(x => <li key={x}>{x}</li>)}</ol></details>)}
+    {s && <Inside />}
     <section><h2>Still stuck?</h2><p>Write to us. Say what you pressed and what you saw{s ? '' : ', and which page you were on'}. Never send keys or passwords.</p><p className="hp-mail"><code>{CONTACT_EMAIL}</code><Copy text={CONTACT_EMAIL} label="Copy the address" /><a className="n-btn sm" href={`mailto:${CONTACT_EMAIL}?subject=Aurora`}>Write an email</a></p></section></div>)
 }

@@ -1,3 +1,4 @@
+import NextUp from '../Next'
 import { WorkSign } from '../Hardy'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import gsap from 'gsap'
@@ -135,7 +136,7 @@ export default function Home({ card, words, chat, hand: start0 }: { card?: strin
       {lost ? <div className="hm-empty"><p>This chat is not there any more.</p><button className="n-btn" style={{ marginTop: 18 }} onClick={() => go('home')}>New chat</button></div>
         : at && !seen.has(at) && !busyHere && !draft ? <div className="hm-empty" role="status"><WorkSign state="in" size={64} label="Opening the chat" /><p>Opening the chat</p></div>
         : !any ? <Empty pick={q => { setHand(false); setTo(''); setText(q); setNudge(''); box.current?.focus() }}><h1>{part(new Date().getHours())}, {me.name}.</h1>{mode === 'hand' ? <p>Tell Hardy what should be finished in <b>{project.name}</b> when you come back.</p> : <p>Ask Hardy anything about <b>{project.name}</b>, or switch on <b>Hand over</b> to give him a job.</p>}
-        {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}</Empty>
+        {left.length > 0 && <ul className="hm-left">{left.map(s => <li key={s.b}><a href={'#' + s.to}>{s.b}{I.hand}</a></li>)}</ul>}<NextUp /></Empty>
         : <div className="hm-talk" aria-live="polite">
           {lines.map(l => { if (!l.job) return l.who === 'me' ? <Mine key={l.id} text={l.text} /> : <div key={l.id} className="tk-hardy"><Face who="hardy" size={34} /><div className="tk-b"><p className="tk-text"><Stream text={l.text} play={newest === l.id} /></p></div></div>
             const x = data.jobs.find(j => j.id === l.job); return !x ? <div key={l.id} className="tk-pair"><Mine text={l.text} /><p className="cap">This draft was deleted.</p></div>

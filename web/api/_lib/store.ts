@@ -19,7 +19,7 @@ export type RunGuard = { state: Run['state'] } & Partial<Record<keyof Run, strin
 /** What the admin page reads in one go. `LIST` rows of each at most. */
 export const LIST = 1000
 export interface Everything {
-  members: Array<Pick<Member, 'id' | 'project_id' | 'name' | 'role' | 'email' | 'email_verified_at' | 'created_at' | 'blocked_at' | 'locked_until'>>
+  members: Array<Pick<Member, 'id' | 'project_id' | 'name' | 'role' | 'email' | 'email_verified_at' | 'created_at' | 'blocked_at' | 'locked_until' | 'seen'>>
   projects: Array<Pick<Project, 'id' | 'name' | 'solo' | 'created_at' | 'repo_url'>>
   jobs: Array<Pick<Task, 'task_id' | 'project_id' | 'owner' | 'status' | 'outcome' | 'ready_state' | 'started_at' | 'finished_at'>>
   credits: TeamCredits[]; agents: Array<Pick<AgentRow, 'project_id' | 'member_id' | 'tool' | 'last_seen_at'>>; signIns: SignIn[]; refunds: RefundRow[]; waitlist: Array<WaitlistEntry & { created_at: string }>; log: Array<{ id: string; who: string; what: string; at: string }>
@@ -203,7 +203,7 @@ class MemoryStore implements Store {
   async everything(): Promise<Everything> {
     const last = <T,>(l: T[]) => l.slice(-LIST).reverse().map(x => ({ ...x }))
     return {
-      members: last(this.mb).map(({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until }) => ({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until })),
+      members: last(this.mb).map(({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until, seen }) => ({ id, project_id, name, role, email, email_verified_at, created_at, blocked_at, locked_until, seen })),
       projects: last(this.pj).map(({ id, name, solo, created_at, repo_url }) => ({ id, name, solo, created_at, repo_url })),
       jobs: last(this.t.filter(x => x.task_kind === 'job')).map(({ task_id, project_id, owner, status, outcome, ready_state, started_at, finished_at }) => ({ task_id, project_id, owner, status, outcome, ready_state, started_at, finished_at })),
       credits: last(this.tc), agents: last(this.ag).map(({ project_id, member_id, tool, last_seen_at }) => ({ project_id, member_id, tool, last_seen_at })), signIns: last(this.si), refunds: last(this.rf), waitlist: last(this.wl).map(w => ({ ...w, created_at: '' })), log: last(this.al),
@@ -517,7 +517,7 @@ class SupabaseStore implements Store {
   async everything(): Promise<Everything> {
     const n = `&limit=${LIST}`
     const [members, projects, jobs, credits, agents, signIns, refunds, waitlist, log] = await Promise.all([
-      this.adm<Everything['members']>(`members?select=id,project_id,name,role,email,email_verified_at,created_at,blocked_at,locked_until&order=created_at.desc${n}`),
+      this.adm<Everything['members']>(`members?select=id,project_id,name,role,email,email_verified_at,created_at,blocked_at,locked_until,seen&order=created_at.desc${n}`),
       this.adm<Everything['projects']>(`projects?select=id,name,solo,created_at,repo_url&order=created_at.desc${n}`),
       this.adm<Everything['jobs']>(`task_events?task_kind=eq.job&select=task_id,project_id,owner,status,outcome,ready_state,started_at,finished_at&order=proposed_at.desc.nullslast${n}`),
       this.adm<TeamCredits[]>(`team_credits?select=*&order=updated_at.desc${n}`), this.adm<Everything['agents']>(`agents?select=project_id,member_id,tool,last_seen_at&order=created_at.desc${n}`),

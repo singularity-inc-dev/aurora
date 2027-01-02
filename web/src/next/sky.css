@@ -148,3 +148,22 @@ h1,.n-head h1,.o-mid h1{font-weight:500;letter-spacing:-.03em}.n-head h1{font-si
 .n-table{position:relative}.ad-act{text-align:right;white-space:nowrap}.ad-give{display:inline-flex;gap:8px;align-items:center}.ad-give .n-in{width:84px;min-height:36px}.n-rows>.ad-ref{display:grid;gap:16px}.ad-ref .sum{border-top:1px solid var(--line);padding-top:14px}
 .n-news{display:flex;align-items:center;gap:14px;margin:10px 20px 0;padding:10px 16px;border-radius:10px;background:var(--raise);line-height:1.5}.n-news p{flex:1;min-width:180px}.n-news+.n-main,.n-news+.n-news{margin-top:10px}.n-news.offer{flex-wrap:wrap;border:1px solid var(--line2)}
 @media (max-width:820px){.ad-row{flex-wrap:wrap}.ad-find .n-in{max-width:none}.n-news{margin:10px 16px 0}}
+
+/* the welcome note and the tour */
+.to-note{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid var(--line2);border-radius:20px;background:var(--frame);color:var(--text);overflow:auto}.to-note::backdrop{background:rgb(0 0 0/.6)}.to-note[open]{animation:in .3s var(--ease)}
+.to-hi{padding:28px 28px 22px;display:grid;gap:12px}.to-hi .n-brand{justify-self:start;margin-left:-10px}.to-hi h1{font-size:28px;line-height:1.15;margin-top:10px;text-wrap:balance}.to-hi p{line-height:1.6;max-width:56ch}.to-hi .to-by{color:var(--mute);font-size:13px}
+.to-hardy{display:flex;gap:16px;align-items:flex-start;margin:0 8px;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.to-hardy canvas{flex:none}.to-hardy p{line-height:1.55;margin-bottom:6px}
+.to-note footer{display:flex;justify-content:flex-end;gap:10px;padding:18px 20px 20px}
+.to{position:fixed;inset:0;z-index:900}.to-light{position:fixed;border-radius:11px;box-shadow:0 0 0 2px var(--accent),0 0 0 200vmax rgb(0 0 0/.55);transition:left .32s var(--ease),top .32s var(--ease),width .32s var(--ease),height .32s var(--ease)}.to-shade{position:fixed;inset:0;background:rgb(0 0 0/.55)}
+.to-card{position:fixed;width:min(360px,calc(100vw - 32px));padding:14px 18px 18px;border:1px solid var(--line2);border-radius:16px;background:var(--frame);overflow:hidden;animation:in .28s var(--ease)}.to-card:focus{outline:0}
+.to-top{display:flex;align-items:center;justify-content:space-between;margin-right:-8px}.to-card h2{font-size:18px;font-weight:600;letter-spacing:-.015em;margin:2px 0 6px}.to-card p{line-height:1.55;color:var(--mute);min-height:62px}
+.to-act{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px}.to-hold{margin-right:auto;background:none;border:0;padding:8px 0;color:var(--mute);font-size:13px;cursor:pointer}.to-hold:hover{color:var(--text)}
+.to-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}.to-bar i{display:block;height:100%;background:var(--accent);transform-origin:left;animation:to-run linear both}.to-bar.hold i{animation-play-state:paused}@keyframes to-run{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.to-again{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+/* Hardy's idea after a finished job */
+.nx{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;width:100%;margin-top:22px;padding:16px 18px;border:1px solid var(--line2);border-radius:16px;background:var(--panel);text-align:left}.nx b{font-weight:600}.nx p{margin:4px 0 0!important;font-size:14px!important;line-height:1.5;color:var(--text);max-width:none}.nx p.cap{font-size:13px!important;color:var(--mute)}.nx-a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:240px}.hm-empty .nx+*{margin-top:18px}.n-col>.nx{margin:0}
+/* the admin's updates */
+.au{align-items:start}.au-step{border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;display:grid;gap:10px}.au-step legend{padding:0 6px;font-size:13px;color:var(--mute)}.au-row{display:flex;gap:8px;align-items:center}.au-row .n-dd{flex:1}
+@media (max-width:820px){.to-hi{padding:22px 20px 18px}.to-card{width:auto}.to-note footer .n-btn{flex:1}.nx{grid-template-columns:auto minmax(0,1fr)}.nx-a{grid-column:1/-1;max-width:none;justify-content:flex-start}}
+/* on a phone the row under the box wraps, so a long line never makes the page wider */
+@media (max-width:820px){.hm-set{flex-wrap:wrap;overflow:visible}.hm-set .hm-none{white-space:normal}}

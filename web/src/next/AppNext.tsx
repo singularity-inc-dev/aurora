@@ -32,6 +32,7 @@ import Schedule from './screens/Schedule'
 import HardyPage from './screens/Hardy'
 import Refund from './screens/Refund'
 import Admin from './screens/Admin'
+import { Tour } from './Tour'
 import './space.css'
 import './sky.css'
 
@@ -107,7 +108,7 @@ export function Inside({ name, arg }: { name: string; arg: string }) {
   } }
   if (name === 'setup') return <Setup />
   const at = UNDER[name] ?? (NAMES[name] ? name : 'none')
-  return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={PAGES} /><FlowBar /><News /><Offers /><main className="n-main"><Sub at={at} name={name} /><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
+  return <div className="n-app"><Side at={at} /><div className="n-right"><Top pages={PAGES} /><FlowBar /><News /><Tour /><Offers /><main className="n-main"><Sub at={at} name={name} /><div className="n-page" key={at === 'home' ? at : name + (name === 'job' ? arg : '')}>{screen()}</div></main></div><PhoneBar at={at} /></div>
 }
 export function where(page: string) {
   const cut = page.search(/[-/]/), raw = cut < 0 ? page : page.slice(0, cut)

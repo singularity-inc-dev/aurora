@@ -6,6 +6,10 @@ export interface Actions {
   read: (b: { ask: string; id?: string; base?: string | null; model?: string; effort?: string; talk?: string }) => Promise<{ id: string; talk: string | null; line?: Line } | null>
   edit: (id: string, patch: { outcome?: string; dropGuess?: string; dropCheck?: string; addCheck?: string; pick?: number; writes?: string[]; capCredits?: number; hours?: number; stepAgent?: { step: string; agent: string }; base?: string | null; model?: string; effort?: string }) => Promise<boolean>
   go: (ids: string[]) => Promise<boolean>
+  /** What this person was shown, and whether Hardy may suggest a next job. */
+  seen: (b: { welcome?: true; update?: string; suggest?: boolean }) => Promise<boolean>
+  /** Answers Hardy's idea for what comes after a finished job. */
+  next: (job: string, idea: string, yes: boolean) => Promise<boolean>
   stop: (id: string) => Promise<boolean>
   limits: (id: string, b: { hours: number; capCredits: number }) => Promise<boolean>
   retry: (id: string) => Promise<boolean>
@@ -63,7 +67,7 @@ export interface Actions {
 }
 /** `data` is the project that is open; `all` is everything in the team, for the bell, the search and the project list. */
 export interface Store { data: Data; all: Data; project: Proj; setProject: (id: string) => void; act: Actions; note?: ReactNode }
-const Ctx = createContext<Store | null>(null)
+export const Ctx = createContext<Store | null>(null)
 export const useStore = () => { const s = useContext(Ctx); if (!s) throw new Error('No data provider'); return s }
 export const StoreProvider = ({ value, children }: { value: Store; children: ReactNode }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>
 
