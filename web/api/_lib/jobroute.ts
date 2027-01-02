@@ -10,6 +10,7 @@ import { branchesOf, chatSay, here, noteDrop, noteSave, projIn, projectDrop, pro
 import { appState } from './state.js'
 import { getStore } from './store.js'
 import { appendLedger } from './ledger.js'
+import { answerNext, markSeen } from './next.js'
 import { addLines, lineView, pastOf, talkDrop, talkFind, talkFor, talkIn, talkSave } from './talks.js'
 import type { ReportRow, Task } from './types.js'
 
@@ -22,7 +23,7 @@ async function inTalk(me: Principal, b: Record<string, unknown>, t: Task): Promi
 /**
  * Everything the job screens do, inside the one /api/handover function (Vercel's free plan allows 12 functions).
  * GET  ?action=state | projects | map&project= | touched&project=&path= | talk&id= | talks&q= | changes&id= | pdf&id= | branches&project=
- * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | pass | pass-answer | repeat | settings | test-place | agent
+ * POST ?action=read | edit | go | stop | limits | retry | drop | say | swap | swap-answer | pass | pass-answer | repeat | settings | test-place | agent | seen | next
  *      | talk-save | talk-drop | project | project-drop | note | note-drop | chat | ask | here (the last two answer without the state)
  * Every POST answers with the fresh state, so the screen never has to guess what happened.
  */
@@ -53,6 +54,8 @@ export async function jobRoute(action: string, req: Req, me: Principal): Promise
   if (req.method !== 'POST') throw new HttpError(405, 'method', 'Method not allowed.')
   const b = bodyOf(req), extra: Record<string, unknown> = {}
   if (action === 'read') { limit(req, 'read', 12, 60_000, me.memberId); const t = await readJob(store, me, b); extra.id = t.task_id; Object.assign(extra, b.id ? { talk: null } : await inTalk(me, b, t)) }
+  else if (action === 'seen') await markSeen(store, me, b)
+  else if (action === 'next') await answerNext(store, me, b)
   else if (action === 'edit') await editJob(store, me, b)
   else if (action === 'go') await goJobs(store, me, b.ids)
   else if (action === 'stop') await stopJob(store, me, b.id)

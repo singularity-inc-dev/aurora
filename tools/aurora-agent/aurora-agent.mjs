@@ -172,7 +172,7 @@ async function run() {
   if (!base) die(`your main branch is not on GitHub yet. Push it once, then paste the line again:\n  git push -u origin ${here}\nIf your main branch has another name, add this to the line:  --base origin/its-name`)
   // This helper and its proof file must never end up in a commit. Everything else of yours has to be committed first, so nothing gets mixed in.
   const skip = dir + '/info/exclude', have = existsSync(skip) ? readFileSync(skip, 'utf8').split('\n') : []
-  for (const f of [basename(process.argv[1]), 'aurora-proof.json', 'aurora-learned.txt']) if (!have.includes('/' + f)) appendFileSync(skip, `\n/${f}\n`)
+  for (const f of [basename(process.argv[1]), 'aurora-proof.json', 'aurora-learned.txt', 'aurora-next.txt']) if (!have.includes('/' + f)) appendFileSync(skip, `\n/${f}\n`)
   const mess = () => git('status', '--porcelain')
   { const m = mess(), l = m ? m.split('\n') : []; if (l.length) die(`${l.length === 1 ? 'one file is' : l.length + ' files are'} not committed yet:\n${l.slice(0, 6).map(x => '  ' + x.trim().replace(/^\S+\s+/, '')).join('\n')}${l.length > 6 ? `\n  and ${l.length - 6} more` : ''}\nSo nothing of yours gets mixed in, commit them first, then paste the line again:\n  git add -A\n  git commit -m "My work so far"\n  git push`) }
   const program = process.env.AURORA_AGENT_BIN || tool
@@ -216,6 +216,7 @@ For every check your step makes true, write a real automated test for it and lis
 [{"check":"ID","test":"path/of/the/test/file::name of the test","note":"what it proves, one line"}]
 Never list a test that does not exist.
 If you found out something the next agent needs (how the tests run, where a setting lives), write at most 3 short lines to a file called aurora-learned.txt in the project folder. Never put secrets there.
+If a screen or button next to this work is half built, has no design, or does nothing when it is pressed, write at most 2 short lines about it to a file called aurora-next.txt, each as a job somebody could hand over. Do not do that work now.
 When you are done, answer with one or two plain sentences on what you did.`
 
   /** Words Claude Code and Codex use when the plan's usage limit is reached or their servers are busy. Those pass with time, so the step waits instead of failing. */
@@ -317,7 +318,7 @@ When you are done, answer with one or two plain sentences on what you did.`
     const from = t.headSha && tryGit('merge-base', '--is-ancestor', t.headSha, 'HEAD') !== null ? t.headSha : begin()
     // Files an earlier try changed outside the job are put back here, because the agent may not use git itself.
     for (const p of t.undo ?? []) { if (tryGit('cat-file', '-e', `${from}:${p}`) !== null) git('--literal-pathspecs', 'checkout', '--quiet', from, '--', p); else tryGit('--literal-pathspecs', 'rm', '--quiet', '--force', '--', p) }
-    rmSync('aurora-proof.json', { force: true }); rmSync('aurora-learned.txt', { force: true })
+    rmSync('aurora-proof.json', { force: true }); rmSync('aurora-learned.txt', { force: true }); rmSync('aurora-next.txt', { force: true })
     if (t.model || t.effort) say(`runs on ${t.model ?? label + "'s own model"}${t.effort ? ', effort ' + t.effort : ''}`)
     let a; ran = true
     for (let again = false; ; again = true) {
@@ -338,6 +339,7 @@ When you are done, answer with one or two plain sentences on what you did.`
     }
     let proof = []; try { proof = JSON.parse(readFileSync('aurora-proof.json', 'utf8')) } catch { /* no proof file */ } rmSync('aurora-proof.json', { force: true })
     let learned; try { learned = noSecrets(readFileSync('aurora-learned.txt', 'utf8')).slice(0, 1200) } catch { /* nothing learned */ } rmSync('aurora-learned.txt', { force: true })
+    let next; try { next = noSecrets(readFileSync('aurora-next.txt', 'utf8')).slice(0, 500) } catch { /* nothing half built */ } rmSync('aurora-next.txt', { force: true })
     git('add', '-A'); if (git('diff', '--cached', '--name-only')) git('commit', '--quiet', '-m', `${t.step.title}\n\nAurora-Job: ${t.title.replace(/\s+/g, ' ')}\nAurora-Agent: ${label}${t.model ? `\nAurora-Model: ${t.model}${t.effort ? ', ' + t.effort + ' effort' : ''}` : ''}`)
     say('running your tests: ' + test)
     const test0 = () => call('heartbeat', { taskId: t.taskId, live: { doing: 'testing', files: git('diff', '--numstat', '--no-renames', from, 'HEAD').split('\n').filter(Boolean).map(l => { const [x, y, p] = l.split('\t'); return { path: p, added: +x || 0, removed: +y || 0 } }) } }).catch(() => {}); void test0()
@@ -356,7 +358,7 @@ When you are done, answer with one or two plain sentences on what you did.`
     git('push', '--quiet', '--force-with-lease', 'origin', `HEAD:refs/heads/${t.branch}`)
     // The tail of a failing test run goes back so the next try knows what broke. Lines that look like secrets are left out.
     const tail = r.code === 0 ? undefined : noSecrets(r.o.replace(/\u001b\[[0-9;]*m/g, '')).slice(-1100)
-    const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: head, tests: r.code === 0 ? 'passed' : 'failed', testTail: tail, files, proof: Array.isArray(proof) ? proof : [], ...(oldTests ? { oldTests } : {}), ...(learned ? { learned } : {}), summary: a.text, spentCents: used })
+    const v = await call('step', { taskId: t.taskId, stepId: t.step.id, headSha: head, tests: r.code === 0 ? 'passed' : 'failed', testTail: tail, files, proof: Array.isArray(proof) ? proof : [], ...(oldTests ? { oldTests } : {}), ...(learned ? { learned } : {}), ...(next ? { next } : {}), summary: a.text, spentCents: used })
     working = false
     say({ done: 'Hardy took it.', finished: 'Hardy took it. The job is finished and waits for approval.', again: 'Hardy sent it back: ' + v.reason, stuck: 'Hardy stopped the job: ' + v.reason }[v.verdict] ?? v.verdict)
   }
@@ -391,14 +393,15 @@ When you are done, answer with one or two plain sentences on what you did.`
       await call('heartbeat', { map: { base: base.replace(/^origin\//, ''), head, total: all.length, files, commits, about: about ? noSecrets(String(about)).slice(0, 200) : undefined } }); drawn = head
     } catch { /* the map is extra: the next look tries again */ }
   }
-  await chart(); let looked = Date.now()
+  await chart(); let looked = Date.now(), busy = Date.now()
   let quiet = false, told = ''
   for (;;) {
     let t = null
     try { t = (await call('next')).task; if (quiet) { say('back online.'); quiet = false } } catch (e) { if (!quiet) { say('Aurora cannot be reached (' + e.message + '). Trying again.'); quiet = true } }
     if (t?.kind === 'together') { try { await together(t) } catch (e) { say('could not test the finished jobs together: ' + short(e.stderr || e.message)) } if (rest.includes('--once')) bye() }
     else if (t) {
-      try { await work(t); told = '' } catch (e) {
+      busy = Date.now()
+      try { await work(t); told = ''; busy = Date.now() } catch (e) {
         working = false
         const why = short(e.stderr || e.message), mine = /not committed/.test(why); say('this step failed here: ' + why)
         tryGit('merge', '--abort'); if (!mine) putAside()
@@ -408,6 +411,6 @@ When you are done, answer with one or two plain sentences on what you did.`
       }
       if (rest.includes('--once')) bye()
     }
-    else { if (rest.includes('--once')) bye(); if (Date.now() - looked > MAP_EVERY) { looked = Date.now(); await chart() } await sleep(20_000) }
+    else { if (rest.includes('--once')) bye(); if (Date.now() - looked > MAP_EVERY) { looked = Date.now(); await chart() } await sleep(Date.now() - busy > 10 * 60_000 ? 45_000 : 20_000) }
   }
 }

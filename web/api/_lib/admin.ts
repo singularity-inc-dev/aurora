@@ -9,6 +9,7 @@ import { appendLedger } from './ledger.js'
 import { emailStatus, sendMail } from './mailer.js'
 import { STATES, type RefundState } from './refund.js'
 import { seal } from './seal.js'
+import { KEEP_UPDATES, updateIn, welcomeIn } from './tour.js'
 import { getStore, LIST, type Store } from './store.js'
 import type { Member, SignIn } from './types.js'
 
@@ -66,6 +67,7 @@ async function view(store: Store, me: string) {
     teams: all.projects.map(p => { const js = jobsOf(p.id); return { id: p.id, name: p.solo ? null : p.name, owner: all.members.find(m => m.project_id === p.id && m.role === 'admin')?.name ?? null, people: all.members.filter(m => m.project_id === p.id).length, jobs: js.length, done: js.filter(j => j.ready_state === 'ready' || j.outcome === 'accepted').length, credits: all.credits.find(c => c.team_id === p.id)?.credits ?? pilotCredits(), repo: !!p.repo_url, made: p.created_at } }).filter(t => t.people > 0),
     refunds: all.refunds.map(r => ({ id: r.id, name: r.name, email: r.email, rule: r.rule, state: r.state, answer: r.answer, lines: r.answers.lines ?? [], at: r.created_at })),
     waitlist: all.waitlist.map(w => ({ email: w.email, size: w.team_size, answer: w.answer, at: w.created_at })), log: all.log,
+    welcome: app.welcome, welcomed: new Set(all.members.filter(m => m.seen?.welcome).map(m => m.email ?? m.id)).size, updates: [...app.updates].reverse().map(u => ({ ...u, seen: new Set(all.members.filter(m => m.seen?.updates?.includes(u.id)).map(m => m.email ?? m.id)).size, of: new Set(all.members.filter(m => Date.parse(m.created_at) < Date.parse(u.at)).map(m => m.email ?? m.id)).size })),
     door: app.door, notice: app.notice, keys: { sarvam: keyView(app.sarvam), gemini: keyView(app.gemini), fromServer: { sarvam: !!process.env.SARVAM_API_KEY?.trim(), gemini: [1, 2, 3, 4].filter(i => process.env[`GEMINI_KEY_${i}`]?.trim()).length }, first: firstModel() },
     parts: { email: emailStatus().configured, github: appStatus().configured, stripe: !!process.env.STRIPE_SECRET_KEY?.trim(), model: !!firstModel() },
   }
@@ -118,6 +120,14 @@ export async function adminPost(action: string, req: Req, b: Record<string, unkn
     return done()
   }
   if (action === 'admin-door') { const who2 = b.who === 'invited' ? 'invited' : 'open'; await store.putAppSetting({ name: 'door', value: { who: who2 }, updated_by: who }); await log(who2 === 'open' ? 'Opened sign-up to everyone' : 'Closed sign-up: only invited people can join'); return done() }
+  if (action === 'admin-welcome') { const w = welcomeIn(b); await store.putAppSetting({ name: 'welcome', value: { ...w }, updated_by: who }); await log(w.on ? 'Changed the welcome for new people' : 'Switched the welcome off'); return done() }
+  if (action === 'admin-update' || action === 'admin-update-drop') {
+    const { updates } = await loadApp(store, true), keep = updates.filter(u => u.id !== b.id)
+    if (action === 'admin-update-drop') { if (keep.length === updates.length) throw new HttpError(404, 'not_found', 'That update is gone.'); await store.putAppSetting({ name: 'updates', value: { items: keep }, updated_by: who }); await log(`Took back the update "${updates.find(u => u.id === b.id)!.title}"`); return done() }
+    const u = updateIn(b); if (!u.title || !u.note) throw new HttpError(400, 'bad_update', 'Give the update a title and a line that says what is new.')
+    if (Array.isArray(b.steps) && u.steps.length !== b.steps.length) throw new HttpError(400, 'bad_steps', 'Every step needs a page, a title and a line of text. Six steps at most.')
+    await store.putAppSetting({ name: 'updates', value: { items: [...updates, { ...u, id: crypto.randomUUID().slice(0, 8), at: new Date().toISOString(), by: who }].slice(-KEEP_UPDATES) }, updated_by: who }); await log(`Sent the update "${u.title}" to everyone`); return done()
+  }
   if (action === 'admin-notice') { const t = text(b.text, 200); if (t) await store.putAppSetting({ name: 'notice', value: { text: t }, updated_by: who }); else await store.dropAppSetting('notice'); await log(t ? `Showed everyone: "${t}"` : 'Took the message to everyone away'); return done() }
   throw new HttpError(404, 'not_found', 'This page does not exist.')
 }
